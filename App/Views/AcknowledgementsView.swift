@@ -1,0 +1,69 @@
+import SwiftUI
+
+/// Every model and library, its license and authors (spec §2). Apache-2.0 requires showing the license.
+struct AcknowledgementsView: View {
+    private struct Item: Identifiable {
+        let name: String, use: String, license: String, url: String
+        var id: String { name }
+    }
+
+    private let items: [Item] = [
+        Item(name: "Kokoro-82M", use: "Free voice model, by hexgrad", license: "Apache-2.0",
+             url: "https://huggingface.co/hexgrad/Kokoro-82M"),
+        Item(name: "Kokoro-82M Core ML", use: "iPhone conversion, by aufklarer", license: "Apache-2.0",
+             url: "https://huggingface.co/aufklarer/Kokoro-82M-CoreML"),
+        Item(name: "speech-swift", use: "Kokoro and VoxCPM2 engines, by soniqo", license: "Apache-2.0",
+             url: "https://github.com/soniqo/speech-swift"),
+        Item(name: "swift-transformers", use: "Model file helpers, by Hugging Face", license: "Apache-2.0",
+             url: "https://github.com/huggingface/swift-transformers"),
+        Item(name: "ZONOS3-Mini", use: "Pro voice model, by Zyphra", license: "Apache-2.0",
+             url: "https://huggingface.co/Zyphra/ZONOS3-Mini"),
+        Item(name: "mlx-zonos3-tts-swift", use: "ZONOS3-Mini engine for Apple devices, by Xocialize", license: "MIT",
+             url: "https://github.com/xocialize/mlx-zonos3-tts-swift"),
+        Item(name: "VoxCPM2", use: "Pro voice model, by OpenBMB", license: "Apache-2.0",
+             url: "https://huggingface.co/openbmb/VoxCPM2"),
+        Item(name: "VoxCPM2 MLX", use: "Apple conversion, by aufklarer", license: "Apache-2.0",
+             url: "https://huggingface.co/aufklarer/VoxCPM2-MLX-int8"),
+        Item(name: "MLX Swift", use: "Runs ZONOS3-Mini and VoxCPM2, by Apple", license: "MIT",
+             url: "https://github.com/ml-explore/mlx-swift"),
+        Item(name: "sherpa-onnx", use: "Runs imported Piper voices, by k2-fsa", license: "Apache-2.0",
+             url: "https://github.com/k2-fsa/sherpa-onnx"),
+        Item(name: "ONNX Runtime", use: "Model runtime used by sherpa-onnx, by Microsoft", license: "MIT",
+             url: "https://github.com/microsoft/onnxruntime"),
+        Item(name: "LAME", use: "MP3 export, by the LAME project. Linked as a separate library; source at lame.sourceforge.io",
+             license: "LGPL-2.0", url: "https://lame.sourceforge.io"),
+        Item(name: "LAME.xcframework", use: "LAME packaged for Apple devices, by BB9z", license: "LGPL-2.0",
+             url: "https://github.com/BB9z/LAME-xcframework"),
+        Item(name: "Google Mobile Ads SDK", use: "Optional ads for free tries, by Google", license: "Google terms",
+             url: "https://developers.google.com/admob/ios"),
+    ]
+
+    var body: some View {
+        ZStack {
+            StarfieldView()
+            List {
+                Section {
+                    ForEach(items) { item in
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack {
+                                Text(item.name).font(.headline)
+                                Spacer()
+                                Text(item.license).font(.caption).foregroundStyle(Theme.accent)
+                            }
+                            Text(item.use).font(.footnote).foregroundStyle(Theme.secondaryText)
+                            if let url = URL(string: item.url) {
+                                Link(item.url, destination: url).font(.caption2)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                        .skyRow()
+                    }
+                } footer: {
+                    Text("Apache License 2.0: apache.org/licenses/LICENSE-2.0. MIT License: opensource.org/license/mit. LGPL 2.0: gnu.org/licenses/old-licenses/lgpl-2.0.html. Each model's own license file is included with its files.")
+                }
+            }
+            .scrollContentBackground(.hidden)
+        }
+        .navigationTitle("Acknowledgements")
+    }
+}

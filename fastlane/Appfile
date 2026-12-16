@@ -1,0 +1,2 @@
+# TODO(owner): must match PRODUCT_BUNDLE_IDENTIFIER in project.yml
+app_identifier(ENV["APP_IDENTIFIER"] || "com.metesahin.pocketnarrator")

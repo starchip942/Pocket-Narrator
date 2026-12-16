@@ -1,0 +1,202 @@
+import Foundation
+import Observation
+import TTSCore
+
+/// User choices that persist between launches.
+@Observable
+final class AppSettings {
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        selectedModel = defaults.string(forKey: Keys.model).flatMap(ModelID.init(rawValue:)) ?? .kokoro
+        speed = defaults.object(forKey: Keys.speed) as? Double ?? 1.0
+        exportFormat = AudioExporter.usable(defaults.string(forKey: Keys.export).flatMap(ExportFormat.init(rawValue:)) ?? .default)
+        wifiOnlyDownloads = defaults.object(forKey: Keys.wifiOnly) as? Bool ?? true
+        playWhileGenerating = defaults.object(forKey: Keys.playWhileGenerating) as? Bool ?? false
+        hasSeenOnboarding = defaults.bool(forKey: Keys.onboarding)
+        favoriteVoices = defaults.stringArray(forKey: Keys.favorites) ?? []
+        recentVoices = defaults.stringArray(forKey: Keys.recents) ?? []
+        completedReadings = defaults.integer(forKey: Keys.completed)
+        selectedImportID = defaults.string(forKey: Keys.importID)
+        importVoices = defaults.dictionary(forKey: Keys.importVoices) as? [String: String] ?? [:]
+
+        var precisions: [ModelID: Precision] = [:]
+        var voices: [ModelID: String] = [:]
+        var speeds: [ModelID: Double] = [:]
+        for model in ModelID.allCases {
+            if let raw = defaults.string(forKey: Keys.precision(model)), let p = Precision(rawValue: raw),
+               ModelCatalog.variant(model, p) != nil {
+                precisions[model] = p
+            }
+            if let v = defaults.string(forKey: Keys.voice(model)) { voices[model] = v }
+            let cps = defaults.double(forKey: Keys.charsPerSecond(model))
+            if cps > 0 { speeds[model] = cps }
+        }
+        self.precisions = precisions
+        self.voices = voices
+        self.measuredSpeeds = speeds
+        if let data = defaults.data(forKey: Keys.credits),
+           let decoded = try? JSONDecoder().decode([String: Int].self, from: data) {
+            var credits: [ModelID: Int] = [:]
+            for (k, v) in decoded { if let m = ModelID(rawValue: k) { credits[m] = v } }
+            trialCredits = credits
+        } else {
+            trialCredits = [:]
+        }
+    }
+
+    var selectedModel: ModelID {
+        didSet { defaults.set(selectedModel.rawValue, forKey: Keys.model) }
+    }
+
+    /// When set, Speak uses this imported model instead of `selectedModel` (Pro).
+    var selectedImportID: String? {
+        didSet { defaults.set(selectedImportID, forKey: Keys.importID) }
+    }
+
+    /// Chosen voice per imported model (a speaker number for Piper, a voice ID for ZONOS).
+    private(set) var importVoices: [String: String] {
+        didSet { defaults.set(importVoices, forKey: Keys.importVoices) }
+    }
+
+    func importVoice(for id: String) -> String? { importVoices[id] }
+    func setImportVoice(_ voice: String?, for id: String) { importVoices[id] = voice }
+
+    /// Choosing a built-in voice switches away from any imported model.
+    func selectBuiltIn(_ model: ModelID, voice: String) {
+        selectedImportID = nil
+        selectedModel = model
+        setVoice(voice, for: model)
+    }
+
+    var speed: Double {
+        didSet { defaults.set(speed, forKey: Keys.speed) }
+    }
+
+    var exportFormat: ExportFormat {
+        didSet { defaults.set(exportFormat.rawValue, forKey: Keys.export) }
+    }
+
+    var wifiOnlyDownloads: Bool {
+        didSet { defaults.set(wifiOnlyDownloads, forKey: Keys.wifiOnly) }
+    }
+
+    /// Off (default): make the whole reading first, then play it in one go.
+    /// On: start playing the first part while the rest is still being made.
+    var playWhileGenerating: Bool {
+        didSet { defaults.set(playWhileGenerating, forKey: Keys.playWhileGenerating) }
+    }
+
+    var hasSeenOnboarding: Bool {
+        didSet { defaults.set(hasSeenOnboarding, forKey: Keys.onboarding) }
+    }
+
+    // MARK: Favorite and recent voices ("model:voice" keys)
+
+    private(set) var favoriteVoices: [String] {
+        didSet { defaults.set(favoriteVoices, forKey: Keys.favorites) }
+    }
+
+    /// Most recent first, at most 6.
+    private(set) var recentVoices: [String] {
+        didSet { defaults.set(recentVoices, forKey: Keys.recents) }
+    }
+
+    static func voiceKey(_ model: ModelID, _ voice: String) -> String { "\(model.rawValue):\(voice)" }
+
+    func isFavorite(_ model: ModelID, _ voice: String) -> Bool {
+        favoriteVoices.contains(Self.voiceKey(model, voice))
+    }
+
+    func toggleFavorite(_ model: ModelID, _ voice: String) {
+        let key = Self.voiceKey(model, voice)
+        if let i = favoriteVoices.firstIndex(of: key) { favoriteVoices.remove(at: i) } else { favoriteVoices.append(key) }
+    }
+
+    /// Called when a reading starts with this voice.
+    func noteUsed(_ model: ModelID, _ voice: String) {
+        let key = Self.voiceKey(model, voice)
+        recentVoices = Array(([key] + recentVoices.filter { $0 != key }).prefix(6))
+    }
+
+    func favorites(for model: ModelID) -> [String] { voiceIDs(in: favoriteVoices, for: model) }
+    func recents(for model: ModelID) -> [String] { voiceIDs(in: recentVoices, for: model) }
+
+    private func voiceIDs(in keys: [String], for model: ModelID) -> [String] {
+        let prefix = "\(model.rawValue):"
+        return keys.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
+    }
+
+    /// Finished readings so far. The app asks for an App Store rating after the 3rd (Apple decides if it shows).
+    var completedReadings: Int {
+        didSet { defaults.set(completedReadings, forKey: Keys.completed) }
+    }
+
+    /// Unused ad credits per Pro model (spec §7). Stored locally, per model.
+    var trialCredits: [ModelID: Int] {
+        didSet {
+            let raw = Dictionary(uniqueKeysWithValues: trialCredits.map { ($0.key.rawValue, $0.value) })
+            defaults.set(try? JSONEncoder().encode(raw), forKey: Keys.credits)
+        }
+    }
+
+    private var precisions: [ModelID: Precision]
+    private var voices: [ModelID: String]
+    private var measuredSpeeds: [ModelID: Double]
+
+    /// FP16 unless the user picked something else (spec §3).
+    func precision(for model: ModelID) -> Precision {
+        precisions[model] ?? .default
+    }
+
+    func setPrecision(_ precision: Precision, for model: ModelID) {
+        precisions[model] = precision
+        defaults.set(precision.rawValue, forKey: Keys.precision(model))
+    }
+
+    func voice(for model: ModelID) -> String? { voices[model] }
+
+    func setVoice(_ voice: String, for model: ModelID) {
+        voices[model] = voice
+        defaults.set(voice, forKey: Keys.voice(model))
+    }
+
+    /// Characters per second measured on this device, for time estimates.
+    func charactersPerSecond(for model: ModelID) -> Double {
+        measuredSpeeds[model] ?? Self.firstGuessSpeed(model)
+    }
+
+    func recordSpeed(_ charsPerSecond: Double, for model: ModelID) {
+        let smoothed = 0.7 * charactersPerSecond(for: model) + 0.3 * charsPerSecond
+        measuredSpeeds[model] = smoothed
+        defaults.set(smoothed, forKey: Keys.charsPerSecond(model))
+    }
+
+    private static func firstGuessSpeed(_ model: ModelID) -> Double {
+        switch model {
+        case .kokoro: return 120
+        case .zonos3Mini: return 25
+        case .voxcpm2: return 12
+        }
+    }
+
+    private enum Keys {
+        static let model = "selectedModel"
+        static let speed = "speed"
+        static let export = "exportFormat"
+        static let wifiOnly = "wifiOnlyDownloads"
+        // New key: the default changed to "play when it's done", so older test installs start from that too.
+        static let playWhileGenerating = "streamWhileGenerating"
+        static let onboarding = "hasSeenOnboarding"
+        static let favorites = "favoriteVoices"
+        static let recents = "recentVoices"
+        static let completed = "completedReadings"
+        static let credits = "trialCredits"
+        static let importID = "selectedImportID"
+        static let importVoices = "importVoices"
+        static func precision(_ m: ModelID) -> String { "precision.\(m.rawValue)" }
+        static func voice(_ m: ModelID) -> String { "voice.\(m.rawValue)" }
+        static func charsPerSecond(_ m: ModelID) -> String { "charsPerSecond.\(m.rawValue)" }
+    }
+}

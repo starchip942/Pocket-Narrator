@@ -1,0 +1,53 @@
+#!/bin/bash
+# Build the app for an iPhone simulator, launch it, and save screenshots to build/screenshots.
+# Used by CI; also works on any Mac with Xcode and XcodeGen.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+mkdir -p build/screenshots
+
+# Pick the first available iPhone simulator (names change with every Xcode release).
+UDID=$(xcrun simctl list devices available -j | python3 -c '
+import json, sys
+devices = json.load(sys.stdin)["devices"]
+for runtime, items in sorted(devices.items(), reverse=True):
+    if "iOS" not in runtime:
+        continue
+    for d in items:
+        if d["name"].startswith("iPhone"):
+            print(d["udid"]); sys.exit(0)
+sys.exit("no iPhone simulator found")
+')
+echo "Simulator: $UDID"
+
+xcodebuild \
+  -project OfflineVoices.xcodeproj \
+  -scheme OfflineVoices \
+  -configuration Debug \
+  -destination "id=$UDID" \
+  -derivedDataPath build \
+  -clonedSourcePackagesDirPath build/SourcePackages \
+  CODE_SIGNING_ALLOWED=NO \
+  build | tee build/xcodebuild.log | grep -E "error:|warning: .*(OfflineVoices|App/)|BUILD (SUCCEEDED|FAILED)" || true
+
+if ! grep -q "BUILD SUCCEEDED" build/xcodebuild.log; then
+  echo "Build failed — see build/xcodebuild.log"
+  cp build/xcodebuild.log build/screenshots/ || true
+  exit 1
+fi
+
+APP=$(find build/Build/Products -name "OfflineVoices.app" -path "*iphonesimulator*" | head -1)
+BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
+
+xcrun simctl boot "$UDID" || true
+xcrun simctl bootstatus "$UDID" -b
+xcrun simctl install "$UDID" "$APP"
+xcrun simctl launch "$UDID" "$BUNDLE_ID"
+
+sleep 8
+xcrun simctl io "$UDID" screenshot build/screenshots/01-launch.png
+# Kokoro loads and warms up in the background; give it time, then capture again.
+sleep 40
+xcrun simctl io "$UDID" screenshot build/screenshots/02-model-loaded.png
+cp build/xcodebuild.log build/screenshots/ || true
+echo "Screenshots saved to build/screenshots"

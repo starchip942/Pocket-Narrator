@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Lets big Pro models use more RAM on devices that allow it (VoxCPM2 needs ~4.9 GB). -->
+	<key>com.apple.developer.kernel.increased-memory-limit</key>
+	<true/>
+	<!-- Long "save only" readings may keep using the GPU after the app is left (iOS 26+, supported devices). -->
+	<key>com.apple.developer.background-tasks.continued-processing.gpu</key>
+	<true/>
+</dict>
+</plist>

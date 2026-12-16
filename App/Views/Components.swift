@@ -1,0 +1,198 @@
+import SwiftUI
+import TTSCore
+
+/// Screen scaffold: star field behind a standard navigation stack.
+struct StarryScreen<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                StarfieldView()
+                content
+            }
+            .navigationTitle(title)
+            .toolbar {
+                ToolbarItem(placement: .trailingBar) { ProDiamondButton() }
+            }
+        }
+    }
+}
+
+/// Marks Pro models. Free models get no badge: "free" is the normal case.
+struct ProBadge: View {
+    var body: some View {
+        Text("PRO")
+            .font(.caption2.weight(.semibold))
+            .tracking(0.6)
+            .foregroundStyle(Theme.accent)
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.accent.opacity(0.6), lineWidth: 1))
+            .accessibilityLabel("Pro")
+    }
+}
+
+/// Plays a bundled sample clip; hidden when the voice has none.
+struct SampleButton: View {
+    let model: ModelID
+    let voice: String
+    @Environment(ClipPlayer.self) private var clips
+
+    var body: some View {
+        if let url = VoiceCatalog.sampleURL(model: model, voice: voice) {
+            let playing = clips.playingURL == url
+            Button {
+                clips.toggle(url)
+            } label: {
+                Image(systemName: playing ? "stop.fill" : "play.fill")
+                    .font(.footnote)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(Theme.separator))
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .buttonStyle(.borderless)
+            .frame(minWidth: 44, minHeight: 44)
+            .accessibilityLabel(playing ? "Stop sample" : "Play sample")
+        }
+    }
+}
+
+/// Explains why playback couldn't start, with the one action that fixes it.
+struct BlockerSheet: View {
+    let blocker: GenerationController.Blocker
+    @Environment(\.dismiss) private var dismiss
+    @Environment(ProStore.self) private var pro
+    @Environment(AdsManager.self) private var ads
+    @Environment(AppSettings.self) private var settings
+    /// Subscribing always happens on the Pro page, where the price, renewal terms and links are shown.
+    @State private var showingPro = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.title2.bold())
+            Text(message).foregroundStyle(Theme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            actions
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface)
+        .sheet(isPresented: $showingPro) {
+            NavigationStack { ProView(showsDone: true) }
+                .macSheetSize(width: 520, height: 680)
+                .presentationDragIndicator(.visible)
+        }
+        .onChange(of: pro.ownsPro) { _, owns in
+            if owns { dismiss() }
+        }
+    }
+
+    private var title: String {
+        switch blocker {
+        case .needsPro(let m): return "\(m.displayName) is a Pro voice"
+        case .trialTextTooLong: return "This text is too long for a free try"
+        case .freeTextTooLong(let limit): return "Free voices read up to \(limit.formatted()) characters"
+        case .needsDownload(let m): return "Download \(m.displayName) first"
+        case .notSupportedOnDevice(let m): return "\(m.displayName) doesn't run on this device"
+        case .notInThisBuild(let m): return "\(m.displayName) isn't available yet"
+        case .importNeedsPro(let name): return "\(name) needs Pro"
+        case .importUnavailable(let name): return "\(name) can't run in this version"
+        case .queueNeedsPro: return "Queueing texts is part of Pro"
+        }
+    }
+
+    private var message: String {
+        switch blocker {
+        case .needsPro:
+            return "Pro includes ZONOS3-Mini and VoxCPM2 with no length limit. \(pro.offerSummary). You can also watch an ad to try it on up to \(AccessPolicy.trialCharacterLimit) characters."
+        case .trialTextTooLong(let limit):
+            return "A free try covers up to \(limit) characters. Shorten the text, or get Pro for any length."
+        case .freeTextTooLong:
+            return "Shorten the text or split it into parts. Pro reads any length. \(pro.offerSummary)."
+        case .needsDownload(let m):
+            let size = ModelCatalog.variant(m, settings.precision(for: m)).map { SizeFormatter.string(fromBytes: $0.downloadBytes) } ?? ""
+            return "It's a one-time \(size) download in Voices. After that it works offline."
+        case .notSupportedOnDevice:
+            return "It needs more memory than this device has. Kokoro works on every supported device."
+        case .notInThisBuild:
+            return "It will arrive in an update."
+        case .importNeedsPro:
+            return "Imported models and your own voices are part of Pro. \(pro.offerSummary)."
+        case .queueNeedsPro:
+            return "Line up as many texts as you like and they're read one after another into your Library. \(pro.offerSummary)."
+        case .importUnavailable:
+            return "This version of the app can't run this kind of model. It stays in your list for a later update."
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        switch blocker {
+        case .needsPro(let model):
+            VStack(spacing: 12) {
+                Button(pro.seeProTitle) { showingPro = true }
+                    .buttonStyle(.primary)
+                if AdsManager.isAvailable {
+                    Button("Watch an ad to try once") {
+                        Task {
+                            await ads.startIfNeeded()
+                            ads.show {
+                                settings.trialCredits[model, default: 0] += 1
+                                dismiss()
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                if let message = ads.message {
+                    Text(message).font(.footnote).foregroundStyle(Theme.secondaryText)
+                }
+            }
+        case .importNeedsPro, .freeTextTooLong, .queueNeedsPro:
+            VStack(spacing: 12) {
+                Button(pro.seeProTitle) { showingPro = true }
+                    .buttonStyle(.primary)
+            }
+        default:
+            Button("OK") { dismiss() }
+                .buttonStyle(.primary)
+        }
+    }
+}
+
+/// Yellow or red exclamation next to a model that's a tight fit, or too big, for this device's memory.
+/// Nothing is shown when it fits easily.
+struct MemoryFitBadge: View {
+    let fit: DeviceCapability.MemoryFit
+    var showsText = true
+
+    private var device: String {
+        Platform.deviceName
+    }
+
+    var body: some View {
+        switch fit {
+        case .comfortable:
+            EmptyView()
+        case .tight:
+            badge("exclamationmark.triangle.fill", Theme.tightFit,
+                  "Tight fit on this \(device). Close other apps if it stops.")
+        case .tooLarge:
+            badge("exclamationmark.octagon.fill", Theme.tooLarge,
+                  "Needs more memory than this \(device) has.")
+        }
+    }
+
+    @ViewBuilder private func badge(_ symbol: String, _ color: Color, _ text: String) -> some View {
+        if showsText {
+            Label(text, systemImage: symbol)
+                .font(.footnote)
+                .foregroundStyle(color)
+        } else {
+            Image(systemName: symbol)
+                .foregroundStyle(color)
+                .accessibilityLabel(text)
+        }
+    }
+}

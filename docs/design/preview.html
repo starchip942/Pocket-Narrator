@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+  :root { --accent:#f2cc85; --surface:#131313; --sep:rgba(255,255,255,.1); --sec:#9e9e9e; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:#1b1b1d; font-family: -apple-system, "SF Pro Text", "Helvetica Neue", "Liberation Sans", Arial, sans-serif;
+         color:#fff; padding:40px; display:flex; gap:40px; }
+  .phone { width:390px; height:844px; border-radius:54px; background:#000; position:relative; overflow:hidden;
+           box-shadow:0 0 0 10px #2a2a2c, 0 0 0 11px #3a3a3c; }
+  .stars { position:absolute; inset:0; }
+  .status { height:54px; display:flex; justify-content:space-between; align-items:flex-end; padding:0 30px 8px;
+            font-weight:600; font-size:16px; position:relative; }
+  .nav { height:44px; display:flex; align-items:center; justify-content:center; position:relative; font-weight:600; font-size:17px; }
+  .nav .l { position:absolute; left:20px; color:var(--accent); font-weight:400; }
+  .nav .r { position:absolute; right:20px; color:var(--accent); font-weight:400; }
+  .bignav { padding:6px 20px 8px; font-size:34px; font-weight:700; position:relative; }
+  .editor { position:relative; padding:10px 25px; font-size:17px; line-height:24px; color:#f2f2f2; }
+  .bar { position:absolute; left:0; right:0; bottom:83px; background:rgba(30,30,32,.82);
+         border-top:.5px solid var(--sep); padding:12px 16px 10px; backdrop-filter:blur(20px); }
+  .stat { display:flex; justify-content:space-between; font-size:13px; color:var(--sec); margin-bottom:8px; font-variant-numeric:tabular-nums; }
+  .prog { height:4px; border-radius:2px; background:#333; margin-bottom:12px; }
+  .prog i { display:block; height:100%; width:38%; background:var(--accent); border-radius:2px; }
+  .row { display:flex; gap:12px; }
+  .voice { flex:1; height:50px; border-radius:14px; background:var(--sep); display:flex; align-items:center; justify-content:space-between; padding:0 14px; }
+  .voice b { font-size:15px; display:block; } .voice small { font-size:12px; color:var(--sec); }
+  .play { width:88px; height:50px; border-radius:14px; background:var(--accent); color:#000; display:flex; align-items:center; justify-content:center; font-size:18px; }
+  .tabs { position:absolute; left:0; right:0; bottom:0; height:83px; background:rgba(22,22,24,.9); border-top:.5px solid var(--sep);
+          display:flex; justify-content:space-around; padding-top:8px; font-size:10px; color:#8a8a8a; }
+  .tabs div { display:flex; flex-direction:column; align-items:center; gap:4px; }
+  .tabs .on { color:var(--accent); }
+  .ico { width:24px; height:22px; border-radius:5px; border:2px solid currentColor; }
+  .list { padding:0 16px; position:relative; }
+  .hdr { font-size:13px; color:var(--sec); padding:18px 16px 7px; display:flex; justify-content:space-between; }
+  .group { background:var(--surface); border-radius:10px; overflow:hidden; }
+  .cell { display:flex; align-items:center; justify-content:space-between; padding:11px 16px; min-height:44px; border-bottom:.5px solid var(--sep); }
+  .cell:last-child { border-bottom:0; }
+  .cell small { display:block; font-size:12px; color:var(--sec); margin-top:2px; }
+  .pb { flex-shrink:0; width:32px; height:32px; border-radius:16px; background:var(--sep); display:flex; align-items:center; justify-content:center; font-size:11px; }
+  .pb.on { background:var(--accent); color:#000; }
+  .check { color:var(--accent); font-weight:700; margin-right:12px; }
+  .pro { font-size:10px; font-weight:600; letter-spacing:.6px; color:var(--accent); border:1px solid rgba(242,204,133,.6); border-radius:4px; padding:0 5px; margin-left:6px; }
+  .foot { font-size:12px; color:var(--sec); padding:7px 16px 0; }
+  .sheet { position:absolute; inset:60px 0 0 0; background:#0b0b0c; border-radius:20px 20px 0 0; }
+  .grab { width:36px; height:5px; border-radius:3px; background:#444; margin:6px auto 0; }
+  .cap { color:#6f6f6f; font-size:13px; text-align:center; margin-top:14px; }
+</style></head>
+<body>
+
+<!-- Speak -->
+<div>
+<div class="phone">
+  <canvas class="stars" id="s1" width="390" height="844"></canvas>
+  <div class="status"><span>9:41</span><span style="display:flex;gap:6px;align-items:center"><svg width="18" height="12"><rect x="0" y="8" width="3" height="4" rx="1" fill="#fff"/><rect x="5" y="5" width="3" height="7" rx="1" fill="#fff"/><rect x="10" y="2" width="3" height="10" rx="1" fill="#fff"/><rect x="15" y="0" width="3" height="12" rx="1" fill="#fff"/></svg><svg width="27" height="13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="#888"/><rect x="2" y="2" width="17" height="9" rx="2" fill="#fff"/><rect x="25" y="4.5" width="1.5" height="4" rx=".7" fill="#888"/></svg></span></div>
+  <div class="nav"><span class="l">Clear</span>Speak<span class="r">⤓</span></div>
+  <div class="editor">The lighthouse keeper had not spoken to anyone in eleven days. Each evening he climbed the hundred and four steps, trimmed the wick, and wrote a single line in the log.<br><br>On the twelfth day a boat appeared on the horizon, low in the water and moving against the wind.</div>
+  <div class="bar">
+    <div class="stat"><span>Part 3 of 8</span><span>❚❚</span></div>
+    <div class="prog"><i></i></div>
+    <div class="row">
+      <div class="voice"><div><b>Heart</b><small>Kokoro</small></div><span style="color:#9e9e9e">⌃</span></div>
+      <div class="play">■</div>
+    </div>
+  </div>
+  <div class="tabs"><div class="on"><svg width="26" height="22" viewBox="0 0 26 22"><path d="M4 2h18a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H11l-5 4v-4H4a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Speak</div><div><svg width="26" height="22" viewBox="0 0 26 22"><circle cx="9" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19 6c1.5 1.5 1.5 4.5 0 6M22 3c3 3 3 9 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Voices</div><div><svg width="26" height="22" viewBox="0 0 26 22"><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 9v4M8 5v12M13 2v18M18 6v10M23 9v4"/></g></svg>Library</div><div><svg width="26" height="22" viewBox="0 0 26 22"><circle cx="13" cy="11" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="13" cy="11" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3.2 2.4"/></svg>Settings</div></div>
+</div>
+<p class="cap">Speak, while playing</p>
+</div>
+
+<!-- Voice sheet -->
+<div>
+<div class="phone">
+  <canvas class="stars" id="s2" width="390" height="844"></canvas>
+  <div class="status"><span>9:41</span><span style="display:flex;gap:6px;align-items:center"><svg width="18" height="12"><rect x="0" y="8" width="3" height="4" rx="1" fill="#fff"/><rect x="5" y="5" width="3" height="7" rx="1" fill="#fff"/><rect x="10" y="2" width="3" height="10" rx="1" fill="#fff"/><rect x="15" y="0" width="3" height="12" rx="1" fill="#fff"/></svg><svg width="27" height="13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="#888"/><rect x="2" y="2" width="17" height="9" rx="2" fill="#fff"/><rect x="25" y="4.5" width="1.5" height="4" rx=".7" fill="#888"/></svg></span></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <div class="nav"><span></span>Voice<span class="r" style="font-weight:600">Done</span></div>
+    <div class="list">
+      <div class="hdr"><span>KOKORO</span><span>24 kHz</span></div>
+      <div class="group">
+        <div class="cell"><div>Heart<small>US · Female</small></div><div style="display:flex;align-items:center"><span class="check">✓</span><span class="pb on">■</span></div></div>
+        <div class="cell"><div>Adam<small>US · Male</small></div><span class="pb">▶</span></div>
+        <div class="cell"><div>Emma<small>UK · Female</small></div><span class="pb">▶</span></div>
+      </div>
+      <div class="hdr"><span>ZONOS3-MINI <span class="pro">PRO</span></span><span>44.1 kHz</span></div>
+      <div class="group">
+        <div class="cell"><div>Savannah<small>American · Female</small></div><span class="pb">▶</span></div>
+        <div class="cell"><div>Wyatt<small>American · Male</small></div><span class="pb">▶</span></div>
+      </div>
+      <div class="foot">Included with Pro. Samples play without it.</div>
+      <div class="hdr"><span>PLAYBACK</span><span></span></div>
+      <div class="group">
+        <div class="cell"><div style="width:100%">Speed<span style="float:right;color:#9e9e9e">1.00×</span>
+          <div style="height:4px;background:#333;border-radius:2px;margin-top:12px"><div style="width:40%;height:100%;background:var(--accent);border-radius:2px"></div></div></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="cap">Voice picker</p>
+</div>
+
+<!-- Library -->
+<div>
+<div class="phone">
+  <canvas class="stars" id="s3" width="390" height="844"></canvas>
+  <div class="status"><span>9:41</span><span style="display:flex;gap:6px;align-items:center"><svg width="18" height="12"><rect x="0" y="8" width="3" height="4" rx="1" fill="#fff"/><rect x="5" y="5" width="3" height="7" rx="1" fill="#fff"/><rect x="10" y="2" width="3" height="10" rx="1" fill="#fff"/><rect x="15" y="0" width="3" height="12" rx="1" fill="#fff"/></svg><svg width="27" height="13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="#888"/><rect x="2" y="2" width="17" height="9" rx="2" fill="#fff"/><rect x="25" y="4.5" width="1.5" height="4" rx=".7" fill="#888"/></svg></span></div>
+  <div class="bignav">Library</div>
+  <div class="list">
+    <div class="group" style="margin-top:8px">
+      <div class="cell" style="justify-content:flex-start;gap:14px"><span class="pb on">■</span><div>The lighthouse keeper had not spoken to anyone in eleven days…<small>4:12 · Heart · 2 minutes ago</small></div></div>
+      <div class="cell" style="justify-content:flex-start;gap:14px"><span class="pb">▶</span><div>Chapter 3 notes for Thursday's seminar<small>18:40 · Michael · Yesterday</small></div></div>
+      <div class="cell" style="justify-content:flex-start;gap:14px"><span class="pb">▶</span><div>Quarterly report summary<small>2:05 · Emma · Last week · Stopped early</small></div></div>
+    </div>
+    <div class="foot">3 recordings, 214 MB</div>
+  </div>
+  <div class="tabs"><div><svg width="26" height="22" viewBox="0 0 26 22"><path d="M4 2h18a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H11l-5 4v-4H4a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Speak</div><div><svg width="26" height="22" viewBox="0 0 26 22"><circle cx="9" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19 6c1.5 1.5 1.5 4.5 0 6M22 3c3 3 3 9 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Voices</div><div class="on"><svg width="26" height="22" viewBox="0 0 26 22"><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 9v4M8 5v12M13 2v18M18 6v10M23 9v4"/></g></svg>Library</div><div><svg width="26" height="22" viewBox="0 0 26 22"><circle cx="13" cy="11" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="13" cy="11" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3.2 2.4"/></svg>Settings</div></div>
+</div>
+<p class="cap">Library</p>
+</div>
+
+<script>
+function sky(id, seed){ const c=document.getElementById(id), x=c.getContext('2d'); let s=seed;
+  const r=()=>{ s=(s*16807)%2147483647; return s/2147483647; };
+  for(let i=0;i<120;i++){ x.globalAlpha=.15+r()*.55; x.fillStyle='#fff'; x.beginPath(); x.arc(r()*390,r()*844,.4+r()*.9,0,7); x.fill(); } }
+sky('s1',7); sky('s2',11); sky('s3',19);
+</script>
+</body></html>

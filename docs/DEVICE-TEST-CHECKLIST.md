@@ -1,0 +1,52 @@
+# On-device test checklist (TestFlight)
+
+Things that can only be checked on a real iPhone, iPad or Mac. Tick them off; send anything odd with a screenshot.
+Use a Sandbox account for purchases (App Store Connect > Users and Access > Sandbox).
+
+## Create and play
+- [ ] Type a short text, Play. It says "Making the audio", then plays the whole reading, and it's in the Library.
+- [ ] Paste 9,000+ characters with Kokoro, not Pro: the counter turns orange past 10,000 and Play explains the limit.
+- [ ] Numbers and money read as words: "It's 3:45 pm and costs $12.50."
+- [ ] Stop in the middle: it stops at once; Library shows it "Stopped early".
+- [ ] Lock the phone while a reading plays: lock screen shows the title; pause/play there works.
+- [ ] Phone call or Siri during playback: it pauses, then carries on.
+- [ ] Import a .txt (also one saved in Windows Notepad), a PDF and an RTF file.
+- [ ] Close the app with text in the box, reopen: the text is still there.
+- [ ] Settings > "Play while it's being made" on: playback starts after the first part.
+
+## Voices and models
+- [ ] Kokoro works on the first launch with no internet (airplane mode).
+- [ ] Voice menu: samples play; favorite a voice; recent voices appear.
+- [ ] Download ZONOS3-Mini; switch apps during the download; it finishes or resumes.
+- [ ] Download VoxCPM2 (on an iPad Pro or recent iPhone); yellow/red memory badges look right for the device.
+- [ ] Read a paragraph with each Pro voice; delete a model and download it again.
+- [ ] iPhone 11 (or the oldest you have): Kokoro reads a long text without crashing.
+
+## Pro
+- [ ] Pro page shows the price and the 7-day trial; Start Free Trial with a Sandbox account unlocks Pro.
+- [ ] Restore Purchases on a second device (or after reinstalling) brings Pro back.
+- [ ] Watch an ad (not Pro): one try of a Pro voice, up to 500 characters.
+- [ ] Add 3 texts to the queue; they're made one after another into the Library. Remove one; stop the current one.
+- [ ] Close the app while the queue runs, reopen: the unfinished one is still in the queue.
+
+## Your voices (Pro)
+- [ ] New voice: read the script, the timer counts, Stop after ~25 s, Listen plays it back, Make Voice.
+- [ ] Allow speech recognition when asked. The new voice is selected; Play reads in your voice (VoxCPM2 on
+      big devices, ZONOS3-Mini on others). Does it sound like you?
+- [ ] Try "Use an audio file instead" with a voice memo.
+- [ ] Delete the voice; the voice menu falls back to a normal voice.
+
+## Imports (Pro)
+- [ ] Paste huggingface.co/rhasspy/piper-voices/tree/main/en/en_US: a list of voices appears; pick one; it
+      downloads and becomes the voice.
+- [ ] Read "My friend Zendaya posted a TikTok about MrBeast" with it: every word is spoken.
+- [ ] Paste hexgrad/Kokoro-82M: it says Kokoro is already in the app.
+
+## Library and export
+- [ ] Export as MP3, M4A, WAV and Apple Lossless; open each in Files.
+- [ ] Share to Messages/AirDrop. Delete a recording.
+
+## Mac (Apple silicon, macOS 26)
+- [ ] Sidebar, one window, keyboard shortcuts (⌘1–4, ⌘Return, ⌘O).
+- [ ] Export saves to Downloads and shows it in Finder.
+- [ ] Make a voice with the Mac's microphone.

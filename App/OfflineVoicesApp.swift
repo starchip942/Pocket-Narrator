@@ -1,0 +1,177 @@
+import Combine
+import SwiftUI
+import TTSCore
+
+@main
+struct OfflineVoicesApp: App {
+    #if os(iOS)
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    #endif
+
+    @State private var settings: AppSettings
+    @State private var models: ModelStore
+    @State private var pro: ProStore
+    @State private var library: LibraryStore
+    @State private var ads: AdsManager
+    @State private var clips: ClipPlayer
+    @State private var controller: GenerationController
+    @State private var imports: ImportStore
+    @State private var customVoices: CustomVoiceStore
+
+    init() {
+        DownloadManager.shared.reconnect() // pick up downloads that finished while the app was closed
+        let settings = AppSettings()
+        let models = ModelStore(settings: settings)
+        let pro = ProStore()
+        let library = LibraryStore()
+        _settings = State(initialValue: settings)
+        _models = State(initialValue: models)
+        _pro = State(initialValue: pro)
+        _library = State(initialValue: library)
+        _ads = State(initialValue: AdsManager())
+        let clips = ClipPlayer()
+        _clips = State(initialValue: clips)
+        let imports = ImportStore(settings: settings)
+        let controller = GenerationController(settings: settings, models: models, pro: pro, library: library, imports: imports,
+                                              clips: clips)
+        _imports = State(initialValue: imports)
+        _controller = State(initialValue: controller)
+        _customVoices = State(initialValue: CustomVoiceStore(controller: controller, settings: settings))
+    }
+
+    var body: some Scene {
+        #if os(macOS)
+        // One main window, like most Mac apps (every window would share the same reading and queue anyway).
+        Window(AppConfig.appName, id: "main") { root }
+            .defaultSize(width: 1000, height: 720)
+            .windowResizability(.contentMinSize)
+        #else
+        WindowGroup { root }
+        #endif
+    }
+
+    private var root: some View {
+            RootView()
+                .environment(settings)
+                .environment(models)
+                .environment(pro)
+                .environment(library)
+                .environment(ads)
+                .environment(clips)
+                .environment(controller)
+                .environment(imports)
+                .environment(customVoices)
+                .preferredColorScheme(.dark)
+                .tint(Theme.accent)
+                #if os(macOS)
+                .frame(minWidth: 760, minHeight: 560)
+                #endif
+    }
+}
+
+#if os(iOS)
+/// Lets iOS hand back finished background model downloads (spec §8).
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        if identifier == DownloadManager.sessionID {
+            DownloadManager.shared.backgroundCompletionHandler = completionHandler
+            DownloadManager.shared.reconnect()
+        } else {
+            completionHandler()
+        }
+    }
+}
+#endif
+
+/// iPhone and iPad: four tabs with a fixed bar along the bottom (AppTabBar), instead of the system TabView,
+/// which floats on iOS 26 and sits at the top on iPad. Mac: the same four sections in a sidebar, like other Mac
+/// apps. Every section stays alive, so switching keeps its place.
+struct RootView: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(GenerationController.self) private var controller
+    @State private var selection: AppTab = .speak
+    /// Like the system tab bar, ours goes under the keyboard instead of riding on top of it.
+    @State private var keyboardShown = false
+
+    private var sections: some View {
+        ZStack {
+            ForEach(AppTab.allCases) { tab in
+                let isSelected = tab == selection
+                content(for: tab)
+                    .environment(\.starfieldActive, isSelected)
+                    .opacity(isSelected ? 1 : 0)
+                    .allowsHitTesting(isSelected)
+                    .accessibilityHidden(!isSelected)
+            }
+        }
+    }
+
+    var body: some View {
+        @Bindable var controller = controller
+
+        layout
+        .sheet(isPresented: Binding(
+            get: { !settings.hasSeenOnboarding },
+            set: { if !$0 { settings.hasSeenOnboarding = true } }
+        )) {
+            WelcomeSheet()
+                .interactiveDismissDisabled()
+                .macSheetSize(width: 520, height: 560)
+        }
+        .sheet(item: $controller.blocker) { blocker in
+            BlockerSheet(blocker: blocker)
+                .presentationDetents([.medium])
+                .macSheetSize(width: 440, height: 320)
+        }
+        .task { await controller.warmUpIfNeeded() }
+    }
+
+    #if os(macOS)
+    private var layout: some View {
+        NavigationSplitView {
+            List(selection: Binding(get: { Optional(selection) }, set: { if let new = $0 { selection = new } })) {
+                ForEach(AppTab.allCases) { tab in
+                    Label(tab.title, systemImage: tab.symbol)
+                        .tag(tab)
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 170, ideal: 190)
+        } detail: {
+            sections
+        }
+    }
+    #else
+    private var layout: some View {
+        sections
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !keyboardShown {
+                    AppTabBar(selection: $selection)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
+                // A hardware keyboard on iPad only shows a thin shortcut bar; keep the tab bar then.
+                let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+                keyboardShown = (frame?.height ?? 300) > 150
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                keyboardShown = false
+            }
+    }
+    #endif
+}
+
+extension RootView {
+    @ViewBuilder func content(for tab: AppTab) -> some View {
+        switch tab {
+        case .speak: HomeView()
+        case .voices: VoicesView()
+        case .library: LibraryView()
+        case .settings: SettingsView()
+        }
+    }
+}
+
+extension GenerationController.Blocker: Identifiable {
+    var id: String { String(describing: self) }
+}

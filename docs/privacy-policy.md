@@ -1,0 +1,59 @@
+# Privacy Policy for Pocket Narrator
+
+Last updated: December 14, 2026
+
+Pocket Narrator is an English text-to-speech app for iPhone, iPad and Mac. This policy explains what information is involved when you use it. [YOUR NAME] ("we", "us") develops the app.
+
+## What we collect
+
+We collect essentially nothing ourselves. We do not run our own servers, you do not need an account or sign-in, and we do not receive the text you type or import or the audio the app creates.
+
+## On-device processing
+
+All speech is generated on your device. The text you type or import never leaves your device. Generated audio is saved only on your device, in the app's Library. You can export or share files yourself using the iOS share sheet. App settings are stored only on your device.
+
+## Your voices (Pro)
+
+If you make a voice from a recording, the app uses your microphone (or an audio file you pick) only for that. The app keeps the first 30 seconds of the recording, the words spoken in it (written down by Apple's on-device speech recognition, which doesn't send audio anywhere) and a short list of numbers describing the voice. All of it stays on your device, so the app can speak in that voice. Nothing is uploaded. Deleting a voice in Your Voices deletes its recording too.
+
+## Imported models (Pro)
+
+If you import a model from a Hugging Face link, the app downloads those files from huggingface.co, and the first time you import a Piper voice it downloads an English word list from github.com. These are ordinary downloads that send no text or recordings. Imported files stay on your device until you delete them.
+
+## Downloads
+
+The free voice model, Kokoro, is included in the app and works offline from the first launch.
+
+The two Pro voice models, ZONOS3-Mini and VoxCPM2, are optional downloads. The app shows each size before you download it (about 1.7 GB, and 3 GB or 5 GB depending on the quality you pick). Model files are downloaded from Hugging Face (huggingface.co). Like any website, Hugging Face can see the download request, including your IP address. Hugging Face's own privacy policy governs how it handles that request.
+
+## Purchases
+
+Pro is an auto-renewable subscription at $4.99 per month or $29.99 per year, with a 7-day free trial for new subscribers. Apple handles the subscription, billing and renewals entirely through the App Store and StoreKit. We never see your payment details. You can turn off renewal or cancel at any time in your Apple Account settings. The Restore Purchases button lets you restore a Pro subscription you already have.
+
+## Ads
+
+The app may show optional rewarded ads from Google AdMob. Ads appear only if you choose "Watch an ad for 1 free try" on a Pro voice model. One ad gives one generation of up to 500 characters. There are no banner ads and no pop-up ads. The Mac app has no ads.
+
+Before any ad is shown, the app presents Google's consent form where it is required, for example under the GDPR, through Google's User Messaging Platform. It also shows Apple's App Tracking Transparency prompt. You can change your tracking choice at any time in your iPhone or iPad settings.
+
+AdMob may collect device identifiers (the IDFA only if you allow tracking), your IP address, coarse location, and ad interaction data. It uses this information for ad delivery, measurement and fraud prevention. Google's policies on this are available at https://policies.google.com/technologies/partner-sites.
+
+## Analytics and crash reports
+
+The app includes no analytics SDKs. We include no crash reporting SDK of our own. Apple may provide crash reports if you opted in at the system level; those reports are handled under Apple's policies.
+
+## Children
+
+Pocket Narrator is not directed at children under 13. We do not knowingly collect personal information from children under 13.
+
+## Keeping and deleting your data
+
+Your text, audio and settings stay on your device. Deleting the app deletes all of its data. You can also delete Library items and downloaded models inside the app.
+
+## Changes to this policy
+
+We may update this policy from time to time. When we do, we will change the "Last updated" date at the top.
+
+## Contact
+
+If you have questions about this policy, email [CONTACT EMAIL].

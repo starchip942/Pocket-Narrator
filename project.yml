@@ -1,0 +1,213 @@
+# XcodeGen project file. The Xcode project is generated from this on a Mac or in CI:
+#   brew install xcodegen && xcodegen generate
+# Don't commit the generated .xcodeproj.
+name: OfflineVoices
+
+options:
+  bundleIdPrefix: com.metesahin
+  deploymentTarget:
+    iOS: "18.0"
+    macOS: "26.0"   # ZONOS's engine package needs macOS 26; MLX needs Apple silicon anyway
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+packages:
+  TTSCore:
+    path: Packages/TTSCore
+  speech-swift:
+    url: https://github.com/soniqo/speech-swift   # Apache-2.0: Kokoro (Core ML) and VoxCPM2 (MLX) engines
+    revision: e2fbb6d3de66ab5cb60440608ce1567e12778e87
+  GoogleMobileAds:
+    url: https://github.com/googleads/swift-package-manager-google-mobile-ads
+    from: "12.0.0"
+  GoogleUserMessagingPlatform:
+    url: https://github.com/googleads/swift-package-manager-google-user-messaging-platform
+    from: "3.0.0"
+  # --- Pro model engines (docs/PRO-MODELS.md) ---
+  # ZONOS3-Mini: ON. The package declares macOS only; if the iOS build refuses it, fork it and add .iOS(.v18).
+  mlx-zonos3-tts-swift:
+    url: https://github.com/xocialize/mlx-zonos3-tts-swift
+    branch: main
+  mlx-swift:
+    url: https://github.com/xocialize/mlx-swift   # the fork mlx-zonos3-tts-swift uses (same package identity)
+    from: "0.32.4"
+  # MP3 export: LAME (LGPL) as a prebuilt dynamic framework, kept separate from the app binary as the LGPL asks.
+  LAME:
+    url: https://github.com/BB9z/LAME-xcframework
+    exactVersion: "3.100.3"
+  # Imported Piper voices (Pro). Official Swift package; ships prebuilt static xcframeworks + onnxruntime.
+  sherpa-onnx:
+    url: https://github.com/k2-fsa/sherpa-onnx
+    exactVersion: "2.0.4"
+
+targets:
+  OfflineVoices:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes:
+          - PrivacyInfo.xcprivacy
+          - Info-macOS.plist
+          - PocketNarratorMac.entitlements
+      # Apple's privacy manifest (required-reason APIs), always copied into the app.
+      - path: App/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      # Kokoro FP16 model files, copied in as-is (run scripts/fetch_kokoro.py first).
+      - path: BundledModels
+        type: folder
+        optional: true
+        buildPhase: resources
+      # Pre-made sample clips for every voice (spec §7), made by scripts/make_samples.py.
+      - path: Resources/Samples
+        type: folder
+        buildPhase: resources
+      # Reference clips the VoxCPM2 voices are cloned from (VoiceCatalog.voxcpm2).
+      - path: Resources/VoiceRefs
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: TTSCore
+      - package: speech-swift
+        product: KokoroTTS
+      - package: speech-swift
+        product: VoxCPM2TTS
+      - package: GoogleMobileAds
+      - package: GoogleUserMessagingPlatform
+      - package: mlx-zonos3-tts-swift
+        product: Zonos3Core
+      - package: mlx-swift
+        product: MLX
+      - package: sherpa-onnx
+        product: sherpa-onnx
+      - package: LAME
+        product: LAME
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Pocket Narrator
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.productivity
+        UILaunchScreen:
+          UIColorName: LaunchBlack
+        UIBackgroundModes: [audio, processing]
+        # Long "save only" readings keep going in the background on iOS 26+ (App/Engine/BackgroundJob.swift).
+        BGTaskSchedulerPermittedIdentifiers:
+          - $(PRODUCT_BUNDLE_IDENTIFIER).generation.*
+        UIUserInterfaceStyle: Dark
+        ITSAppUsesNonExemptEncryption: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # AdMob: Google's public TEST app ID. TODO(owner): replace with your AdMob app ID before release.
+        GADApplicationIdentifier: ca-app-pub-3940256099942544~1458002511
+        NSMicrophoneUsageDescription: "To make a voice from your recording. The recording stays on this device."
+        NSSpeechRecognitionUsageDescription: "To write down the words in your voice recording, on this device, so the copied voice sounds closer to you."
+        NSUserTrackingUsageDescription: "Ads you watch for free tries can be more relevant to you. Your text is never shared either way."
+        # Google's SKAdNetwork ID; add the rest of AdMob's list if you enable mediation.
+        SKAdNetworkItems:
+          - SKAdNetworkIdentifier: cstr6suwn9.skadnetwork
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.metesahin.pocketnarrator
+        TARGETED_DEVICE_FAMILY: "1,2"
+        # The Mac gets the native app (PocketNarratorMac below), not the iPad app on a Mac.
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        SUPPORTS_MACCATALYST: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_PREVIEWS: YES
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: App/OfflineVoices.entitlements
+        DEVELOPMENT_TEAM: "C295W4CBW6"
+
+  # Native Mac app: the same SwiftUI code (iOS-only bits are behind #if os(iOS)), a sidebar instead of the tab bar,
+  # exports straight to Downloads, no ads. Same bundle ID as the iOS app, so it's one App Store listing and one
+  # Pro subscription across iPhone, iPad and Mac (Universal Purchase).
+  PocketNarratorMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+        excludes:
+          - PrivacyInfo.xcprivacy
+          - OfflineVoices.entitlements
+          - PocketNarratorMac.entitlements
+          - Info.plist
+      - path: App/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      - path: BundledModels
+        type: folder
+        optional: true
+        buildPhase: resources
+      - path: Resources/Samples
+        type: folder
+        buildPhase: resources
+      - path: Resources/VoiceRefs
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: TTSCore
+      - package: speech-swift
+        product: KokoroTTS
+      - package: speech-swift
+        product: VoxCPM2TTS
+      - package: mlx-zonos3-tts-swift
+        product: Zonos3Core
+      - package: mlx-swift
+        product: MLX
+      - package: sherpa-onnx
+        product: sherpa-onnx
+      - package: LAME
+        product: LAME
+    info:
+      path: App/Info-macOS.plist
+      properties:
+        CFBundleDisplayName: Pocket Narrator
+        CFBundleName: Pocket Narrator
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.productivity
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        ITSAppUsesNonExemptEncryption: false
+        NSMicrophoneUsageDescription: "To make a voice from your recording. The recording stays on this device."
+        NSSpeechRecognitionUsageDescription: "To write down the words in your voice recording, on this device, so the copied voice sounds closer to you."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.metesahin.pocketnarrator
+        PRODUCT_NAME: Pocket Narrator
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: App/PocketNarratorMac.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        DEVELOPMENT_TEAM: "C295W4CBW6"
+
+schemes:
+  OfflineVoices:
+    build:
+      targets:
+        OfflineVoices: all
+    run:
+      config: Debug
+      # Lets the Pro subscription (7-day free trial, then $4.99 a month) be tested in the simulator with no App Store account.
+      storeKitConfiguration: StoreKit/Products.storekit
+    archive:
+      config: Release
+  PocketNarratorMac:
+    build:
+      targets:
+        PocketNarratorMac: all
+    run:
+      config: Debug
+      storeKitConfiguration: StoreKit/Products.storekit
+    archive:
+      config: Release

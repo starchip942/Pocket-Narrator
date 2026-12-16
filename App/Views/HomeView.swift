@@ -1,0 +1,433 @@
+import PDFKit
+import StoreKit
+import SwiftUI
+import TTSCore
+import UniformTypeIdentifiers
+
+/// The main screen: a text box with a character counter, then the status line, the voice and the play button.
+struct HomeView: View {
+    @Environment(GenerationController.self) private var controller
+    @Environment(AppSettings.self) private var settings
+    @Environment(ImportStore.self) private var imports
+    @Environment(CustomVoiceStore.self) private var customVoices
+    @Environment(\.requestReview) private var requestReview
+    @Environment(ClipPlayer.self) private var clips
+    @Environment(ProStore.self) private var pro
+    @State private var text = ""
+    @State private var importing = false
+    @State private var importError: String?
+    @State private var choosingVoice = false
+    @FocusState private var editorFocused: Bool
+    @State private var draftLoaded = false
+
+    /// Plain-text imports above this size are refused, to keep the editor responsive.
+    private let maxImportBytes = 20_000_000
+
+    private var trimmedIsEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    textBox
+                    status
+                    HStack(spacing: 12) {
+                        voiceButton
+                        playButton
+                    }
+                    if !trimmedIsEmpty { queueButton }
+                    queueCard
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 24)
+                .frame(maxWidth: 700)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background { StarfieldView().ignoresSafeArea() }
+            .navigationTitle("Create")
+            .inlineTitle()
+            .toolbar { toolbar }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.plainText, .pdf, .rtf]) { importFile($0) }
+            .alert("Couldn't open file", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(importError ?? "")
+            }
+            .sheet(isPresented: $choosingVoice) {
+                VoicePickerSheet()
+                    .presentationDetents([.medium, .large])
+                    .macSheetSize()
+                    .presentationDragIndicator(.visible)
+            }
+            .sensoryFeedback(.impact(weight: .light), trigger: controller.isPlaying)
+            .onChange(of: controller.wantsReview) { _, wants in
+                guard wants else { return }
+                controller.wantsReview = false
+                // A moment after the reading ends, so it doesn't interrupt. Apple decides whether it shows.
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    requestReview()
+                }
+            }
+            .onAppear {
+                guard !draftLoaded else { return }
+                draftLoaded = true
+                if text.isEmpty { text = Draft.load() }
+            }
+            .task(id: text) {
+                // Save shortly after typing stops, so the text is still here next time.
+                guard draftLoaded else { return }
+                try? await Task.sleep(for: .milliseconds(700))
+                guard !Task.isCancelled else { return }
+                await Draft.save(text)
+            }
+        }
+    }
+
+    // MARK: Text box
+
+    /// The most characters the selected voice takes right now (nil: no limit). Imported models are Pro only.
+    private var characterLimit: Int? {
+        settings.selectedImportID == nil ? controller.accessPolicy().characterLimit(for: settings.selectedModel) : nil
+    }
+
+    private var textBox: some View {
+        let count = text.count
+        let limit = characterLimit
+        let over = limit.map { count > $0 } ?? false
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.sheet, style: .continuous)
+
+        return VStack(spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text("Type or paste text, or import a file.")
+                        .font(.body)
+                        .foregroundStyle(Theme.secondaryText)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 14)
+                        .allowsHitTesting(false)
+                }
+                TextEditor(text: $text)
+                    .focused($editorFocused)
+                    .font(.body)
+                    .lineSpacing(3)
+                    .scrollContentBackground(.hidden)
+                    .padding(.horizontal, 11)
+                    .padding(.top, 6)
+                    .accessibilityLabel("Text to read")
+            }
+            .containerRelativeFrame(.vertical) { height, _ in min(max(height * 0.42, 180), 460) }
+
+            Rectangle().fill(Theme.separator).frame(height: 0.5)
+
+            HStack {
+                Group {
+                    if let limit {
+                        Text("\(count.formatted()) / \(limit.formatted())")
+                    } else {
+                        Text(count == 1 ? "1 character" : "\(count.formatted()) characters")
+                    }
+                }
+                .foregroundStyle(over ? Theme.warning : Theme.secondaryText)
+                .accessibilityLabel(limit.map { "\(count) of \($0) characters" } ?? "\(count) characters")
+                Spacer()
+                if !text.isEmpty, settings.selectedImportID == nil,
+                   let estimate = controller.estimate(for: text, model: settings.selectedModel) {
+                    Text(estimate).foregroundStyle(Theme.secondaryText)
+                }
+            }
+            .font(.footnote)
+            .monospacedDigit()
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+        }
+        .background(Theme.surface, in: shape)
+        .overlay {
+            shape.strokeBorder(editorFocused ? Theme.accent.opacity(0.45) : Theme.separator, lineWidth: 1)
+        }
+        .animation(.easeOut(duration: 0.15), value: editorFocused)
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .leadingBar) {
+            if !text.isEmpty {
+                Button("Clear") { text = "" }
+            }
+        }
+        ToolbarItemGroup(placement: .trailingBar) {
+            Button { importing = true } label: { Image(systemName: "square.and.arrow.down") }
+                .keyboardShortcut("o", modifiers: .command)
+                .accessibilityLabel("Import a text, PDF or RTF file")
+            ProDiamondButton()
+        }
+        #if os(iOS)
+        ToolbarItemGroup(placement: .keyboard) {
+            Spacer()
+            Button("Done") { editorFocused = false }
+        }
+        #endif
+    }
+
+    // MARK: Voice and play
+
+    /// What the voice button shows: (voice, model, is Pro).
+    private var currentVoice: (voice: String, model: String, pro: Bool) {
+        if let item = imports.item(id: settings.selectedImportID) {
+            let speaker = Int(settings.importVoice(for: item.id) ?? "0") ?? 0
+            return (item.speakers > 1 ? "Speaker \(speaker + 1)" : item.name, item.kind == .piper ? "Imported Piper voice" : item.name, true)
+        }
+        let model = settings.selectedModel
+        let voiceID = settings.voice(for: model) ?? VoiceCatalog.defaultVoice(for: model)
+        let name = VoiceCatalog.voices(for: model).first { $0.id == voiceID }?.name
+            ?? customVoices.voices.first { $0.id == voiceID }?.name ?? voiceID
+        return (name, model.displayName, model.tier == .pro)
+    }
+
+    private var voiceButton: some View {
+        let current = currentVoice
+        let voiceName = current.voice
+        return Button {
+            choosingVoice = true
+        } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(voiceName).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.primaryText)
+                    HStack(spacing: 6) {
+                        Text(current.model)
+                        if current.pro { ProBadge() }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.up").font(.caption.weight(.semibold)).foregroundStyle(Theme.secondaryText)
+            }
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(Theme.separator, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Voice: \(voiceName), \(current.model)")
+        .accessibilityHint("Choose a voice")
+    }
+
+    /// Something is being made, or the finished reading is playing: the button stops it.
+    private var canStop: Bool { controller.isBusy || clips.playingURL != nil }
+
+    private var playButton: some View {
+        Button {
+            editorFocused = false
+            if controller.isBusy {
+                controller.stop()
+            } else if clips.playingURL != nil {
+                clips.stop()
+            } else {
+                controller.speak(text)
+            }
+        } label: {
+            Image(systemName: canStop ? "stop.fill" : "play.fill")
+                .font(.title3)
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(.primary)
+        .keyboardShortcut(.return, modifiers: .command)
+        .frame(width: 88)
+        .disabled(trimmedIsEmpty && !canStop)
+        .accessibilityLabel(canStop ? "Stop" : "Play")
+        .accessibilityIdentifier("playButton")
+    }
+
+    // MARK: Queue (Pro)
+
+    /// Adds this text, with the voice chosen now, to the queue and clears the box for the next one.
+    private var queueButton: some View {
+        Button {
+            editorFocused = false
+            if controller.enqueue(text) { text = "" }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "text.badge.plus")
+                Text("Add to Queue")
+                if !pro.ownsPro { ProBadge() }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Theme.primaryText)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(Theme.separator, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Reads it after what's already playing or queued, into your Library")
+    }
+
+    @ViewBuilder private var queueCard: some View {
+        let queue = controller.queue
+        if !queue.waiting.isEmpty || controller.runningQueueItem != nil {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(queue.isPaused ? "Queue, paused" : "Up next").font(.headline)
+                    Spacer()
+                    if queue.isPaused, !queue.waiting.isEmpty {
+                        Button("Resume") { controller.resumeQueue() }
+                    }
+                    Button("Clear", role: .destructive) { queue.clear() }
+                        .disabled(queue.waiting.isEmpty)
+                }
+                .font(.subheadline)
+                if let running = controller.runningQueueItem {
+                    queueRow(title: running.title, detail: "Making now · \(running.voiceLabel)",
+                             action: ("stop.circle.fill", "Stop this one")) { controller.skipCurrentQueued() }
+                }
+                ForEach(queue.waiting) { item in
+                    queueRow(title: item.title, detail: item.voiceLabel,
+                             action: ("minus.circle.fill", "Remove from queue")) { queue.remove(item.id) }
+                }
+                Text("Each one is saved to your Library when it's done.")
+                    .font(.caption).foregroundStyle(Theme.secondaryText)
+            }
+            .padding(14)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.sheet, style: .continuous))
+        }
+    }
+
+    /// One queued text with a clear button: remove it, or stop it if it's being made now.
+    private func queueRow(title: String, detail: String, action: (symbol: String, label: String),
+                          perform: @escaping () -> Void) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).lineLimit(1)
+                Text(detail).font(.caption).foregroundStyle(Theme.secondaryText).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Button(action: perform) {
+                Label(action.label, systemImage: action.symbol)
+                    .labelStyle(.iconOnly)
+                    .font(.title3)
+                    .foregroundStyle(Theme.warning)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("\(action.label): \(title)")
+        }
+        .contextMenu {
+            Button(action.label, systemImage: action.symbol, action: perform)
+        }
+    }
+
+    // MARK: Status line
+
+    @ViewBuilder private var status: some View {
+        switch controller.phase {
+        case .idle:
+            EmptyView()
+        case .loadingModel(let progress, let label):
+            VStack(alignment: .leading, spacing: 6) {
+                Text(label).statusStyle()
+                ProgressView(value: progress)
+            }
+        case .generating(let done, let total):
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(controller.isPlaying ? "Part \(min(done + 1, total)) of \(total)" : "Making the audio, part \(min(done + 1, total)) of \(total)")
+                    Spacer()
+                    if controller.isPlaying { pauseButton }
+                }
+                .statusStyle()
+                ProgressView(value: Double(done), total: Double(max(total, 1)))
+                if controller.needsAppOpen {
+                    Text("Keep the app open until it's saved.").statusStyle()
+                }
+            }
+        case .finished(let record):
+            let length = GenerationRecord.formatDuration(record.durationSeconds)
+            HStack {
+                if controller.isPlaying {
+                    Text("Saved to Library. Still playing.")
+                } else if clips.playingURL != nil {
+                    Text("Playing. Saved to Library, \(length)")
+                } else {
+                    Text("Saved to Library, \(length)")
+                }
+                Spacer()
+                if controller.isPlaying {
+                    pauseButton
+                } else if clips.playingURL != nil {
+                    Button { clips.togglePause() } label: {
+                        Image(systemName: clips.isPaused ? "play.fill" : "pause.fill")
+                            .contentTransition(.symbolEffect(.replace))
+                            .frame(minWidth: 44, minHeight: 28)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(clips.isPaused ? "Resume" : "Pause")
+                }
+            }
+            .statusStyle()
+        case .failed(let message):
+            Label(message, systemImage: "exclamationmark.triangle.fill")
+                .font(.footnote)
+                .foregroundStyle(Theme.warning)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var pauseButton: some View {
+        Button {
+            controller.togglePause()
+        } label: {
+            Image(systemName: controller.isPaused ? "play.fill" : "pause.fill")
+                .contentTransition(.symbolEffect(.replace))
+                .frame(minWidth: 44, minHeight: 28)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(controller.isPaused ? "Resume" : "Pause")
+    }
+
+    // MARK: Import
+
+    /// Plain text in whatever encoding it was saved in: UTF-8 first, then what the file says it is
+    /// (UTF-16 with a byte-order mark), then Windows Latin-1 (old Notepad files).
+    static func readText(_ url: URL) throws -> String {
+        let data = try Data(contentsOf: url)
+        if let utf8 = String(data: data, encoding: .utf8) { return utf8 }
+        var detected = String.Encoding.utf8
+        if let text = try? String(contentsOf: url, usedEncoding: &detected) { return text }
+        if let latin = String(data: data, encoding: .windowsCP1252) { return latin }
+        throw CocoaError(.fileReadInapplicableStringEncoding)
+    }
+
+    private func importFile(_ result: Result<URL, Error>) {
+        guard case .success(let url) = result else { return }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            switch url.pathExtension.lowercased() {
+            case "pdf":
+                guard let document = PDFDocument(url: url), let string = document.string,
+                      !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    importError = "This PDF has no selectable text. It may be a scan."
+                    return
+                }
+                text = string
+            case "rtf":
+                text = try NSAttributedString(url: url, options: [.documentType: NSAttributedString.DocumentType.rtf],
+                                              documentAttributes: nil).string
+            default:
+                let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                guard size <= maxImportBytes else {
+                    importError = "This file is larger than \(SizeFormatter.string(fromBytes: Int64(maxImportBytes)))."
+                    return
+                }
+                text = try Self.readText(url)
+            }
+        } catch {
+            importError = error.localizedDescription
+        }
+    }
+}
+
+private extension View {
+    func statusStyle() -> some View {
+        font(.footnote).monospacedDigit().foregroundStyle(Theme.secondaryText)
+    }
+}

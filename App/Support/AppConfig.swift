@@ -1,0 +1,41 @@
+import Foundation
+
+/// Everything the owner must fill in before release lives here (see docs/SETUP-GUIDE.md).
+enum AppConfig {
+    /// App Store Connect → Subscriptions → the "Pro" group → the monthly subscription's Product ID.
+    /// Must match Products.storekit (local testing) and App Store Connect.
+    static let proProductID = "com.metesahin.pocketnarrator.pro.monthly"
+    /// The yearly plan, in the same subscription group.
+    static let proYearlyProductID = "com.metesahin.pocketnarrator.pro.yearly"
+
+    /// AdMob rewarded ad unit. This is Google's public TEST unit: it always shows test ads.
+    /// Replace with your own unit ID before release (also replace GADApplicationIdentifier in project.yml).
+    static let rewardedAdUnitID = "ca-app-pub-3940256099942544/1712485313"
+
+    /// Hosted privacy policy (docs/privacy-policy.md published on GitHub Pages or similar).
+    static let privacyPolicyURL = URL(string: "https://example.com/pocket-narrator/privacy")!
+
+    /// Terms of Use shown next to the subscription button (Apple requires a link). Apple's standard licence
+    /// agreement, unless you upload your own in App Store Connect.
+    static let termsOfUseURL = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
+
+    /// English word-to-sound list that imported Piper voices read with. sherpa-onnx publishes it; the app
+    /// downloads it once, with the first Piper import (6 MB). See docs/IMPORTING.md about its licence.
+    static let piperLexiconURL = URL(string: "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/lexicon-en-us.txt")!
+
+    /// Test copies only (the Swift Playgrounds copy made by scripts/make_playgrounds.py sets this to true).
+    /// Shows a "Testing" section in Settings with a switch that unlocks Pro without buying it. Must stay false
+    /// in App Store builds.
+    static let isTestBuild = false
+
+    /// Shown until the App Store returns the localized price.
+    static let proPriceFallback = "$4.99"
+    static let proYearlyPriceFallback = "$29.99"
+    /// Shown until the App Store returns the free-trial offer.
+    static let proTrialFallback = "7 days"
+
+    /// The name on the Home Screen (CFBundleDisplayName in project.yml), used in on-screen text.
+    static var appName: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Pocket Narrator"
+    }
+}

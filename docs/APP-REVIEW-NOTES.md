@@ -1,0 +1,37 @@
+# App Review Notes for Pocket Narrator
+
+## Part A: Notes for App Review
+
+Paste the text below into the review notes field in App Store Connect.
+
+```
+Pocket Narrator is an English text-to-speech app. All speech is generated on the device. No account or sign-in is needed.
+
+1. Offline test (free voice): Launch the app with Wi-Fi and cellular turned off. The free Kokoro voice is bundled and works from first launch. Enter some text and generate speech. Without Pro, Kokoro takes up to 10,000 characters at a time.
+
+2. Pro subscription (sandbox): Pro is an auto-renewable subscription, monthly ($4.99) or yearly ($29.99), both in the subscription group "Pro". New subscribers get a 7-day free trial (Apple introductory offer). Use a sandbox tester account to start the trial or subscribe. The Pro screen shows the price, trial and renewal terms, links to the Terms of Use and Privacy Policy, and has Restore Purchases and Manage Subscription buttons. Restore Purchases brings back an existing subscription on another device.
+
+3. Ad trial: Pro voice models are optional downloads. After a Pro model is downloaded, its card in the Voices tab shows "Watch an ad for 1 free try." One ad gives one generation of up to 500 characters.
+
+4. Why downloads exist: The two Pro models (about 1.7 GB and 4.7 GB) are large, so they are downloaded on request from Hugging Face. The app shows each size first.
+
+5. Device support: Pro models need enough device memory. On devices that cannot run them, the model is greyed out with the reason shown. The app includes the Increased Memory Limit entitlement for the large Pro models.
+
+6. Your voices (Pro): Voices > Your Voices and Models > New voice from a recording. The user reads a short script aloud for 20 to 30 seconds (Record, then Stop; or picks an audio file) The first 30 seconds of the recording are kept on the device; Apple's on-device speech recognition (requiresOnDeviceRecognition) writes down its words; VoxCPM2 and ZONOS3-Mini speak in the voice on the device. Nothing is uploaded. The microphone and speech recognition are used only on this screen. Deleting the voice deletes the recording.
+
+7. Imported models (Pro): Users can import English Piper voices (.onnx + .onnx.json) and ZONOS3-Mini checkpoints from Files or a Hugging Face link. These are model weights and data files only. They are read by code compiled into the app (sherpa-onnx and the ZONOS engine). No code is downloaded or executed (guideline 2.5.2). A sample link to try: https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/amy/medium
+```
+
+## Part B: App Privacy questionnaire checklist
+
+For the owner of the App Store Connect "App Privacy" questions. These answers reflect the ad SDK (Google AdMob). The app's own text and audio are NOT collected.
+
+- [ ] **Identifiers > Device ID**: Declare. Purpose: Third-Party Advertising and Analytics (by Google). Mark as **"Used to track you"**: App Store Connect asks whether the data *may* be used for tracking, not whether a given user allowed it, and AdMob uses the IDFA when ATT permission is given.
+- [ ] **Usage Data > Advertising Data**: Declare. Purpose: Third-Party Advertising (by Google).
+- [ ] **Usage Data > Product Interaction**: Declare. Purpose: Third-Party Advertising and Analytics (by Google). This covers ad interaction data.
+- [ ] **Location > Coarse Location**: Declare. Purpose: Third-Party Advertising (by Google).
+- [ ] **Diagnostics**: Declare only where applicable to the ad SDK's data.
+- [ ] **Text and audio you create**: Do NOT declare. The text and generated audio stay on the device and are not collected.
+- [ ] **Analytics and crash SDKs of our own**: None. Do not declare any first-party analytics or crash data.
+
+Important: Check these answers against Google's current AdMob data disclosure page before you submit. Google may update its SDK data collection details, and the answers must match the app's current build.

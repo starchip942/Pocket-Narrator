@@ -1,0 +1,94 @@
+name: Build & test
+
+# Runs on pushes to main, on pull requests, and by hand (Actions tab → "Run workflow").
+# macOS minutes count 10x on private repos, so the iOS job only runs when app code changes.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-tests:
+    name: Core logic tests (Linux, cheap)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.1"
+      - name: swift test
+        run: swift test --package-path Packages/TTSCore
+
+  ios:
+    name: iOS simulator build + screenshots
+    needs: core-tests
+    runs-on: macos-26   # Xcode 26, iOS 26 SDK. Pinned so a new default image can't change the build
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache bundled Kokoro model
+        uses: actions/cache@v4
+        with:
+          path: BundledModels
+          key: kokoro-fp16-${{ hashFiles('scripts/fetch_kokoro.py') }}
+
+      - name: Fetch Kokoro FP16 (bundled in the app)
+        run: python3 scripts/fetch_kokoro.py
+
+      - name: Cache Swift packages
+        uses: actions/cache@v4
+        with:
+          path: build/SourcePackages
+          key: spm-${{ hashFiles('project.yml') }}
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build and screenshot in the simulator
+        run: scripts/ci_simulator.sh
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: build/screenshots
+          if-no-files-found: warn
+
+  mac:
+    name: Native Mac build
+    needs: core-tests
+    runs-on: macos-26   # Xcode 26 with the macOS 26 SDK
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache bundled Kokoro model
+        uses: actions/cache@v4
+        with:
+          path: BundledModels
+          key: kokoro-fp16-${{ hashFiles('scripts/fetch_kokoro.py') }}
+
+      - name: Fetch Kokoro FP16 (bundled in the app)
+        run: python3 scripts/fetch_kokoro.py
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build the Mac app (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project OfflineVoices.xcodeproj -scheme PocketNarratorMac -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath build/mac-derived \
+            CODE_SIGNING_ALLOWED=NO build | tail -200
+

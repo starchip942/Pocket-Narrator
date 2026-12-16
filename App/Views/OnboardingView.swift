@@ -1,0 +1,55 @@
+import SwiftUI
+
+/// First-launch sheet in the style of Apple's own "What's New" screens: three facts, one button.
+/// Kokoro is bundled, so the app is ready the moment this closes.
+struct WelcomeSheet: View {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        ZStack {
+            StarfieldView()
+            VStack(alignment: .leading, spacing: 0) {
+                Spacer(minLength: 40)
+                Text(AppConfig.appName)
+                    .font(.largeTitle.bold())
+                Text("Turn any text into speech.")
+                    .font(.title3)
+                    .foregroundStyle(Theme.secondaryText)
+                    .padding(.top, 4)
+
+                VStack(alignment: .leading, spacing: 28) {
+                    row("lock", "Private",
+                        "What you type stays yours. No account, no sign-up.")
+                    row("text.badge.checkmark", "No filters",
+                        "It reads any text you give it, word for word.")
+                    row("infinity", "Free & Unlimited",
+                        "54 voices, free. Make as many readings as you like.")
+                }
+                .padding(.top, 44)
+
+                Spacer()
+
+                Button("Continue") { settings.hasSeenOnboarding = true }
+                    .buttonStyle(.primary)
+                    .padding(.bottom, 24)
+            }
+            .padding(.horizontal, 32)
+            .frame(maxWidth: 560)
+        }
+    }
+
+    private func row(_ icon: String, _ title: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            Image(systemName: icon)
+                .font(.title2)
+                .foregroundStyle(Theme.accent)
+                .frame(width: 32)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.headline)
+                Text(text).font(.subheadline).foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+

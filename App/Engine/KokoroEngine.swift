@@ -1,0 +1,59 @@
+import CoreML
+import Foundation
+import KokoroTTS
+import TTSCore
+
+/// Kokoro via soniqo/speech-swift (Core ML, Neural Engine). Free tier; must run on iPhone 11 (spec §2).
+final class KokoroEngine: SpeechEngine, @unchecked Sendable {
+    let model: ModelID = .kokoro
+    let sampleRate = KokoroTTSModel.outputSampleRate // 24 kHz, never downsampled
+    let maxChunkCharacters = 300
+    let defaultVoiceID = "am_adam"
+
+    private var tts: KokoroTTSModel?
+    private(set) var loadedVariant: ModelVariant?
+
+    var isLoaded: Bool { tts != nil }
+
+    /// All voices in the loaded model (labels come from VoiceCatalog).
+    var voices: [VoiceOption] {
+        let known = Dictionary(uniqueKeysWithValues: VoiceCatalog.kokoro.map { ($0.id, $0) })
+        return (tts?.availableVoices ?? []).map { known[$0] ?? Self.option(for: $0) }
+    }
+
+    func load(_ variant: ModelVariant, from directory: URL, progress: @escaping @Sendable (Double, String) -> Void) async throws {
+        if loadedVariant == variant, tts != nil { return }
+        unload()
+        progress(0, "Loading Kokoro…")
+        // Files are already on disk (bundled or downloaded by ModelStore), so always load offline.
+        tts = try await KokoroTTSModel.fromPretrained(
+            cacheDir: directory,
+            offlineMode: true,
+            computeUnits: .all,
+            warmUp: true,
+            progressHandler: { fraction, status in progress(fraction, status) }
+        )
+        loadedVariant = variant
+    }
+
+    func unload() {
+        tts = nil
+        loadedVariant = nil
+    }
+
+    func synthesize(_ text: String, voice: String, speed: Float) throws -> [Float] {
+        guard let tts else { throw EngineError.notLoaded }
+        return try tts.synthesize(text: text, voice: voice, language: "en", speed: speed)
+    }
+
+    /// Fallback label for a voice VoiceCatalog doesn't know: "af_heart" → Heart, US · Female.
+    static func option(for id: String) -> VoiceOption {
+        let parts = id.split(separator: "_", maxSplits: 1)
+        guard parts.count == 2, parts[0].count == 2 else { return VoiceOption(id: id, name: id, detail: "") }
+        let code = Array(parts[0])
+        let accent = code[0] == "a" ? "US" : (code[0] == "b" ? "UK" : String(code[0]).uppercased())
+        let gender = code[1] == "f" ? "Female" : (code[1] == "m" ? "Male" : "")
+        let name = parts[1].prefix(1).uppercased() + parts[1].dropFirst()
+        return VoiceOption(id: id, name: name, detail: [accent, gender].filter { !$0.isEmpty }.joined(separator: " · "))
+    }
+}

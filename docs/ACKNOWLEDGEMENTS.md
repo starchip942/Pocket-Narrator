@@ -1,0 +1,38 @@
+# Acknowledgements
+
+Shown in the app's Acknowledgements screen (step 7). Keep this list in sync with what ships.
+
+| Component | Used for | License | Source |
+|---|---|---|---|
+| Kokoro-82M (hexgrad) | Free voice model | Apache-2.0 | https://huggingface.co/hexgrad/Kokoro-82M |
+| Kokoro-82M Core ML conversion (aufklarer) | Bundled FP16 and 8-bit builds | Apache-2.0 | https://huggingface.co/aufklarer/Kokoro-82M-CoreML |
+| speech-swift (soniqo) | Kokoro inference + phonemizer on iOS | Apache-2.0 | https://github.com/soniqo/speech-swift |
+| swift-transformers (Hugging Face) | Model download helper (via speech-swift) | Apache-2.0 | https://github.com/huggingface/swift-transformers |
+| ZONOS3-Mini (Zyphra) | Pro voice model (step 6) | Apache-2.0 | https://huggingface.co/Zyphra/ZONOS3-Mini |
+| VoxCPM2 (OpenBMB) | Pro voice model (step 6) | Apache-2.0 | https://huggingface.co/openbmb/VoxCPM2 |
+| mlx-zonos3-tts-swift (Xocialize) | ZONOS3-Mini engine | MIT | https://github.com/xocialize/mlx-zonos3-tts-swift |
+| VoxCPM2 MLX conversion (aufklarer) | VoxCPM2 weights, 8-bit and FP16 | Apache-2.0 | https://huggingface.co/aufklarer/VoxCPM2-MLX-int8 |
+| MLX Swift (Apple, ml-explore) | Runs ZONOS3-Mini and VoxCPM2 | MIT | https://github.com/ml-explore/mlx-swift |
+| sherpa-onnx (k2-fsa) | Runs imported Piper voices | Apache-2.0 | https://github.com/k2-fsa/sherpa-onnx |
+| ONNX Runtime (Microsoft, via sherpa-onnx) | Runs imported Piper voices | MIT | https://github.com/microsoft/onnxruntime |
+| Piper voices (Rhasspy) | Not shipped; users import them. Each voice has its own licence (see its MODEL_CARD) | varies | https://huggingface.co/rhasspy/piper-voices |
+| English lexicon (sherpa-onnx tts-models) | Downloaded on first Piper import, not shipped | see note | https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models |
+| Google Mobile Ads SDK + UMP | Optional rewarded ads | Google terms | https://developers.google.com/admob/ios |
+
+**Lexicon note:** its header says it was built from CMUDict and an English word list ("en_list"). CMUDict is BSD-style;
+espeak-ng's `en_list` is GPL-3.0. The app does not ship the file, it downloads it from sherpa-onnx when a user imports
+a Piper voice. If you want to ship it in the app or host it yourself, check its licence first.
+
+Apache-2.0 requires shipping the license text and any NOTICE files with the app. The model card (`README.md`)
+is bundled next to the Kokoro files by `scripts/fetch_kokoro.py`.
+
+## LAME (MP3 export)
+
+| LAME | MP3 export | LGPL-2.0 | https://lame.sourceforge.io |
+|---|---|---|---|
+| LAME.xcframework (BB9z) | Prebuilt LAME for Apple platforms, version 3.100.3 | LGPL-2.0 | https://github.com/BB9z/LAME-xcframework |
+
+LGPL notes: LAME is used unmodified and linked as a separate dynamic framework (`LAME.framework` inside the app),
+not compiled into the app's own code. Its licence text and a link to its source are shown in the app's
+Acknowledgements. Keep it that way: don't switch to a static build of LAME.
+
