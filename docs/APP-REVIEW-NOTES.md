@@ -13,13 +13,13 @@ Pocket Narrator is an English text-to-speech app. All speech is generated on the
 
 3. Ad trial: Pro voice models are optional downloads. After a Pro model is downloaded, its card in the Voices tab shows "Watch an ad for 1 free try." One ad gives one generation of up to 500 characters.
 
-4. Why downloads exist: The two Pro models (about 1.7 GB and 4.7 GB) are large, so they are downloaded on request from Hugging Face. The app shows each size first.
+4. Why downloads exist: The Pro voice model (VoxCPM2) is large, so it is downloaded on request from Hugging Face. The app shows its size first.
 
 5. Device support: Pro models need enough device memory. On devices that cannot run them, the model is greyed out with the reason shown. The app includes the Increased Memory Limit entitlement for the large Pro models.
 
-6. Your voices (Pro): Voices > Your Voices and Models > New voice from a recording. The user reads a short script aloud for 20 to 30 seconds (Record, then Stop; or picks an audio file) The first 30 seconds of the recording are kept on the device; Apple's on-device speech recognition (requiresOnDeviceRecognition) writes down its words; VoxCPM2 and ZONOS3-Mini speak in the voice on the device. Nothing is uploaded. The microphone and speech recognition are used only on this screen. Deleting the voice deletes the recording.
+6. Your voices (Pro): Voices > Your Voices and Models > New voice from a recording. The user reads a short script aloud for 20 to 30 seconds (Record, then Stop; or picks an audio file) The first 30 seconds of the recording are kept on the device; Apple's on-device speech recognition (requiresOnDeviceRecognition) writes down its words; VoxCPM2 speaks in the voice on the device. Nothing is uploaded. The microphone and speech recognition are used only on this screen. Deleting the voice deletes the recording.
 
-7. Imported models (Pro): Users can import English Piper voices (.onnx + .onnx.json) and ZONOS3-Mini checkpoints from Files or a Hugging Face link. These are model weights and data files only. They are read by code compiled into the app (sherpa-onnx and the ZONOS engine). No code is downloaded or executed (guideline 2.5.2). A sample link to try: https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/amy/medium
+7. Imported models (Pro): Users can import English Piper voices (.onnx + .onnx.json) from Files or a Hugging Face link. These are model weights and data files only. They are read by code compiled into the app (sherpa-onnx). No code is downloaded or executed (guideline 2.5.2). A sample link to try: https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/amy/medium
 ```
 
 ## Part B: App Privacy questionnaire checklist

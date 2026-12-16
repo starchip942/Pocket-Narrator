@@ -24,7 +24,7 @@ If you import a model from a Hugging Face link, the app downloads those files fr
 
 The free voice model, Kokoro, is included in the app and works offline from the first launch.
 
-The two Pro voice models, ZONOS3-Mini and VoxCPM2, are optional downloads. The app shows each size before you download it (about 1.7 GB, and 3 GB or 5 GB depending on the quality you pick). Model files are downloaded from Hugging Face (huggingface.co). Like any website, Hugging Face can see the download request, including your IP address. Hugging Face's own privacy policy governs how it handles that request.
+The Pro voice model, VoxCPM2, is an optional download. The app shows its size before you download it (3 GB or 5 GB, depending on the quality you pick). Model files are downloaded from Hugging Face (huggingface.co). Like any website, Hugging Face can see the download request, including your IP address. Hugging Face's own privacy policy governs how it handles that request.
 
 ## Purchases
 

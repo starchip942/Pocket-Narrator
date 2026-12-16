@@ -1,5 +1,7 @@
 # Importing models and making voices (Pro)
 
+> ZONOS3-Mini is not in 1.0: its Swift package is macOS-only and needs an mlx-swift version that conflicts with speech-swift. See project.yml.
+
 ## Is there one "iPhone format" for TTS models?
 
 No. A `.safetensors` file only stores a model's numbers. To run them, the app also needs code that knows the model's

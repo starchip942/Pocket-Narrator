@@ -17,7 +17,7 @@ Use a Sandbox account for purchases (App Store Connect > Users and Access > Sand
 ## Voices and models
 - [ ] Kokoro works on the first launch with no internet (airplane mode).
 - [ ] Voice menu: samples play; favorite a voice; recent voices appear.
-- [ ] Download ZONOS3-Mini; switch apps during the download; it finishes or resumes.
+- [ ] ZONOS3-Mini: not in 1.0 (check it does not appear anywhere).
 - [ ] Download VoxCPM2 (on an iPad Pro or recent iPhone); yellow/red memory badges look right for the device.
 - [ ] Read a paragraph with each Pro voice; delete a model and download it again.
 - [ ] iPhone 11 (or the oldest you have): Kokoro reads a long text without crashing.
@@ -32,7 +32,7 @@ Use a Sandbox account for purchases (App Store Connect > Users and Access > Sand
 ## Your voices (Pro)
 - [ ] New voice: read the script, the timer counts, Stop after ~25 s, Listen plays it back, Make Voice.
 - [ ] Allow speech recognition when asked. The new voice is selected; Play reads in your voice (VoxCPM2 on
-      big devices, ZONOS3-Mini on others). Does it sound like you?
+      big devices). Does it sound like you?
 - [ ] Try "Use an audio file instead" with a voice memo.
 - [ ] Delete the voice; the voice menu falls back to a normal voice.
 

@@ -1,5 +1,7 @@
 # Voice cloning test (Your voices)
 
+> ZONOS3-Mini is not in 1.0: its Swift package is macOS-only and needs an mlx-swift version that conflicts with speech-swift. See project.yml.
+
 December 2026, on a Colab T4 with the full-precision models (the app runs the 8-bit / MLX builds of the same models).
 
 **Setup.** 4 real speakers from LibriSpeech test-clean (2 women, 2 men). For each: a ~25 s "recording" made of

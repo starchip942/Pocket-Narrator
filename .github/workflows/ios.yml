@@ -63,7 +63,9 @@ jobs:
 
   mac:
     name: Native Mac build
-    needs: core-tests
+    # After the iOS job, not alongside it: GitHub's Mac machines are scarce, and two waiting jobs got cancelled.
+    needs: [core-tests, ios]
+    if: ${{ !cancelled() && needs.core-tests.result == 'success' }}
     runs-on: macos-26   # Xcode 26 with the macOS 26 SDK
     timeout-minutes: 60
     steps:

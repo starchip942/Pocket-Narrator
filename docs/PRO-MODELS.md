@@ -1,5 +1,7 @@
 # Pro models: status and how to switch them on
 
+> ZONOS3-Mini is not in 1.0: its Swift package is macOS-only and needs an mlx-swift version that conflicts with speech-swift. See project.yml.
+
 ZONOS3-Mini and VoxCPM2 are **switched on** (pending real device tests).
 
 ## ZONOS3-Mini (44.1 kHz)

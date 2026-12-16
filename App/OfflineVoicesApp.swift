@@ -138,7 +138,12 @@ struct RootView: View {
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 190)
         } detail: {
-            sections
+            // Only the open section is shown on Mac. With all four kept alive (as on iPhone), their toolbars and
+            // titles merged into the one window toolbar: four Pro buttons and "Create" as every title.
+            // Typed text survives switching anyway (Draft).
+            content(for: selection)
+                .environment(\.starfieldActive, true)
+                .id(selection)
         }
     }
     #else
