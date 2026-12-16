@@ -49,5 +49,12 @@ xcrun simctl io "$UDID" screenshot build/screenshots/01-launch.png
 # Kokoro loads and warms up in the background; give it time, then capture again.
 sleep 40
 xcrun simctl io "$UDID" screenshot build/screenshots/02-model-loaded.png
+# Each tab, past the welcome screen (debug builds read these launch arguments).
+for tab in speak voices library settings; do
+  xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+  xcrun simctl launch "$UDID" "$BUNDLE_ID" -hasSeenOnboarding YES -ScreenshotTab $tab
+  sleep 12
+  xcrun simctl io "$UDID" screenshot "build/screenshots/tab-$tab.png"
+done
 cp build/xcodebuild.log build/screenshots/ || true
 echo "Screenshots saved to build/screenshots"
