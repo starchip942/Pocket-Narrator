@@ -1,0 +1,25 @@
+name: Crash reports
+
+# Manual only. Downloads the crash reports testers shared through TestFlight, plus the latest builds' status.
+on:
+  workflow_dispatch:
+
+jobs:
+  crashes:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pyjwt cryptography
+      - name: Fetch crash reports
+        env:
+          ASC_KEY_ID: CQ3R5ZPBYV
+          ASC_ISSUER_ID: 5dff282a-8669-4a3f-b266-3dc802c2cb09
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APP_IDENTIFIER: com.metesahin.pocketnarrator
+        run: python3 scripts/fetch_crashes.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crashes
+          path: crashes
+          if-no-files-found: warn
