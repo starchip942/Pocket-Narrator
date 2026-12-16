@@ -26,14 +26,47 @@ final class KokoroEngine: SpeechEngine, @unchecked Sendable {
         unload()
         progress(0, "Loading Kokoro…")
         // Files are already on disk (bundled or downloaded by ModelStore), so always load offline.
+        let units = Self.computeUnitsForThisLaunch()
+        Self.markLoading(true)
+        defer { Self.markLoading(false) }
         tts = try await KokoroTTSModel.fromPretrained(
             cacheDir: directory,
             offlineMode: true,
-            computeUnits: .all,
+            computeUnits: units,
             warmUp: true,
             progressHandler: { fraction, status in progress(fraction, status) }
         )
         loadedVariant = variant
+    }
+
+    // MARK: - Safe loading
+    //
+    // On iPadOS 27.0.1 (iPad M5) Core ML ran Kokoro on the GPU and Metal aborted the app during the warm-up
+    // (MTLReportFailure in MPSGraph, TestFlight build 5). An abort can't be caught, so:
+    // 1. Kokoro runs on the Neural Engine and CPU, never the GPU.
+    // 2. If a load ever doesn't finish (the app died during it), later launches of this build use the CPU only.
+    //    A new build tries the Neural Engine again.
+
+    // Small marker files, written straight to disk: UserDefaults may not reach the disk before an abort.
+    private static var folder: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0] }
+    private static var loadingFile: URL { folder.appendingPathComponent("kokoro-loading.txt") }
+    private static var cpuOnlyFile: URL { folder.appendingPathComponent("kokoro-cpu-only.txt") }
+    private static var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0" }
+
+    private static func read(_ url: URL) -> String? { try? String(contentsOf: url, encoding: .utf8) }
+
+    static func computeUnitsForThisLaunch() -> MLComputeUnits {
+        if read(loadingFile) == build { try? build.write(to: cpuOnlyFile, atomically: true, encoding: .utf8) }
+        return read(cpuOnlyFile) == build ? .cpuOnly : .cpuAndNeuralEngine
+    }
+
+    private static func markLoading(_ loading: Bool) {
+        if loading {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? build.write(to: loadingFile, atomically: true, encoding: .utf8)
+        } else {
+            try? FileManager.default.removeItem(at: loadingFile)
+        }
     }
 
     func unload() {
