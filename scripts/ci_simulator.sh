@@ -27,7 +27,7 @@ xcodebuild \
   -destination "id=$UDID" \
   -derivedDataPath build \
   -clonedSourcePackagesDirPath build/SourcePackages \
-  CODE_SIGNING_ALLOWED=NO \
+  CODE_SIGNING_ALLOWED=NO -skipPackagePluginValidation -skipMacroValidation \
   build | tee build/xcodebuild.log | grep -E "error:|warning: .*(OfflineVoices|App/)|BUILD (SUCCEEDED|FAILED)" || true
 
 if ! grep -q "BUILD SUCCEEDED" build/xcodebuild.log; then

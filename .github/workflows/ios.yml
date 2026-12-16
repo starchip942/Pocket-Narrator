@@ -88,7 +88,7 @@ jobs:
           mkdir -p build
           xcodebuild -project OfflineVoices.xcodeproj -scheme PocketNarratorMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build/mac-derived \
-            CODE_SIGNING_ALLOWED=NO build | tee build/mac-build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+            CODE_SIGNING_ALLOWED=NO -skipPackagePluginValidation -skipMacroValidation build | tee build/mac-build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" build/mac-build.log
 
       - name: Screenshot each section of the Mac app

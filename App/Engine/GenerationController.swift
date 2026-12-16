@@ -115,7 +115,13 @@ final class GenerationController {
     }
 
     func accessPolicy() -> AccessPolicy {
-        AccessPolicy(ownsPro: pro.ownsPro, trialCredits: settings.trialCredits)
+        #if os(iOS)
+        // Capped here too, so the count in memory can never be more than what could be stored.
+        AccessPolicy(ownsPro: pro.ownsPro,
+                     trialCredits: settings.trialCredits.mapValues { min(max($0, 0), AppSettings.maxStoredCredits) })
+        #else
+        AccessPolicy(ownsPro: pro.ownsPro) // no ads on Mac, so no ad tries
+        #endif
     }
 
     // MARK: - Engine

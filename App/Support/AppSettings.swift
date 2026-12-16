@@ -36,15 +36,27 @@ final class AppSettings {
         self.precisions = precisions
         self.voices = voices
         self.measuredSpeeds = speeds
-        if let data = defaults.data(forKey: Keys.credits),
-           let decoded = try? JSONDecoder().decode([String: Int].self, from: data) {
-            var credits: [ModelID: Int] = [:]
-            for (k, v) in decoded { if let m = ModelID(rawValue: k) { credits[m] = v } }
-            trialCredits = credits
-        } else {
-            trialCredits = [:]
-        }
+        trialCredits = Self.loadCredits()
+        defaults.removeObject(forKey: Keys.credits) // older builds kept them in UserDefaults, which is easy to edit
     }
+
+    /// Ad tries live in the Keychain, not UserDefaults, so they can't be added by editing a settings file.
+    /// The Mac app has no ads, so it never has any.
+    private static func loadCredits() -> [ModelID: Int] {
+        #if os(iOS)
+        guard let data = SecureStore.data(for: Keys.credits),
+              let decoded = try? JSONDecoder().decode([String: Int].self, from: data) else { return [:] }
+        var credits: [ModelID: Int] = [:]
+        for (k, v) in decoded { if let m = ModelID(rawValue: k), m.tier == .pro { credits[m] = clampCredits(v) } }
+        return credits
+        #else
+        return [:]
+        #endif
+    }
+
+    /// Unused tries per model are capped, so a long run of ads can't be stored up.
+    static let maxStoredCredits = 3
+    private static func clampCredits(_ n: Int) -> Int { min(max(n, 0), maxStoredCredits) }
 
     var selectedModel: ModelID {
         didSet { defaults.set(selectedModel.rawValue, forKey: Keys.model) }
@@ -136,8 +148,10 @@ final class AppSettings {
     /// Unused ad credits per Pro model (spec §7). Stored locally, per model.
     var trialCredits: [ModelID: Int] {
         didSet {
-            let raw = Dictionary(uniqueKeysWithValues: trialCredits.map { ($0.key.rawValue, $0.value) })
-            defaults.set(try? JSONEncoder().encode(raw), forKey: Keys.credits)
+            #if os(iOS)
+            let raw = Dictionary(uniqueKeysWithValues: trialCredits.map { ($0.key.rawValue, Self.clampCredits($0.value)) })
+            SecureStore.set(try? JSONEncoder().encode(raw), for: Keys.credits)
+            #endif
         }
     }
 

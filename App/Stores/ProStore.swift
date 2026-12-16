@@ -140,10 +140,16 @@ final class ProStore {
         var active: Transaction?
         // currentEntitlements already leaves out expired subscriptions, and keeps ones in a billing grace period
         // (payment failed, Apple is retrying): checking the expiry date here would lock Pro during the grace period.
+        var newestSigned = SecureStore.date(for: Self.newestSignedKey) ?? .distantPast
         for await result in Transaction.currentEntitlements {
             if case .verified(let t) = result, Self.productIDs.contains(t.productID), t.revocationDate == nil {
                 active = t
+                newestSigned = max(newestSigned, t.signedDate)
             }
+        }
+        SecureStore.set(newestSigned, for: Self.newestSignedKey)
+        if let t = active, await Self.ranOutBeforeTrustedNow(t, trustedNow: max(Date(), newestSigned)) {
+            active = nil
         }
         ownsPro = active != nil || (AppConfig.isTestBuild && testUnlock)
         await refreshStatus(active)
@@ -222,6 +228,23 @@ final class ProStore {
     }
 
     private static let productIDs = Set(Plan.allCases.map(\.productID))
+
+    /// Pro works offline, so StoreKit judges expiry by the device clock, and setting the clock back could keep an
+    /// expired subscription going. Apple signs every transaction with its own time (signedDate), so the newest one
+    /// seen is a moment that has certainly passed. A subscription that ended before it, and isn't in Apple's
+    /// billing grace period, stays locked whatever the clock says. A clock set forward by mistake changes nothing.
+    private static let newestSignedKey = "newestSignedDate"
+
+    private static func ranOutBeforeTrustedNow(_ t: Transaction, trustedNow: Date) async -> Bool {
+        guard let expires = t.expirationDate, expires < trustedNow else { return false }
+        guard let status = await t.subscriptionStatus else { return false } // don't lock when it can't be looked up
+        if status.state == .inGracePeriod { return false }
+        if case .verified(let info) = status.renewalInfo, let grace = info.gracePeriodExpirationDate,
+           grace > trustedNow {
+            return false
+        }
+        return true
+    }
 
     // MARK: Formatting
 
