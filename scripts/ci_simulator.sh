@@ -53,8 +53,17 @@ xcrun simctl io "$UDID" screenshot build/screenshots/02-model-loaded.png
 for tab in speak voices library settings; do
   xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
   xcrun simctl launch "$UDID" "$BUNDLE_ID" -hasSeenOnboarding YES -ScreenshotTab $tab
-  sleep 12
+  sleep 20
   xcrun simctl io "$UDID" screenshot "build/screenshots/tab-$tab.png"
+  # Note whether the app is still running (a black screen without the tab bar means it crashed or hung).
+  if xcrun simctl spawn "$UDID" launchctl list | grep -q "$BUNDLE_ID"; then echo "$tab: running"; else echo "$tab: NOT RUNNING"; fi \
+    | tee -a build/screenshots/app-status.txt
 done
+# Crash reports and the app's own log, for anything that went wrong above.
+cp ~/Library/Logs/DiagnosticReports/*OfflineVoices* build/screenshots/ 2>/dev/null || true
+cp ~/Library/Logs/DiagnosticReports/*Pocket* build/screenshots/ 2>/dev/null || true
+xcrun simctl spawn "$UDID" log show --last 6m --style compact \
+  --predicate "process == \"OfflineVoices\" AND (messageType == error OR messageType == fault)" \
+  > build/screenshots/app-errors.log 2>&1 || true
 cp build/xcodebuild.log build/screenshots/ || true
 echo "Screenshots saved to build/screenshots"
