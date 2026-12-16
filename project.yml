@@ -186,6 +186,8 @@ targets:
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: App/PocketNarratorMac.entitlements
         ENABLE_HARDENED_RUNTIME: YES
+        # Apple silicon only: MLX needs it, and Kokoro's code uses Float16, which Intel Macs can't compile.
+        ARCHS: arm64
         DEVELOPMENT_TEAM: "C295W4CBW6"
 
 schemes:
