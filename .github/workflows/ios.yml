@@ -85,7 +85,7 @@ jobs:
 
       - name: Build the Mac app (unsigned)
         run: |
-          set -o pipefail
+          mkdir -p build
           xcodebuild -project OfflineVoices.xcodeproj -scheme PocketNarratorMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build/mac-derived \
             CODE_SIGNING_ALLOWED=NO build | tee build/mac-build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
