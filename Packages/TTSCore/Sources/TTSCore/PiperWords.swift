@@ -140,7 +140,9 @@ public enum PiperWords {
     /// One lexicon line ("zendaya || z ɛ n dˈ e ɪ ə"), or nil.
     public static func lexiconLine(word: String, kokoro: String) -> String? {
         let key = word.lowercased()
-        guard !key.isEmpty, !key.contains("|"), let phones = lexiconPhones(fromKokoro: kokoro) else { return nil }
+        // One plain word per line: letters, apostrophes and hyphens only (no spaces, line breaks or "|").
+        guard !key.isEmpty, key.count <= 64, key.allSatisfy({ $0.isLetter || $0 == "'" || $0 == "-" }),
+              let phones = lexiconPhones(fromKokoro: kokoro) else { return nil }
         return "\(key) || \(phones)"
     }
 

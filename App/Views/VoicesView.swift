@@ -20,7 +20,7 @@ struct VoicesView: View {
                     }
                 }
                 .skyRow()
-                ForEach(ModelID.allCases) { model in
+                ForEach(ModelID.available) { model in
                     ModelSection(model: model)
                 }
             }

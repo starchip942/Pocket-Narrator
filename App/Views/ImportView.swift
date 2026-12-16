@@ -69,7 +69,7 @@ struct ImportView: View {
                     && settings.voice(for: settings.selectedModel) == voice.id
                 Button {
                     let best = controller.bestModelForYourVoice()
-                    let model = customVoices.options(for: best).contains { $0.id == voice.id } ? best : .zonos3Mini
+                    let model = customVoices.model(for: voice, preferring: best)
                     settings.selectBuiltIn(model, voice: voice.id)
                 } label: {
                     row(title: voice.name, detail: "\(customVoices.modelsLabel(for: voice)) · made \(voice.createdAt.formatted(date: .abbreviated, time: .omitted))",
@@ -155,7 +155,9 @@ struct ImportView: View {
             Text("Add a model")
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Works with English Piper voices and ZONOS3-Mini models made for this app.")
+                Text(EngineRegistry.canRunImports(of: .zonos3)
+                     ? "Works with English Piper voices and ZONOS3-Mini models made for this app."
+                     : "Works with English Piper voices.")
                 Link("Browse English Piper voices", destination: URL(string: "https://huggingface.co/rhasspy/piper-voices/tree/main/en")!)
             }
         }
@@ -416,7 +418,7 @@ struct NewVoiceSheet: View {
         let isRecording = fileURL == nil
         if let voice = await store.add(name: name, audio: url, deleteSource: isRecording) {
             let best = controller.bestModelForYourVoice()
-            let model = store.options(for: best).contains { $0.id == voice.id } ? best : .zonos3Mini
+            let model = store.model(for: voice, preferring: best)
             settings.selectBuiltIn(model, voice: voice.id)
             dismiss()
         }

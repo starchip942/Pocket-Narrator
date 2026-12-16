@@ -163,7 +163,11 @@ final class ImportStore {
                 for path in plan.files {
                     if Task.isCancelled { return false }
                     guard let (source, _) = picked[path] else { continue }
-                    let target = staging.appendingPathComponent(ImportStore.stripRoot(path, plan: plan))
+                    let relative = ImportStore.stripRoot(path, plan: plan)
+                    guard ImportPaths.isSafeRelative(relative) else { continue } // stays inside the import folder
+                    // Links could point anywhere; only real files are copied.
+                    if (try? source.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true { continue }
+                    let target = staging.appendingPathComponent(relative)
                     try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                     try FileManager.default.copyItem(at: source, to: target)
                 }
@@ -217,7 +221,9 @@ final class ImportStore {
             for file in hub.downloads {
                 try Task.checkCancellation()
                 let path = String(file.path.dropFirst(prefix.count))
-                let target = folder.appendingPathComponent(Self.stripRoot(path, plan: plan))
+                let relative = Self.stripRoot(path, plan: plan)
+                guard ImportPaths.isSafeRelative(relative) else { throw ImportProblem.unrecognized }
+                let target = folder.appendingPathComponent(relative)
                 try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 if let text = hub.texts[path] {
                     try text.write(to: target, atomically: true, encoding: .utf8)

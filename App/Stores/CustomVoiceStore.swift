@@ -100,7 +100,14 @@ final class CustomVoiceStore {
     func clearError() { if case .failed = phase { phase = .idle } }
 
     /// The models that can speak in "Your voices".
-    static let models: [ModelID] = [.voxcpm2, .zonos3Mini]
+    static let models: [ModelID] = [ModelID.voxcpm2, .zonos3Mini].filter(EngineRegistry.isIncluded)
+
+    /// The model a voice should speak with: the preferred one if it can use the voice, else any that can.
+    func model(for voice: CustomVoice, preferring best: ModelID) -> ModelID {
+        let canUse = { (m: ModelID) in self.options(for: m).contains { $0.id == voice.id } }
+        if canUse(best) { return best }
+        return Self.models.first(where: canUse) ?? best
+    }
 
     /// For the voice picker. VoxCPM2 needs the recording; ZONOS3-Mini makes a voice print from it if needed.
     func options(for model: ModelID) -> [VoiceOption] {

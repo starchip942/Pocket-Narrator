@@ -7,7 +7,9 @@ struct AcknowledgementsView: View {
         var id: String { name }
     }
 
-    private let items: [Item] = [
+    private var items: [Item] { allItems.filter { EngineRegistry.isIncluded(.zonos3Mini) || !$0.name.lowercased().contains("zonos") } }
+
+    private let allItems: [Item] = [
         Item(name: "Kokoro-82M", use: "Free voice model, by hexgrad", license: "Apache-2.0",
              url: "https://huggingface.co/hexgrad/Kokoro-82M"),
         Item(name: "Kokoro-82M Core ML", use: "iPhone conversion, by aufklarer", license: "Apache-2.0",
@@ -24,7 +26,7 @@ struct AcknowledgementsView: View {
              url: "https://huggingface.co/openbmb/VoxCPM2"),
         Item(name: "VoxCPM2 MLX", use: "Apple conversion, by aufklarer", license: "Apache-2.0",
              url: "https://huggingface.co/aufklarer/VoxCPM2-MLX-int8"),
-        Item(name: "MLX Swift", use: "Runs ZONOS3-Mini and VoxCPM2, by Apple", license: "MIT",
+        Item(name: "MLX Swift", use: "Runs the Pro voice models, by Apple", license: "MIT",
              url: "https://github.com/ml-explore/mlx-swift"),
         Item(name: "sherpa-onnx", use: "Runs imported Piper voices, by k2-fsa", license: "Apache-2.0",
              url: "https://github.com/k2-fsa/sherpa-onnx"),

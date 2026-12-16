@@ -610,12 +610,15 @@ public struct HFLocation: Equatable, Sendable {
         var parts = s.split(separator: "/").map(String.init)
         if parts.first == "models" { parts.removeFirst() }
         if ["datasets", "spaces"].contains(parts.first ?? "") { return nil }
-        guard parts.count >= 2, parts[0].range(of: #"^[A-Za-z0-9][\w.-]*$"#, options: .regularExpression) != nil,
-              parts[1].range(of: #"^[\w.-]+$"#, options: .regularExpression) != nil else { return nil }
+        // Plain ASCII only: these go straight into web addresses, and anything else could make a broken one.
+        guard parts.count >= 2, parts[0].range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]*$"#, options: .regularExpression) != nil,
+              parts[1].range(of: #"^[A-Za-z0-9_.-]+$"#, options: .regularExpression) != nil,
+              parts.allSatisfy({ $0 != ".." && $0 != "." }) else { return nil }
         let repo = parts[0] + "/" + parts[1]
         guard parts.count >= 4, ["tree", "blob", "resolve"].contains(parts[2]) else {
             return parts.count == 2 ? HFLocation(repo: repo, revision: "main", folder: "") : nil
         }
+        guard parts[3].range(of: #"^[A-Za-z0-9_.-]+$"#, options: .regularExpression) != nil else { return nil }
         var rest = Array(parts[4...])
         if parts[2] != "tree", !rest.isEmpty { rest.removeLast() } // a file: use its folder
         return HFLocation(repo: repo, revision: parts[3], folder: rest.joined(separator: "/"))
@@ -730,5 +733,21 @@ public struct CustomVoiceLibrary: Codable, Equatable, Sendable {
         var n = 2
         while taken.contains("\(name) \(n)") { n += 1 }
         return "\(name) \(n)"
+    }
+}
+
+
+// MARK: - Safe file names
+
+public enum ImportPaths {
+    /// True for a plain relative path such as "en/amy/model.onnx". False for anything that could write outside the
+    /// import folder: an absolute path, "..", ".", empty parts, backslashes or control characters. File names come
+    /// from Hugging Face listings and picked folders, so they're checked before any file is written.
+    public static func isSafeRelative(_ path: String) -> Bool {
+        guard !path.isEmpty, path.count < 1024, !path.hasPrefix("/"), !path.hasPrefix("~") else { return false }
+        if path.unicodeScalars.contains(where: { $0.value < 0x20 || $0 == "\\" || $0 == "\u{7F}" }) { return false }
+        return path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { part in
+            !part.isEmpty && part != "." && part != ".."
+        }
     }
 }

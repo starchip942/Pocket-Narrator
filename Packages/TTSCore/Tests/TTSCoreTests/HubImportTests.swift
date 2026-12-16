@@ -208,3 +208,32 @@ final class PiperWordsTests: XCTestCase {
         XCTAssertEqual(PiperWords.lexiconWords("hello || h ə lˈ o ʊ\nIt's || ɪ t s\n# note\n"), ["hello", "it's"])
     }
 }
+
+final class ImportSafetyTests: XCTestCase {
+    func testSafePaths() {
+        XCTAssertTrue(ImportPaths.isSafeRelative("en/amy/model.onnx"))
+        XCTAssertTrue(ImportPaths.isSafeRelative("model.onnx.json"))
+        for bad in ["", "/etc/passwd", "../x", "a/../../b", "a/./b", "a//b", "a/", "~/x", "a\\b", "a\nb", "..", "."] {
+            XCTAssertFalse(ImportPaths.isSafeRelative(bad), bad)
+        }
+    }
+
+    func testLinksThatCouldBreakAddressesAreRefused() {
+        XCTAssertNil(HFLocation.parse("huggingface.co/a/b/tree/my branch/x"))
+        XCTAssertNil(HFLocation.parse("huggingface.co/a/b/tree/main/../../x"))
+        XCTAssertNil(HFLocation.parse("huggingface.co/ünï/b"))
+        XCTAssertNil(HFLocation.parse("huggingface.co/../b"))
+        XCTAssertEqual(HFLocation.parse("https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/amy/medium")?.folder,
+                       "en/en_US/amy/medium")
+        XCTAssertEqual(HFLocation.parse("hf.co/a/b")?.repo, "a/b")
+    }
+}
+
+final class LexiconLineSafetyTests: XCTestCase {
+    func testOnlyPlainWordsBecomeLines() {
+        XCTAssertNil(PiperWords.lexiconLine(word: "two words", kokoro: "tˈu"))
+        XCTAssertNil(PiperWords.lexiconLine(word: "a\nb", kokoro: "tˈu"))
+        XCTAssertNil(PiperWords.lexiconLine(word: "a|b", kokoro: "tˈu"))
+        XCTAssertNotNil(PiperWords.lexiconLine(word: "Zendaya", kokoro: "zɛndˈAə"))
+    }
+}

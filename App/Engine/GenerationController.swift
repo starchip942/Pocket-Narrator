@@ -366,7 +366,7 @@ final class GenerationController {
            models.memoryFit(for: variant) != .tooLarge {
             return .voxcpm2
         }
-        return .zonos3Mini
+        return EngineRegistry.isIncluded(.zonos3Mini) ? .zonos3Mini : .voxcpm2
     }
 
     /// A voice print for "Your voices": loads ZONOS3-Mini (if needed) and reads the recording.

@@ -31,7 +31,7 @@ struct ProView: View {
     @Environment(\.openURL) private var openURL
     @State private var managing = false
 
-    private var proModels: [ModelID] { ModelID.allCases.filter { $0.tier == .pro } }
+    private var proModels: [ModelID] { ModelID.available.filter { $0.tier == .pro } }
 
     /// A Pro model counts on this device if it's in this build and any version of it fits the device.
     private func runsHere(_ model: ModelID) -> Bool {

@@ -44,7 +44,11 @@ public enum HubImporter {
         guard let remote = try? source.files(fromListing: data) else { throw ImportProblem.busy }
         let prefix = location.folder.isEmpty ? "" : location.folder + "/"
         var files: [String: RemoteFile] = [:]
-        for file in remote { files[String(file.path.dropFirst(prefix.count))] = file }
+        for file in remote where file.path.hasPrefix(prefix) {
+            let relative = String(file.path.dropFirst(prefix.count))
+            guard ImportPaths.isSafeRelative(relative) else { continue } // never write outside the import folder
+            files[relative] = file
+        }
         // A folder that isn't in the repo (typo, or a renamed folder) lists nothing.
         if files.isEmpty { throw ImportProblem.notFound }
         return HubListing(location: location, files: files, gated: RemoteSource.isGated(listing: data))

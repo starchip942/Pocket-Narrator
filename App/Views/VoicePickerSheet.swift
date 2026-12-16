@@ -21,7 +21,7 @@ struct VoicePickerSheet: View {
             List {
                 if browsing == nil {
                     Picker("Model", selection: $shownModel) {
-                        ForEach(ModelID.allCases) { Text($0.displayName).tag($0) }
+                        ForEach(ModelID.available) { Text($0.displayName).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     .listRowBackground(Color.clear)

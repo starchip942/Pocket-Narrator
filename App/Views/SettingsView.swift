@@ -36,7 +36,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    ForEach(ModelID.allCases) { model in
+                    ForEach(ModelID.available) { model in
                         NavigationLink { PrecisionView(model: model) } label: {
                             LabeledContent(model.displayName, value: settings.precision(for: model).shortLabel)
                         }

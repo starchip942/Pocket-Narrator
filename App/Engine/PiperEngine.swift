@@ -112,6 +112,9 @@ final class PiperEngine: SpeechEngine, @unchecked Sendable {
             added.append(word)
         }
         guard !added.isEmpty else { return respelled }
+        // Stop growing the word list past 20 MB, so pasting endless made-up words can't make the voice slow to load.
+        let size = (try? lexiconURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size < 20_000_000 else { return respelled }
         do {
             let handle = try FileHandle(forWritingTo: lexiconURL)
             defer { try? handle.close() }

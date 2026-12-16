@@ -9,7 +9,8 @@ final class AppSettings {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        selectedModel = defaults.string(forKey: Keys.model).flatMap(ModelID.init(rawValue:)) ?? .kokoro
+        let savedModel = defaults.string(forKey: Keys.model).flatMap(ModelID.init(rawValue:)) ?? .kokoro
+        selectedModel = EngineRegistry.isIncluded(savedModel) ? savedModel : .kokoro
         speed = defaults.object(forKey: Keys.speed) as? Double ?? 1.0
         exportFormat = AudioExporter.usable(defaults.string(forKey: Keys.export).flatMap(ExportFormat.init(rawValue:)) ?? .default)
         wifiOnlyDownloads = defaults.object(forKey: Keys.wifiOnly) as? Bool ?? true
