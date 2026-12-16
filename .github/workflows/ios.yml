@@ -88,5 +88,31 @@ jobs:
           set -o pipefail
           xcodebuild -project OfflineVoices.xcodeproj -scheme PocketNarratorMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build/mac-derived \
-            CODE_SIGNING_ALLOWED=NO build | tail -200
+            CODE_SIGNING_ALLOWED=NO build | tee build/mac-build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build/mac-build.log
+
+      - name: Screenshot each section of the Mac app
+        run: |
+          mkdir -p build/mac-screenshots
+          APP=$(find build/mac-derived/Build/Products -maxdepth 2 -name "*.app" | head -1)
+          echo "App: $APP"
+          for tab in speak voices library settings; do
+            open -n "$APP" --args -hasSeenOnboarding YES -ScreenshotTab $tab
+            sleep 25
+            osascript -e 'tell application "System Events" to set frontmost of (first process whose background only is false and name contains "Pocket") to true' || true
+            sleep 2
+            screencapture -x "build/mac-screenshots/$tab.png" || true
+            pkill -f "$APP/Contents/MacOS" || true
+            sleep 3
+          done
+
+      - name: Upload Mac screenshots and log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-screenshots
+          path: |
+            build/mac-screenshots
+            build/mac-build.log
+          if-no-files-found: warn
 

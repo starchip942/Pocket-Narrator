@@ -90,7 +90,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 struct RootView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(GenerationController.self) private var controller
-    @State private var selection: AppTab = .speak
+    @State private var selection: AppTab = RootView.firstTab
     /// Like the system tab bar, ours goes under the keyboard instead of riding on top of it.
     @State private var keyboardShown = false
 
@@ -162,6 +162,14 @@ struct RootView: View {
 }
 
 extension RootView {
+    /// CI screenshots open a chosen tab with the launch argument `-ScreenshotTab voices`. Debug builds only.
+    static var firstTab: AppTab {
+        #if DEBUG
+        if let name = UserDefaults.standard.string(forKey: "ScreenshotTab"), let tab = AppTab(rawValue: name) { return tab }
+        #endif
+        return .speak
+    }
+
     @ViewBuilder func content(for tab: AppTab) -> some View {
         switch tab {
         case .speak: HomeView()

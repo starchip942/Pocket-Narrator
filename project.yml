@@ -29,13 +29,9 @@ packages:
     url: https://github.com/googleads/swift-package-manager-google-user-messaging-platform
     from: "3.0.0"
   # --- Pro model engines (docs/PRO-MODELS.md) ---
-  # ZONOS3-Mini: ON. The package declares macOS only; if the iOS build refuses it, fork it and add .iOS(.v18).
-  mlx-zonos3-tts-swift:
-    url: https://github.com/xocialize/mlx-zonos3-tts-swift
-    branch: main
-  mlx-swift:
-    url: https://github.com/xocialize/mlx-swift   # the fork mlx-zonos3-tts-swift uses (same package identity)
-    from: "0.32.4"
+  # ZONOS3-Mini: OFF for now. Its Swift port (xocialize/mlx-zonos3-tts-swift) is macOS-only and needs a fork of
+  # mlx-swift (>= 0.32.4), while speech-swift pins ml-explore/mlx-swift 0.31.x through mlx-swift-lm 3.31.4.
+  # SwiftPM can't hold both. The app hides ZONOS when it isn't compiled in (EngineRegistry.isIncluded).
   # MP3 export: LAME (LGPL) as a prebuilt dynamic framework, kept separate from the app binary as the LGPL asks.
   LAME:
     url: https://github.com/BB9z/LAME-xcframework
@@ -79,10 +75,6 @@ targets:
         product: VoxCPM2TTS
       - package: GoogleMobileAds
       - package: GoogleUserMessagingPlatform
-      - package: mlx-zonos3-tts-swift
-        product: Zonos3Core
-      - package: mlx-swift
-        product: MLX
       - package: sherpa-onnx
         product: sherpa-onnx
       - package: LAME
@@ -161,10 +153,6 @@ targets:
         product: KokoroTTS
       - package: speech-swift
         product: VoxCPM2TTS
-      - package: mlx-zonos3-tts-swift
-        product: Zonos3Core
-      - package: mlx-swift
-        product: MLX
       - package: sherpa-onnx
         product: sherpa-onnx
       - package: LAME
