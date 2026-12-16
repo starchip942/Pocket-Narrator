@@ -1,10 +1,13 @@
 name: TestFlight
 
 # Manual only (Actions tab → TestFlight → Run workflow), so macOS minutes aren't spent by accident.
-# Needs these repository secrets (docs/SETUP-GUIDE.md, step 6):
-#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64, APPLE_TEAM_ID, APP_IDENTIFIER
+# Needs one repository secret: ASC_KEY_P8, the full text of the App Store Connect API key (.p8 file).
 on:
   workflow_dispatch:
+
+# match keeps the signing certificates on this repo's "certificates" branch, so it needs to write there.
+permissions:
+  contents: write
 
 jobs:
   testflight:
@@ -12,6 +15,15 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check the API key secret
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          if ! printf '%s' "$ASC_KEY_P8" | grep -q "BEGIN PRIVATE KEY"; then
+            echo "::error::The ASC_KEY_P8 secret is missing or isn't the full .p8 text (it starts with -----BEGIN PRIVATE KEY-----)."
+            exit 1
+          fi
 
       - name: Cache bundled Kokoro model
         uses: actions/cache@v4
@@ -34,18 +46,22 @@ jobs:
 
       - name: Build and upload
         env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APP_IDENTIFIER: ${{ secrets.APP_IDENTIFIER }}
+          # Only the .p8 key is secret; the IDs below are useless without it.
+          ASC_KEY_ID: CQ3R5ZPBYV
+          ASC_ISSUER_ID: 5dff282a-8669-4a3f-b266-3dc802c2cb09
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: C295W4CBW6
+          APP_IDENTIFIER: com.metesahin.pocketnarrator
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bundle exec fastlane ios beta
 
       - name: Build and upload the Mac app
         env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APP_IDENTIFIER: ${{ secrets.APP_IDENTIFIER }}
+          # Only the .p8 key is secret; the IDs below are useless without it.
+          ASC_KEY_ID: CQ3R5ZPBYV
+          ASC_ISSUER_ID: 5dff282a-8669-4a3f-b266-3dc802c2cb09
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: C295W4CBW6
+          APP_IDENTIFIER: com.metesahin.pocketnarrator
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bundle exec fastlane mac beta
