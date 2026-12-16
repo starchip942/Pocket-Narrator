@@ -39,6 +39,12 @@ jobs:
           brew install xcodegen
           xcodegen generate
 
+      # Download the Swift packages first. Otherwise fastlane's first look at the project waits on it and times out.
+      - name: Resolve Swift packages
+        run: |
+          xcodebuild -resolvePackageDependencies -project OfflineVoices.xcodeproj -scheme OfflineVoices \
+            -skipPackagePluginValidation -skipMacroValidation
+
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.3"
@@ -53,6 +59,8 @@ jobs:
           APPLE_TEAM_ID: C295W4CBW6
           APP_IDENTIFIER: com.metesahin.pocketnarrator
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: "180"
+          FASTLANE_XCODEBUILD_SETTINGS_RETRIES: "4"
         run: bundle exec fastlane ios beta
 
       - name: Build and upload the Mac app
@@ -64,4 +72,6 @@ jobs:
           APPLE_TEAM_ID: C295W4CBW6
           APP_IDENTIFIER: com.metesahin.pocketnarrator
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: "180"
+          FASTLANE_XCODEBUILD_SETTINGS_RETRIES: "4"
         run: bundle exec fastlane mac beta
