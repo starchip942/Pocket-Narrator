@@ -27,7 +27,7 @@ Free and unlimited. Kokoro's 54 voices are free, and you can make as many readin
 
 Pro. Pro adds 33 more natural voices, readings of any length, and your own voice made from a short recording. Pro is an auto-renewable subscription at $4.99 per month or $29.99 per year, charged to your Apple Account. Pro voices are optional downloads, and the app shows each size first. Some Pro voices need a newer iPhone or iPad, and the app tells you if yours can't run one.
 
-Try before you pay. New subscribers get 7 days free. You can also watch an optional ad for one free try of a Pro voice, up to 500 characters.
+Try before you pay. New subscribers get 7 days free. You can also watch an optional ad for one free try of a Pro voice, up to 5,000 characters.
 
 Made for creators. Make voiceovers for videos, listen to articles and notes, or turn a long document into audio. Save your audio as AAC, Apple Lossless or WAV and share it anywhere.
 

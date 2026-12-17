@@ -51,6 +51,33 @@ final class WordGuesser: @unchecked Sendable {
         #endif
     }
 
+    /// Kokoro's sounds for a whole passage, punctuation included ("həlˈO, wˈɜɹld."), or nil when the guesser
+    /// can't load. Kokoro reads these directly, so its dictionary and neural guesser decide every word.
+    func phonemes(for text: String) -> String? {
+        #if canImport(KokoroTTS)
+        lock.lock()
+        defer { lock.unlock() }
+        guard let phonemizer = loadIfNeeded() else { return nil }
+        let sounds = phonemizer.tokenize(text, maxLength: .max, language: "en").compactMap { symbols[$0] }.joined()
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return sounds.isEmpty ? nil : sounds
+        #else
+        return nil
+        #endif
+    }
+
+    /// Loads the dictionaries and guesser now (about a second), so the first reading doesn't wait for them.
+    @discardableResult
+    func warmUp() -> Bool {
+        #if canImport(KokoroTTS)
+        lock.lock()
+        defer { lock.unlock() }
+        return loadIfNeeded() != nil
+        #else
+        return false
+        #endif
+    }
+
     #if canImport(KokoroTTS)
     private func loadIfNeeded() -> KokoroPhonemizer? {
         if let phonemizer { return phonemizer }

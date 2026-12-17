@@ -5,16 +5,17 @@ Shown in the app's Acknowledgements screen (step 7). Keep this list in sync with
 | Component | Used for | License | Source |
 |---|---|---|---|
 | Kokoro-82M (hexgrad) | Free voice model | Apache-2.0 | https://huggingface.co/hexgrad/Kokoro-82M |
-| Kokoro-82M Core ML conversion (aufklarer) | Bundled FP16 and 8-bit builds | Apache-2.0 | https://huggingface.co/aufklarer/Kokoro-82M-CoreML |
-| speech-swift (soniqo) | Kokoro inference + phonemizer on iOS | Apache-2.0 | https://github.com/soniqo/speech-swift |
+| Kokoro-82M ONNX (sherpa-onnx, csukuangfj) | Kokoro model files: FP32 and 8-bit downloads; the bundled FP16 copy is made from the FP32 file | Apache-2.0 | https://huggingface.co/csukuangfj/kokoro-multi-lang-v1_0 |
+| Kokoro-82M Core ML (aufklarer) | Kokoro's word guesser (dictionaries + small G2P model) only | Apache-2.0 | https://huggingface.co/aufklarer/Kokoro-82M-CoreML |
+| speech-swift (soniqo) | Kokoro's phonemizer; VoxCPM2 engine | Apache-2.0 | https://github.com/soniqo/speech-swift |
 | swift-transformers (Hugging Face) | Model download helper (via speech-swift) | Apache-2.0 | https://github.com/huggingface/swift-transformers |
 | ZONOS3-Mini (Zyphra) | Pro voice model (step 6) | Apache-2.0 | https://huggingface.co/Zyphra/ZONOS3-Mini |
 | VoxCPM2 (OpenBMB) | Pro voice model (step 6) | Apache-2.0 | https://huggingface.co/openbmb/VoxCPM2 |
 | mlx-zonos3-tts-swift (Xocialize) | ZONOS3-Mini engine | MIT | https://github.com/xocialize/mlx-zonos3-tts-swift |
 | VoxCPM2 MLX conversion (aufklarer) | VoxCPM2 weights, 8-bit and FP16 | Apache-2.0 | https://huggingface.co/aufklarer/VoxCPM2-MLX-int8 |
 | MLX Swift (Apple, ml-explore) | Runs ZONOS3-Mini and VoxCPM2 | MIT | https://github.com/ml-explore/mlx-swift |
-| sherpa-onnx (k2-fsa) | Runs imported Piper voices | Apache-2.0 | https://github.com/k2-fsa/sherpa-onnx |
-| ONNX Runtime (Microsoft, via sherpa-onnx) | Runs imported Piper voices | MIT | https://github.com/microsoft/onnxruntime |
+| sherpa-onnx (k2-fsa) | Runs Kokoro and imported Piper voices | Apache-2.0 | https://github.com/k2-fsa/sherpa-onnx |
+| ONNX Runtime (Microsoft, via sherpa-onnx) | Runs Kokoro and imported Piper voices | MIT | https://github.com/microsoft/onnxruntime |
 | Piper voices (Rhasspy) | Not shipped; users import them. Each voice has its own licence (see its MODEL_CARD) | varies | https://huggingface.co/rhasspy/piper-voices |
 | English lexicon (sherpa-onnx tts-models) | Downloaded on first Piper import, not shipped | see note | https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models |
 | Google Mobile Ads SDK + UMP | Optional rewarded ads | Google terms | https://developers.google.com/admob/ios |

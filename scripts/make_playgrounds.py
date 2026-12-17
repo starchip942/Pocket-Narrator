@@ -191,7 +191,12 @@ def patch_app(rel: str, text: str) -> str:
     return text
 
 
+
+RETIRED = """make_playgrounds: retired. Kokoro now runs on sherpa-onnx (a binary package Swift Playgrounds can't use),
+so this copy can't read anything. Test on a real device through TestFlight instead (docs/HANDOFF.md)."""
+
 def main() -> None:
+    sys.exit(RETIRED)
     ap = argparse.ArgumentParser()
     ap.add_argument("--speech-swift", type=pathlib.Path, help="local checkout of soniqo/speech-swift")
     ap.add_argument("--out", type=pathlib.Path, default=ROOT / "build")

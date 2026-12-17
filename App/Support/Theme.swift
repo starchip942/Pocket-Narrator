@@ -16,7 +16,7 @@ enum Theme {
     /// Memory badges only: yellow = tight fit, red = won't run here.
     static let tightFit = Color(red: 1.0, green: 0.84, blue: 0.25)
     static let tooLarge = Color(red: 1.0, green: 0.36, blue: 0.33)
-    /// The Pro diamond and the symbols on the Pro page. Nothing else uses it, so it always means Pro.
+    /// The Pro gem (ProGem) and the symbols on the Pro page. Nothing else uses it, so it always means Pro.
     static let gold = Color(red: 1.0, green: 0.80, blue: 0.22)
 
     enum Radius {

@@ -39,7 +39,10 @@ jobs:
           key: kokoro-fp16-${{ hashFiles('scripts/fetch_kokoro.py') }}
 
       - name: Fetch Kokoro FP16 (bundled in the app)
-        run: python3 scripts/fetch_kokoro.py
+        run: |
+          python3 -m venv /tmp/kokoro-venv
+          /tmp/kokoro-venv/bin/pip install --quiet onnx numpy
+          /tmp/kokoro-venv/bin/python scripts/fetch_kokoro.py
 
       - name: Cache Swift packages
         uses: actions/cache@v4
@@ -80,7 +83,10 @@ jobs:
           key: kokoro-fp16-${{ hashFiles('scripts/fetch_kokoro.py') }}
 
       - name: Fetch Kokoro FP16 (bundled in the app)
-        run: python3 scripts/fetch_kokoro.py
+        run: |
+          python3 -m venv /tmp/kokoro-venv
+          /tmp/kokoro-venv/bin/pip install --quiet onnx numpy
+          /tmp/kokoro-venv/bin/python scripts/fetch_kokoro.py
 
       - name: Generate Xcode project
         run: |

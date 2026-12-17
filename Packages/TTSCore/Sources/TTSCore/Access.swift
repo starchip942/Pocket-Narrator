@@ -1,12 +1,12 @@
 /// Who may use which model right now (spec §7). Pure logic, so it's unit-tested.
 public struct AccessPolicy: Sendable {
     /// Characters allowed in one ad-unlocked trial generation.
-    public static let trialCharacterLimit = 500
+    public static let trialCharacterLimit = 5_000
     /// Characters the free model reads at a time without Pro.
     public static let freeCharacterLimit = 10_000
 
     public var ownsPro: Bool
-    /// Unused ad credits per Pro model (1 credit = 1 generation, max 500 characters).
+    /// Unused ad credits per Pro model (1 credit = 1 generation, max 5,000 characters).
     public var trialCredits: [ModelID: Int]
 
     public init(ownsPro: Bool, trialCredits: [ModelID: Int] = [:]) {

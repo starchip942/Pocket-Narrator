@@ -107,7 +107,7 @@ struct BlockerSheet: View {
         switch blocker {
         case .needsPro:
             let ad = AdsManager.isAvailable
-                ? " You can also watch an ad to try it on up to \(AccessPolicy.trialCharacterLimit) characters." : ""
+                ? " You can also watch an ad to try it on up to \(AccessPolicy.trialCharacterLimit.formatted()) characters." : ""
             return "Pro includes \(ModelID.proModelNames) with no length limit. \(pro.offerSummary).\(ad)"
         case .trialTextTooLong(let limit):
             return "A free try covers up to \(limit) characters. Shorten the text, or get Pro for any length."

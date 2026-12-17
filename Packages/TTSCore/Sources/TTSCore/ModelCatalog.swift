@@ -128,12 +128,13 @@ public enum ModelCatalog {
     static let mb: Int64 = 1_000_000
     static let gb: Int64 = 1_000_000_000
 
-    /// Kokoro FP16 is the bundled Core ML build `aufklarer/Kokoro-82M-CoreML` (~335 MB with G2P, voices, dictionaries).
-    /// Its 8-bit build is `aufklarer/Kokoro-82M-CoreML-INT8` (~92 MB). FP32 needs our own conversion.
+    /// Kokoro is the full v1.0 model as ONNX (sherpa-onnx's export, csukuangfj/kokoro-multi-lang-v1_0), run on the CPU.
+    /// FP16 is bundled: weights stored as FP16, run as FP32 (scripts/fetch_kokoro.py), ~200 MB with the word guesser.
+    /// FP32 is the original file (~360 MB); 8-bit is sherpa-onnx's quantized copy (~150 MB).
     public static let all: [ModelVariant] = [
-        ModelVariant(model: .kokoro, precision: .fp32, downloadBytes: 650 * mb, ramBytes: 1_000 * mb, source: .notYetAvailable),
-        ModelVariant(model: .kokoro, precision: .fp16, downloadBytes: 335 * mb, ramBytes: 700 * mb, source: .bundled(folderName: "Kokoro-FP16")),
-        ModelVariant(model: .kokoro, precision: .int8, downloadBytes: 92 * mb, ramBytes: 450 * mb, source: .huggingFace(repo: "aufklarer/Kokoro-82M-CoreML-INT8")),
+        ModelVariant(model: .kokoro, precision: .fp32, downloadBytes: 360 * mb, ramBytes: 900 * mb, source: .huggingFace(repo: "csukuangfj/kokoro-multi-lang-v1_0")),
+        ModelVariant(model: .kokoro, precision: .fp16, downloadBytes: 200 * mb, ramBytes: 900 * mb, source: .bundled(folderName: "Kokoro-FP16")),
+        ModelVariant(model: .kokoro, precision: .int8, downloadBytes: 150 * mb, ramBytes: 500 * mb, source: .huggingFace(repo: "csukuangfj/kokoro-int8-multi-lang-v1_0")),
 
         ModelVariant(model: .zonos3Mini, precision: .fp32, downloadBytes: 3_200 * mb, ramBytes: 4_000 * mb, source: .notYetAvailable),
         ModelVariant(model: .zonos3Mini, precision: .fp16, downloadBytes: 1_600 * mb, ramBytes: 2_200 * mb, source: .notYetAvailable),

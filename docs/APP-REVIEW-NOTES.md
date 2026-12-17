@@ -11,7 +11,7 @@ Pocket Narrator is an English text-to-speech app. All speech is generated on the
 
 2. Pro subscription (sandbox): Pro is an auto-renewable subscription, monthly ($4.99) or yearly ($29.99), both in the subscription group "Pro". New subscribers get a 7-day free trial (Apple introductory offer). Use a sandbox tester account to start the trial or subscribe. The Pro screen shows the price, trial and renewal terms, links to the Terms of Use and Privacy Policy, and has Restore Purchases and Manage Subscription buttons. Restore Purchases brings back an existing subscription on another device.
 
-3. Ad trial: Pro voice models are optional downloads. After a Pro model is downloaded, its card in the Voices tab shows "Watch an ad for 1 free try." One ad gives one generation of up to 500 characters.
+3. Ad trial: Pro voice models are optional downloads. After a Pro model is downloaded, its card in the Voices tab shows "Watch an ad for 1 free try." One ad gives one generation of up to 5,000 characters.
 
 4. Why downloads exist: The Pro voice model (VoxCPM2) is large, so it is downloaded on request from Hugging Face. The app shows its size first.
 

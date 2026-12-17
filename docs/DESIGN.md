@@ -55,7 +55,7 @@ Based on Apple's HIG "Writing" guidance and its WWDC writing sessions.
 
 | Screen | Structure |
 |---|---|
-| Create (tab) | Inline title, Clear (left) and Import (right). A rounded text box (about 40% of the screen height) with a counter row: "count / limit" for free users (10,000 for Kokoro, 500 on an ad try), turning orange when over, plus the time estimate. Under the box: status line (progress with pause), then the voice button and play/stop. |
+| Create (tab) | Inline title, Clear (left) and Import (right). A rounded text box (about 40% of the screen height) with a counter row: "count / limit" for free users (10,000 for Kokoro, 5,000 on an ad try), turning orange when over, plus the time estimate. Under the box: status line (progress with pause), then the voice button and play/stop. |
 | Voice (sheet) | Grouped list per model: name, PRO mark, sample rate; voices with sample buttons; Playback section (speed with tortoise/hare, play-while-generating). |
 | Voices | One list section per model: tagline, 4 voices with samples, size row, Download / Get Pro / Watch an ad. |
 | Library | Rows with a round play button, title, "4:12 · Heart · 2 minutes ago". Swipe for Export / Delete. Empty state uses `ContentUnavailableView`. |

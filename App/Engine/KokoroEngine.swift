@@ -1,72 +1,103 @@
-import CoreML
 import Foundation
-import KokoroTTS
+import SherpaOnnx
+#if canImport(SherpaOnnxC)
+import SherpaOnnxC // the C types behind the Swift wrapper
+#endif
 import TTSCore
 
-/// Kokoro via soniqo/speech-swift (Core ML, Neural Engine). Free tier; must run on iPhone 11 (spec §2).
+/// Kokoro v1.0, the full model (hexgrad/Kokoro-82M as ONNX), run by sherpa-onnx (Apache-2.0) on the CPU.
+/// Free tier; must run on iPhone 11 (spec §2).
+///
+/// Each part of a reading goes to the model in one pass with its whole context (up to Kokoro's 510 sounds), the
+/// way Kokoro is meant to run. The words are turned into Kokoro's sounds by Kokoro's own word guesser
+/// (misaki dictionaries, then a small neural model for the rest; WordGuesser), and sherpa-onnx gets those
+/// sounds directly, so no word is ever skipped.
+///
+/// The bundled copy keeps the weights as FP16 on disk (half the size) and runs them as FP32 (scripts/fetch_kokoro.py),
+/// so it sounds the same as the original model. It replaced a Core ML build that only took 5 seconds of speech
+/// per pass and sounded choppy.
 final class KokoroEngine: SpeechEngine, @unchecked Sendable {
     let model: ModelID = .kokoro
-    let sampleRate = KokoroTTSModel.outputSampleRate // 24 kHz, never downsampled
+    private(set) var sampleRate = 24_000
     let maxChunkCharacters = 300
     let defaultVoiceID = "am_adam"
 
-    private var tts: KokoroTTSModel?
+    private var tts: SherpaOnnxOfflineTtsWrapper?
     private(set) var loadedVariant: ModelVariant?
+    /// Sounds this model knows (tokens.txt). Anything else is dropped before a pass.
+    private var symbols = Set<Character>()
 
     var isLoaded: Bool { tts != nil }
 
-    /// All voices in the loaded model (labels come from VoiceCatalog).
+    /// Speaker IDs in the model's own order (its voices.bin, Kokoro v1.0).
+    static let speakers = [
+        "af_alloy", "af_aoede", "af_bella", "af_heart", "af_jessica", "af_kore", "af_nicole", "af_nova", "af_river",
+        "af_sarah", "af_sky", "am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam", "am_michael", "am_onyx",
+        "am_puck", "am_santa", "bf_alice", "bf_emma", "bf_isabella", "bf_lily", "bm_daniel", "bm_fable", "bm_george",
+        "bm_lewis", "ef_dora", "em_alex", "ff_siwis", "hf_alpha", "hf_beta", "hm_omega", "hm_psi", "if_sara",
+        "im_nicola", "jf_alpha", "jf_gongitsune", "jf_nezumi", "jf_tebukuro", "jm_kumo", "pf_dora", "pm_alex",
+        "pm_santa", "zf_xiaobei", "zf_xiaoni", "zf_xiaoxiao", "zf_xiaoyi", "zm_yunjian", "zm_yunxi", "zm_yunxia",
+        "zm_yunyang", "em_santa",
+    ]
+
+    /// All voices in the loaded model, in the catalog's order (labels come from VoiceCatalog).
     var voices: [VoiceOption] {
-        let known = Dictionary(uniqueKeysWithValues: VoiceCatalog.kokoro.map { ($0.id, $0) })
-        return (tts?.availableVoices ?? []).map { known[$0] ?? Self.option(for: $0) }
+        guard let tts else { return [] }
+        let count = min(Int(tts.numSpeakers), Self.speakers.count)
+        let present = Set(Self.speakers.prefix(count))
+        let known = VoiceCatalog.kokoro.filter { present.contains($0.id) }
+        let knownIDs = Set(known.map(\.id))
+        return known + Self.speakers.prefix(count).filter { !knownIDs.contains($0) }.map(Self.option(for:))
+    }
+
+    /// The folder with Kokoro's word guesser: always the bundled copy (downloaded versions don't include it).
+    static func wordGuesserDirectory(models: ModelStore) -> URL? {
+        AppPaths.bundledModelDirectory(folderName: "Kokoro-FP16")
+            ?? models.variantToRun(.kokoro).flatMap { models.directory(for: $0) }
     }
 
     func load(_ variant: ModelVariant, from directory: URL, progress: @escaping @Sendable (Double, String) -> Void) async throws {
         if loadedVariant == variant, tts != nil { return }
         unload()
         progress(0, "Loading Kokoro…")
-        // Files are already on disk (bundled or downloaded by ModelStore), so always load offline.
-        let units = Self.computeUnitsForThisLaunch()
-        Self.markLoading(true)
-        defer { Self.markLoading(false) }
-        tts = try await KokoroTTSModel.fromPretrained(
-            cacheDir: directory,
-            offlineMode: true,
-            computeUnits: units,
-            warmUp: true,
-            progressHandler: { fraction, status in progress(fraction, status) }
-        )
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        let modelName = ["model.fp16.onnx", "model.onnx", "model.int8.onnx"].first(where: files.contains)
+            ?? files.sorted().first { $0.hasSuffix(".onnx") }
+        let voicesURL = directory.appendingPathComponent("voices.bin")
+        let tokensURL = directory.appendingPathComponent("tokens.txt")
+        guard let modelName,
+              FileManager.default.fileExists(atPath: voicesURL.path),
+              FileManager.default.fileExists(atPath: tokensURL.path) else { throw EngineError.missingFiles }
+        symbols = Self.readSymbols(tokensURL)
+
+        // The word guesser lives in the bundled folder. Load it now so the first reading doesn't wait.
+        let guesserDirectory = AppPaths.bundledModelDirectory(folderName: "Kokoro-FP16") ?? directory
+        progress(0.1, "Loading Kokoro…")
+        WordGuesser.shared.setKokoroDirectory(guesserDirectory)
+        let guesserReady = WordGuesser.shared.warmUp()
+
+        // Only needed when the guesser can't load: then sherpa-onnx reads plain text with this word list.
+        let lexicon = guesserReady ? nil : [directory, guesserDirectory]
+            .map { $0.appendingPathComponent("lexicon-us-en.txt") }
+            .first { FileManager.default.fileExists(atPath: $0.path) }
+        if !guesserReady, lexicon == nil { throw EngineError.missingFiles }
+
+        progress(0.3, "Loading Kokoro…")
+        let kokoro = sherpaOnnxOfflineTtsKokoroModelConfig(
+            model: directory.appendingPathComponent(modelName).path,
+            voices: voicesURL.path,
+            tokens: tokensURL.path,
+            lexicon: lexicon?.path ?? "",
+            lang: "en-us")
+        let threads = max(1, min(4, ProcessInfo.processInfo.activeProcessorCount - 2))
+        let modelConfig = sherpaOnnxOfflineTtsModelConfig(kokoro: kokoro, numThreads: threads)
+        var config = sherpaOnnxOfflineTtsConfig(model: modelConfig)
+        let wrapper = SherpaOnnxOfflineTtsWrapper(config: &config)
+        guard wrapper.tts != nil else { throw EngineError.missingFiles }
+        tts = wrapper
+        sampleRate = Int(wrapper.sampleRate)
         loadedVariant = variant
-    }
-
-    // MARK: - Safe loading
-    //
-    // On iPadOS 27.0.1 (iPad M5) Core ML ran Kokoro on the GPU and Metal aborted the app during the warm-up
-    // (MTLReportFailure in MPSGraph, TestFlight build 5). An abort can't be caught, so:
-    // 1. Kokoro runs on the Neural Engine and CPU, never the GPU.
-    // 2. If a load ever doesn't finish (the app died during it), later launches of this build use the CPU only.
-    //    A new build tries the Neural Engine again.
-
-    // Small marker files, written straight to disk: UserDefaults may not reach the disk before an abort.
-    private static var folder: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0] }
-    private static var loadingFile: URL { folder.appendingPathComponent("kokoro-loading.txt") }
-    private static var cpuOnlyFile: URL { folder.appendingPathComponent("kokoro-cpu-only.txt") }
-    private static var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0" }
-
-    private static func read(_ url: URL) -> String? { try? String(contentsOf: url, encoding: .utf8) }
-
-    static func computeUnitsForThisLaunch() -> MLComputeUnits {
-        if read(loadingFile) == build { try? build.write(to: cpuOnlyFile, atomically: true, encoding: .utf8) }
-        return read(cpuOnlyFile) == build ? .cpuOnly : .cpuAndNeuralEngine
-    }
-
-    private static func markLoading(_ loading: Bool) {
-        if loading {
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try? build.write(to: loadingFile, atomically: true, encoding: .utf8)
-        } else {
-            try? FileManager.default.removeItem(at: loadingFile)
-        }
+        progress(1, "Ready")
     }
 
     func unload() {
@@ -76,7 +107,52 @@ final class KokoroEngine: SpeechEngine, @unchecked Sendable {
 
     func synthesize(_ text: String, voice: String, speed: Float) throws -> [Float] {
         guard let tts else { throw EngineError.notLoaded }
-        return try tts.synthesize(text: text, voice: voice, language: "en", speed: speed)
+        let speaker = Self.speakers.firstIndex(of: voice) ?? Self.speakers.firstIndex(of: defaultVoiceID) ?? 0
+        let safeSpeaker = min(speaker, max(0, Int(tts.numSpeakers) - 1))
+        var config = SherpaOnnxGenerationConfigSwift(speed: speed, sid: safeSpeaker)
+        var input = text
+        if let sounds = WordGuesser.shared.phonemes(for: text) {
+            let passes = Self.passes(sounds.filter { symbols.isEmpty || symbols.contains($0) })
+            guard !passes.isEmpty else { return [] }
+            config.phonemeCodepoints = passes.map { $0.unicodeScalars.map { Int32($0.value) } }
+            input = ""
+        }
+        let samples = tts.generateWithConfig(text: input, config: config, callback: nil, arg: nil).samples
+        if samples.isEmpty, text.contains(where: \.isLetter) { throw EngineError.generationFailed }
+        return samples
+    }
+
+    // MARK: - Helpers
+
+    /// Kokoro takes at most 510 sounds per pass. Parts of a reading are short enough already (300 characters);
+    /// this only splits a rare long one, at a pause or a space, never inside a word.
+    static func passes(_ sounds: String, limit: Int = 500) -> [String] {
+        var rest = Substring(sounds.trimmingCharacters(in: .whitespaces))
+        var out: [String] = []
+        while rest.count > limit {
+            let window = rest.prefix(limit)
+            let cut = window.lastIndex(where: { ".!?;:,".contains($0) }).map { rest.index(after: $0) }
+                ?? window.lastIndex(of: " ")
+                ?? window.endIndex
+            let piece = rest[..<cut].trimmingCharacters(in: .whitespaces)
+            if !piece.isEmpty { out.append(piece) }
+            rest = rest[cut...].drop { $0 == " " }
+        }
+        let last = rest.trimmingCharacters(in: .whitespaces)
+        if !last.isEmpty { out.append(last) }
+        return out
+    }
+
+    /// tokens.txt: one sound and its number per line ("ˈ 156"); the space sound's line starts with a space.
+    static func readSymbols(_ url: URL) -> Set<Character> {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        var out = Set<Character>()
+        for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
+            guard let space = line.lastIndex(of: " "), Int(line[line.index(after: space)...]) != nil else { continue }
+            let symbol = line[..<space]
+            if symbol.count == 1, let c = symbol.first { out.insert(c) } else if symbol.isEmpty { out.insert(" ") }
+        }
+        return out
     }
 
     /// Fallback label for a voice VoiceCatalog doesn't know: "af_heart" → Heart, US · Female.

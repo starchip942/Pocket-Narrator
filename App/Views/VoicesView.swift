@@ -15,7 +15,7 @@ struct VoicesView: View {
                                     .font(.caption).foregroundStyle(Theme.secondaryText)
                             }
                         } icon: {
-                            Image(systemName: "diamond.fill").foregroundStyle(Theme.gold)
+                            ProGem(size: 20)
                         }
                     }
                 }
@@ -159,7 +159,7 @@ struct ModelSection: View {
                             ads.show { settings.trialCredits[model, default: 0] += 1 }
                         }
                     }
-                    Text("One try is one playback of up to \(AccessPolicy.trialCharacterLimit) characters.")
+                    Text("One try is one playback of up to \(AccessPolicy.trialCharacterLimit.formatted()) characters.")
                         .font(.footnote).foregroundStyle(Theme.secondaryText)
                 }
                 if let message = ads.message {

@@ -50,7 +50,7 @@ struct ImportView: View {
     private var lockedSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 10) {
-                Label("Part of Pro", systemImage: "diamond.fill")
+                Label { Text("Part of Pro") } icon: { ProGem(size: 20) }
                     .font(.headline).foregroundStyle(Theme.gold)
                 Text("Make a voice from a short recording and use it for anything you read. You can also add extra voice models.")
                     .foregroundStyle(Theme.secondaryText)

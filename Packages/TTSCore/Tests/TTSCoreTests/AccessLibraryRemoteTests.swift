@@ -22,7 +22,7 @@ final class AccessTests: XCTestCase {
         var policy = AccessPolicy(ownsPro: false)
         XCTAssertNil(policy.characterLimit(for: .zonos3Mini))
         policy.addCredit(for: .zonos3Mini)
-        XCTAssertEqual(policy.characterLimit(for: .zonos3Mini), 500)
+        XCTAssertEqual(policy.characterLimit(for: .zonos3Mini), 5_000)
     }
 
     func testProModelsLockedWithoutProOrCredit() {
@@ -38,11 +38,11 @@ final class AccessTests: XCTestCase {
         XCTAssertEqual(policy.decision(for: .voxcpm2, characterCount: 5_000_000), .allowed)
     }
 
-    func testAdCreditGivesOneTrialUpTo500Characters() {
+    func testAdCreditGivesOneTrialUpTo5000Characters() {
         var policy = AccessPolicy(ownsPro: false)
         policy.addCredit(for: .zonos3Mini)
-        XCTAssertEqual(policy.decision(for: .zonos3Mini, characterCount: 500), .trial(characterLimit: 500))
-        XCTAssertEqual(policy.decision(for: .zonos3Mini, characterCount: 501), .trialTextTooLong(characterLimit: 500))
+        XCTAssertEqual(policy.decision(for: .zonos3Mini, characterCount: 5_000), .trial(characterLimit: 5_000))
+        XCTAssertEqual(policy.decision(for: .zonos3Mini, characterCount: 5_001), .trialTextTooLong(characterLimit: 5_000))
         // Credits are per model.
         XCTAssertEqual(policy.decision(for: .voxcpm2, characterCount: 10), .locked)
         XCTAssertTrue(policy.consumeCredit(for: .zonos3Mini))
@@ -140,7 +140,9 @@ final class RemoteFileTests: XCTestCase {
 
     func testVariantSources() {
         XCTAssertNotNil(RemoteSource.forVariant(ModelCatalog.variant(.kokoro, .int8)!))
-        XCTAssertNil(RemoteSource.forVariant(ModelCatalog.variant(.kokoro, .fp32)!))
+        XCTAssertEqual(RemoteSource.forVariant(ModelCatalog.variant(.kokoro, .fp32)!)?.patterns.first, "model.onnx")
+        XCTAssertEqual(RemoteSource.forVariant(ModelCatalog.variant(.kokoro, .int8)!)?.patterns.first, "model.int8.onnx")
+        XCTAssertNil(RemoteSource.forVariant(ModelCatalog.variant(.zonos3Mini, .fp32)!))
     }
 
     func testProgressLabel() {

@@ -8,9 +8,7 @@ struct ProDiamondButton: View {
 
     var body: some View {
         Button { showingPro = true } label: {
-            Image(systemName: "diamond.fill")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Theme.gold)
+            ProGem(size: 22)
         }
         .accessibilityLabel(pro.ownsPro ? "Pro, active" : "Pro")
         .sheet(isPresented: $showingPro) {
@@ -71,10 +69,7 @@ struct ProView: View {
     private var header: some View {
         Section {
             VStack(spacing: 10) {
-                Image(systemName: "diamond.fill")
-                    .font(.system(size: 44, weight: .semibold))
-                    .foregroundStyle(Theme.gold)
-                    .accessibilityHidden(true)
+                ProGem(size: 64)
                 Text("Pro").font(.largeTitle.bold())
                 Text(pro.ownsPro ? "Everything below is unlocked." : "\(pro.offerSummary). Cancel anytime.")
                     .multilineTextAlignment(.center)

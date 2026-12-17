@@ -28,7 +28,7 @@ enum VoiceCatalog {
         switch model {
         case .kokoro: return "am_adam"
         case .zonos3Mini: return "savannah"
-        case .voxcpm2: return "nora"
+        case .voxcpm2: return "arthur"
         }
     }
 

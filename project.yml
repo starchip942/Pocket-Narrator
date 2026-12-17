@@ -21,7 +21,7 @@ packages:
   TTSCore:
     path: Packages/TTSCore
   speech-swift:
-    url: https://github.com/soniqo/speech-swift   # Apache-2.0: Kokoro (Core ML) and VoxCPM2 (MLX) engines
+    url: https://github.com/soniqo/speech-swift   # Apache-2.0: Kokoro's word guesser and the VoxCPM2 (MLX) engine
     revision: e2fbb6d3de66ab5cb60440608ce1567e12778e87
   GoogleMobileAds:
     url: https://github.com/googleads/swift-package-manager-google-mobile-ads
@@ -37,7 +37,7 @@ packages:
   LAME:
     url: https://github.com/BB9z/LAME-xcframework
     exactVersion: "3.100.3"
-  # Imported Piper voices (Pro). Official Swift package; ships prebuilt static xcframeworks + onnxruntime.
+  # Runs Kokoro (free) and imported Piper voices (Pro). Official Swift package; ships prebuilt static xcframeworks + onnxruntime.
   sherpa-onnx:
     url: https://github.com/k2-fsa/sherpa-onnx
     exactVersion: "2.0.4"
@@ -55,7 +55,7 @@ targets:
       # Apple's privacy manifest (required-reason APIs), always copied into the app.
       - path: App/PrivacyInfo.xcprivacy
         buildPhase: resources
-      # Kokoro FP16 model files, copied in as-is (run scripts/fetch_kokoro.py first).
+      # Kokoro FP16 model files and its word guesser, copied in as-is (run scripts/fetch_kokoro.py first).
       - path: BundledModels
         type: folder
         optional: true

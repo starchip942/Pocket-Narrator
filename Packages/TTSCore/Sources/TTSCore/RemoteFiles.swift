@@ -74,13 +74,17 @@ public struct RemoteSource: Equatable, Sendable {
         switch (variant.model, variant.precision) {
         case (.kokoro, .int8):
             return RemoteSource(
-                repo: "aufklarer/Kokoro-82M-CoreML-INT8", revision: "main",
-                patterns: kokoroPatterns)
-        case (.kokoro, .fp16):
-            // Normally bundled; downloadable only for developer builds made without the bundled copy.
+                repo: "csukuangfj/kokoro-int8-multi-lang-v1_0", revision: "57adb37fc0e8d4bd430cfc1b8f8c2294945b9af2",
+                patterns: ["model.int8.onnx"] + kokoroPatterns)
+        case (.kokoro, .fp32):
             return RemoteSource(
-                repo: "aufklarer/Kokoro-82M-CoreML", revision: "d21aa979562ed8c0f4ff6b9e64807cef8e7a38e4",
-                patterns: kokoroPatterns)
+                repo: "csukuangfj/kokoro-multi-lang-v1_0", revision: "f7b96bb6bef5c5da4d3aa4f4e0498fbbf62dc78b",
+                patterns: ["model.onnx"] + kokoroPatterns)
+        case (.kokoro, .fp16):
+            // Normally bundled; developer builds made without the bundled copy get the original FP32 file.
+            return RemoteSource(
+                repo: "csukuangfj/kokoro-multi-lang-v1_0", revision: "f7b96bb6bef5c5da4d3aa4f4e0498fbbf62dc78b",
+                patterns: ["model.onnx"] + kokoroPatterns)
         case (.zonos3Mini, .int8):
             return RemoteSource(
                 repo: "HydroLabs/ZONOS3-Mini-swift-q8", revision: "353539df494a6f37ad55a07d143861689697faf2",
@@ -104,11 +108,8 @@ public struct RemoteSource: Equatable, Sendable {
         "config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json",
     ]
 
-    static let kokoroPatterns = [
-        "kokoro_5s.mlmodelc/*", "G2PEncoder.mlmodelc/*", "G2PDecoder.mlmodelc/*",
-        "vocab_index.json", "g2p_vocab.json", "us_gold.json", "us_silver.json", "voices/*.json",
-        "config.json", "README.md",
-    ]
+    /// Kokoro's voices and sound list. The word guesser always comes from the bundled copy.
+    static let kokoroPatterns = ["voices.bin", "tokens.txt", "LICENSE"]
 }
 
 /// Minimal glob: "*" matches any run of characters (including "/"), "?" one character.

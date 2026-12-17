@@ -109,7 +109,7 @@ final class CatalogAndDeviceTests: XCTestCase {
 
     func testNotYetConvertedVariantsAreGreyedOut() {
         let device = DeviceCapability(physicalMemoryBytes: 16 * gb, availableMemoryBytes: 10 * gb, freeDiskBytes: 100 * gb)
-        let v = ModelCatalog.variant(.kokoro, .fp32)!
+        let v = ModelCatalog.variant(.zonos3Mini, .fp32)!
         XCTAssertEqual(device.verdict(for: v, alreadyInstalled: false), .notYetAvailable)
         XCTAssertEqual(DeviceCapability.Verdict.notYetAvailable.reason, "Coming soon")
     }

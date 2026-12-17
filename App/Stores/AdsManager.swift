@@ -7,7 +7,7 @@ import GoogleMobileAds
 import UserMessagingPlatform
 #endif
 
-/// Rewarded ads: watch one ad → 1 free generation (max 500 characters) of one Pro model (spec §7).
+/// Rewarded ads: watch one ad → 1 free generation (max 5,000 characters) of one Pro model (spec §7).
 /// No other ads anywhere. Consent (UMP, for GDPR) and App Tracking Transparency come first.
 @MainActor
 @Observable

@@ -346,7 +346,7 @@ final class GenerationController {
         _ = await warmUpTask?.value
         guard await prepareImported(item), let engine = self.engine, !Task.isCancelled else { return }
         // Piper voices borrow Kokoro's word guesser for words their word list lacks.
-        WordGuesser.shared.setKokoroDirectory(models.variantToRun(.kokoro).flatMap { models.directory(for: $0) })
+        WordGuesser.shared.setKokoroDirectory(KokoroEngine.wordGuesserDirectory(models: models))
         let voice = settings.importVoice(for: item.id) ?? engine.defaultVoiceID
         let label = engine.voices.first { $0.id == voice }?.name ?? item.name
         await generate(text: text, engine: engine, voice: voice, voiceLabel: label,

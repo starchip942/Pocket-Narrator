@@ -132,7 +132,7 @@ The model never sees the whole text. Text length must never cause a crash.
 - **Free trial.** New subscribers get a 7-day free trial (Apple introductory offer, new subscribers only). After the trial, the subscription renews monthly until the user cancels.
 - **Renewal and cancellation.** To cancel, the user turns off auto-renew in Settings at least 24 hours before the current period ends. When the subscription lapses, downloaded models stay on the device but lock again. The Pro page shows the price, trial, renewal terms, Terms of Use link (Apple standard EULA), Privacy Policy link, Restore Purchases and Manage Subscription.
 - **Text length:** without Pro, Kokoro reads up to **10,000 characters** at a time. Pro removes the limit for every
-  model, via the chunking engine in §5. Ad trials on Pro models are capped at 500 characters.
+  model, via the chunking engine in §5. Ad trials on Pro models are capped at 5,000 characters.
 - The Pro screen shows **which Pro models this device can run** (e.g. "On this iPhone: ZONOS3-Mini. VoxCPM2 needs a
   newer device."). If the device can run neither, the Subscribe to Pro button is disabled with the reason.
 - **Restore Purchases** button (required by Apple).
@@ -144,7 +144,7 @@ The model never sees the whole text. Text length must never cause a crash.
    about 10 s each). They're **bundled in the app** and stay on the device. They play instantly from the model's
    card, with no download and no ad. They must be genuine outputs of that model (Apple rejects misleading samples).
 2. **Optional real test.** The user can download a paid model (size shown first, §3) and unlock **1 free generation
-   (max 500 characters) by watching a rewarded ad** (Google AdMob rewarded video). Each further try needs another ad.
+   (max 5,000 characters) by watching a rewarded ad** (Google AdMob rewarded video). Each further try needs another ad.
 3. **Installed ≠ usable.** A downloaded but unpurchased paid model stays **locked**. The engine refuses to run it
    unless (a) the user has an active Pro subscription (StoreKit 2 entitlement check, verified transactions only) or (b) an unused ad credit
    exists. Never trust a local flag alone: check the entitlement each time the model loads.

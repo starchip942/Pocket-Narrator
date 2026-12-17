@@ -89,7 +89,9 @@ platform :mac do
       project: "OfflineVoices.xcodeproj",
       scheme: "PocketNarratorMac",
       export_method: "app-store",
-      xcargs: "-skipPackagePluginValidation -skipMacroValidation",
+      # ARCHS here (not only in project.yml) so the Swift packages are also built for Apple silicon only:
+      # Kokoro's phonemizer uses Float16, which Intel Macs can't compile.
+      xcargs: "-skipPackagePluginValidation -skipMacroValidation ARCHS=arm64",
       output_directory: "build/mac"
     )
 

@@ -25,7 +25,7 @@ Use a Sandbox account for purchases (App Store Connect > Users and Access > Sand
 ## Pro
 - [ ] Pro page shows the price and the 7-day trial; Start Free Trial with a Sandbox account unlocks Pro.
 - [ ] Restore Purchases on a second device (or after reinstalling) brings Pro back.
-- [ ] Watch an ad (not Pro): one try of a Pro voice, up to 500 characters.
+- [ ] Watch an ad (not Pro): one try of a Pro voice, up to 5,000 characters.
 - [ ] Add 3 texts to the queue; they're made one after another into the Library. Remove one; stop the current one.
 - [ ] Close the app while the queue runs, reopen: the unfinished one is still in the queue.
 
