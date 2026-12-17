@@ -162,7 +162,9 @@ final class AppSettings {
 
     /// FP16 unless the user picked something else (spec §3).
     func precision(for model: ModelID) -> Precision {
-        precisions[model] ?? .default
+        // A saved precision the model doesn't have (Kokoro FP16, from older builds) falls back to the default.
+        if let saved = precisions[model], ModelCatalog.variant(model, saved) != nil { return saved }
+        return ModelCatalog.defaultPrecision(for: model)
     }
 
     func setPrecision(_ precision: Precision, for model: ModelID) {

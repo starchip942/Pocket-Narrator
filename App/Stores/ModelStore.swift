@@ -66,7 +66,7 @@ final class ModelStore {
         let preferred = ModelCatalog.variant(model, settings.precision(for: model))
         func usable(_ v: ModelVariant) -> Bool { v.isAvailable && device.memoryFit(for: v) != .tooLarge }
         if let preferred, usable(preferred) { return preferred }
-        for precision in [Precision.fp16, .int8, .fp32] {
+        for precision in [ModelCatalog.defaultPrecision(for: model), .fp16, .int8, .fp32] {
             if let v = ModelCatalog.variant(model, precision), usable(v) { return v }
         }
         return preferred ?? ModelCatalog.variants(for: model).first

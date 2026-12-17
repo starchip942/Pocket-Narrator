@@ -1,4 +1,6 @@
 import Foundation
+import NaturalLanguage
+import TTSCore
 #if canImport(KokoroTTS)
 import KokoroTTS
 #endif
@@ -18,6 +20,8 @@ final class WordGuesser: @unchecked Sendable {
     private var phonemizer: KokoroPhonemizer?
     private var symbols: [Int: String] = [:]
     #endif
+    /// Kokoro's own way of reading English (misaki), for whole passages.
+    private var misaki: MisakiG2P?
 
     /// Kokoro's model folder (bundled, or downloaded in builds without the bundled copy).
     func setKokoroDirectory(_ url: URL?) {
@@ -28,6 +32,7 @@ final class WordGuesser: @unchecked Sendable {
             #if canImport(KokoroTTS)
             phonemizer = nil
             #endif
+            misaki = nil
         }
     }
 
@@ -58,12 +63,57 @@ final class WordGuesser: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         guard let phonemizer = loadIfNeeded() else { return nil }
-        let sounds = phonemizer.tokenize(text, maxLength: .max, language: "en").compactMap { symbols[$0] }.joined()
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if misaki == nil, let dir = directory,
+           let gold = try? Data(contentsOf: dir.appendingPathComponent("us_gold.json")),
+           let silver = try? Data(contentsOf: dir.appendingPathComponent("us_silver.json")) {
+            misaki = try? MisakiG2P(goldJSON: gold, silverJSON: silver)
+        }
+        guard let misaki else { return nil }
+        let symbols = self.symbols
+        let sounds = misaki.phonemize(text, tags: Self.tags(for: text)) { word in
+            // Words the dictionaries can't build: the small neural guesser.
+            let s = phonemizer.tokenize(word).compactMap { symbols[$0] }.joined().trimmingCharacters(in: .whitespaces)
+            return s.isEmpty ? nil : s
+        }
         return sounds.isEmpty ? nil : sounds
         #else
         return nil
         #endif
+    }
+
+    /// Penn-style word classes for MisakiG2P's tokens, from Apple's tagger ("Noun" → NN, "Pronoun" → PRP...).
+    static func tags(for text: String) -> [String?] {
+        let tokens = MisakiG2P.tokenize(text)
+        let tagger = NLTagger(tagSchemes: [.lexicalClass])
+        tagger.string = text
+        var byStart: [String.Index: String] = [:]
+        tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .lexicalClass,
+                             options: [.omitWhitespace]) { tag, range in
+            if let tag, byStart[range.lowerBound] == nil { byStart[range.lowerBound] = tag.rawValue }
+            return true
+        }
+        return tokens.enumerated().map { index, token in
+            guard let tag = byStart[token.range.lowerBound] else { return nil }
+            switch tag {
+            case "Noun":
+                // A capitalized noun inside a sentence is a name, as misaki's tagger would say.
+                let afterSentence = index == 0 || [".", "!", "?", "“", "\""].contains(tokens[index - 1].text)
+                return token.text.first?.isUppercase == true && !afterSentence ? "NNP" : "NN"
+            case "Verb":
+                // "used to": the past form ("jˈust"), as misaki reads it.
+                return token.text.lowercased() == "used" ? "VBD" : "VB"
+            case "Adjective": return "JJ"
+            case "Adverb": return "RB"
+            case "Pronoun": return "PRP"
+            case "Determiner": return "DT"
+            case "Preposition": return "IN"
+            case "Conjunction": return "CC"
+            case "Particle": return "RP"
+            case "Number": return "CD"
+            case "Interjection": return "UH"
+            default: return nil
+            }
+        }
     }
 
     /// Loads the dictionaries and guesser now (about a second), so the first reading doesn't wait for them.

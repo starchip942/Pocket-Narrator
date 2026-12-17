@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
-"""Download Kokoro and make the FP16 copy that gets bundled inside the app.
+"""Download Kokoro (FP32, the original model) and its word guesser, bundled inside the app.
 
-    python3 scripts/fetch_kokoro.py            # -> BundledModels/Kokoro-FP16/
+    python3 scripts/fetch_kokoro.py            # -> BundledModels/Kokoro-FP32/
 
-Needs the `onnx` and `numpy` Python packages for the FP16 step (pip install onnx numpy).
+Standard library only, so it runs on macOS, Linux and Windows.
 
 What goes in the folder:
   - Kokoro v1.0, the full model as ONNX, from csukuangfj/kokoro-multi-lang-v1_0 (sherpa-onnx's export of
-    hexgrad/Kokoro-82M, Apache-2.0): model, voices.bin (54 voices), tokens.txt, LICENSE.
-    Its big weights are stored as FP16 (model.fp16.onnx, about 163 MB instead of 326 MB). A Cast node turns each
-    one back into FP32 when the model loads, so the math, and the sound, stay the same as the original.
+    hexgrad/Kokoro-82M, Apache-2.0): model.onnx (FP32, 326 MB), voices.bin (54 voices), tokens.txt, LICENSE.
   - Kokoro's word guesser from aufklarer/Kokoro-82M-CoreML (Apache-2.0): the misaki dictionaries and a small
     neural model (Core ML, CPU) for words they don't have. Only these files; not that repo's speech model.
 
@@ -31,12 +29,10 @@ SOURCES = [
       "us_gold.json", "us_silver.json"]),
 ]
 # Files from the older Core ML build that aren't used any more.
-OLD = ["kokoro_5s.mlmodelc", "voices", "config.json", "README.md", "dict_de.json"]
+OLD = ["kokoro_5s.mlmodelc", "voices", "config.json", "README.md", "dict_de.json", "model.fp16.onnx"]
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEST = os.path.join(ROOT, "BundledModels", "Kokoro-FP16")
-FP32 = os.path.join(DEST, "model.onnx")
-FP16 = os.path.join(DEST, "model.fp16.onnx")
+DEST = os.path.join(ROOT, "BundledModels", "Kokoro-FP32")
 
 
 def download(repo, revision, patterns):
@@ -53,8 +49,6 @@ def download(repo, revision, patterns):
     print(f"{repo}@{revision[:12]}: {len(files)} files, {total / 1e6:.0f} MB")
     for name, size in files:
         path = os.path.join(DEST, *name.split("/"))
-        if name == "model.onnx" and os.path.exists(FP16):
-            continue  # already converted
         if size is not None and os.path.exists(path) and os.path.getsize(path) == size:
             continue
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -68,39 +62,6 @@ def download(repo, revision, patterns):
         print(f"  {name} ({os.path.getsize(path) / 1e6:.1f} MB)")
 
 
-def weights_to_fp16(src, dst):
-    """Store float32 weights with 1024+ values as float16, each followed by a Cast back to float32."""
-    try:
-        import numpy as np
-        import onnx
-        from onnx import TensorProto, helper, numpy_helper
-    except ImportError:
-        raise SystemExit("error: the FP16 step needs: pip install onnx numpy")
-    model = onnx.load(src)
-    graph = model.graph
-    inits, casts = [], []
-    for init in graph.initializer:
-        if init.data_type == TensorProto.FLOAT and int(np.prod(init.dims)) >= 1024:
-            values = numpy_helper.to_array(init)
-            if np.abs(values).max() < 65000:  # fits FP16
-                half = numpy_helper.from_array(values.astype(np.float16), init.name + "_fp16")
-                inits.append(half)
-                casts.append(helper.make_node("Cast", [half.name], [init.name], to=TensorProto.FLOAT,
-                                              name=init.name + "_cast"))
-                continue
-        inits.append(init)
-    del graph.initializer[:]
-    graph.initializer.extend(inits)
-    nodes = list(graph.node)
-    del graph.node[:]
-    graph.node.extend(casts + nodes)
-    onnx.checker.check_model(model)
-    tmp = dst + ".part"
-    onnx.save(model, tmp)
-    os.replace(tmp, dst)
-    print(f"  model.fp16.onnx ({os.path.getsize(dst) / 1e6:.1f} MB, {len(casts)} weights as FP16)")
-
-
 def main() -> int:
     os.makedirs(DEST, exist_ok=True)
     for name in OLD:
@@ -111,10 +72,6 @@ def main() -> int:
             os.remove(path)
     for repo, revision, patterns in SOURCES:
         download(repo, revision, patterns)
-    if not os.path.exists(FP16):
-        weights_to_fp16(FP32, FP16)
-    if os.path.exists(FP32):
-        os.remove(FP32)
     print("done")
     return 0
 

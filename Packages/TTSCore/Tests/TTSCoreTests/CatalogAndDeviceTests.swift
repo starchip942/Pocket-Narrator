@@ -15,7 +15,7 @@ final class CatalogAndDeviceTests: XCTestCase {
 
     func testEveryModelHasFP16AndFP8() {
         for model in ModelID.allCases {
-            XCTAssertNotNil(ModelCatalog.variant(model, .fp16), "\(model)")
+            if model != .kokoro { XCTAssertNotNil(ModelCatalog.variant(model, .fp16), "\(model)") }
             XCTAssertNotNil(ModelCatalog.variant(model, .int8), "\(model)")
         }
     }
@@ -25,7 +25,9 @@ final class CatalogAndDeviceTests: XCTestCase {
         XCTAssertEqual(ModelID.zonos3Mini.tier, .pro)
         XCTAssertEqual(ModelID.voxcpm2.tier, .pro)
         let bundled = ModelCatalog.all.filter(\.isBundled)
-        XCTAssertEqual(bundled.map(\.id), ["kokoro-fp16"])
+        XCTAssertEqual(bundled.map(\.id), ["kokoro-fp32"])
+        XCTAssertEqual(ModelCatalog.defaultPrecision(for: .kokoro), .fp32)
+        XCTAssertNil(ModelCatalog.variant(.kokoro, .fp16))
     }
 
     func testNativeSampleRates() {
@@ -49,9 +51,11 @@ final class CatalogAndDeviceTests: XCTestCase {
 
     func testIPhone11RunsBundledKokoro() {
         let iPhone11 = DeviceCapability(physicalMemoryBytes: 4 * gb, availableMemoryBytes: 2 * gb, freeDiskBytes: 10 * gb)
-        let kokoro = ModelCatalog.variant(.kokoro, .fp16)!
+        let kokoro = ModelCatalog.variant(.kokoro, .fp32)!
         XCTAssertEqual(iPhone11.verdict(for: kokoro, alreadyInstalled: true), .ok)
-        XCTAssertEqual(iPhone11.effectivePrecision(for: .kokoro, preferred: .fp16, installed: []), .fp16)
+        XCTAssertEqual(iPhone11.effectivePrecision(for: .kokoro, preferred: .fp32, installed: []), .fp32)
+        // An old saved FP16 choice still lands on the bundled FP32.
+        XCTAssertEqual(iPhone11.effectivePrecision(for: .kokoro, preferred: .fp16, installed: []), .fp32)
     }
 
     func testVoxCPM2BlockedOnIPhone11ButOKOnBigIPad() {
@@ -91,7 +95,7 @@ final class CatalogAndDeviceTests: XCTestCase {
     func testMemoryFitBadges() {
         let iPhone8GB = DeviceCapability(physicalMemoryBytes: 8 * gb, availableMemoryBytes: 4 * gb, freeDiskBytes: 50 * gb)
         let mac24GB = DeviceCapability(physicalMemoryBytes: 24 * gb, availableMemoryBytes: 16 * gb, freeDiskBytes: 50 * gb)
-        XCTAssertEqual(iPhone8GB.memoryFit(for: ModelCatalog.variant(.kokoro, .fp16)!), .comfortable)
+        XCTAssertEqual(iPhone8GB.memoryFit(for: ModelCatalog.variant(.kokoro, .fp32)!), .comfortable)
         XCTAssertEqual(iPhone8GB.memoryFit(for: ModelCatalog.variant(.voxcpm2, .int8)!), .tight)
         XCTAssertEqual(iPhone8GB.memoryFit(for: ModelCatalog.variant(.voxcpm2, .fp16)!), .tooLarge)
         XCTAssertEqual(mac24GB.memoryFit(for: ModelCatalog.variant(.voxcpm2, .fp16)!), .comfortable)
@@ -116,8 +120,8 @@ final class CatalogAndDeviceTests: XCTestCase {
 
     func testFallsBackToBundledWhenPreferredNotInstalled() {
         let device = DeviceCapability(physicalMemoryBytes: 4 * gb, availableMemoryBytes: 2 * gb, freeDiskBytes: 10 * gb)
-        // User picked 8-bit but hasn't downloaded it yet → use bundled FP16.
-        XCTAssertEqual(device.effectivePrecision(for: .kokoro, preferred: .int8, installed: []), .fp16)
+        // User picked 8-bit but has not downloaded it yet → use the bundled FP32.
+        XCTAssertEqual(device.effectivePrecision(for: .kokoro, preferred: .int8, installed: []), .fp32)
         XCTAssertEqual(device.effectivePrecision(for: .kokoro, preferred: .int8, installed: ["kokoro-int8"]), .int8)
         // Pro models aren't installed at all → nothing to run.
         XCTAssertNil(device.effectivePrecision(for: .zonos3Mini, preferred: .fp16, installed: []))

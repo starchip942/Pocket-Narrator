@@ -129,11 +129,15 @@ public enum ModelCatalog {
     static let gb: Int64 = 1_000_000_000
 
     /// Kokoro is the full v1.0 model as ONNX (sherpa-onnx's export, csukuangfj/kokoro-multi-lang-v1_0), run on the CPU.
-    /// FP16 is bundled: weights stored as FP16, run as FP32 (scripts/fetch_kokoro.py), ~200 MB with the word guesser.
-    /// FP32 is the original file (~360 MB); 8-bit is sherpa-onnx's quantized copy (~150 MB).
+    /// FP32, the original file, is bundled (~360 MB with voices and the word guesser) and is the default on every device;
+    /// 8-bit is sherpa-onnx's quantized copy (~150 MB download). Kokoro has no FP16 version.
+    /// The precision a model starts at: Kokoro runs its full FP32 model everywhere; the others start at FP16.
+    public static func defaultPrecision(for model: ModelID) -> Precision {
+        model == .kokoro ? .fp32 : .default
+    }
+
     public static let all: [ModelVariant] = [
-        ModelVariant(model: .kokoro, precision: .fp32, downloadBytes: 360 * mb, ramBytes: 900 * mb, source: .huggingFace(repo: "csukuangfj/kokoro-multi-lang-v1_0")),
-        ModelVariant(model: .kokoro, precision: .fp16, downloadBytes: 200 * mb, ramBytes: 900 * mb, source: .bundled(folderName: "Kokoro-FP16")),
+        ModelVariant(model: .kokoro, precision: .fp32, downloadBytes: 362 * mb, ramBytes: 900 * mb, source: .bundled(folderName: "Kokoro-FP32")),
         ModelVariant(model: .kokoro, precision: .int8, downloadBytes: 150 * mb, ramBytes: 500 * mb, source: .huggingFace(repo: "csukuangfj/kokoro-int8-multi-lang-v1_0")),
 
         ModelVariant(model: .zonos3Mini, precision: .fp32, downloadBytes: 3_200 * mb, ramBytes: 4_000 * mb, source: .notYetAvailable),

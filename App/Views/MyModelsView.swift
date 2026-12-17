@@ -34,7 +34,7 @@ struct MyModelsView: View {
                 Section("Storage") {
                     LabeledContent("Downloaded models", value: SizeFormatter.string(fromBytes: models.totalDownloadedBytes))
                     LabeledContent("Kokoro (included)",
-                                   value: SizeFormatter.string(fromBytes: ModelCatalog.variant(.kokoro, .fp16)?.downloadBytes ?? 0))
+                                   value: SizeFormatter.string(fromBytes: ModelCatalog.variants(for: .kokoro).first(where: \.isBundled)?.downloadBytes ?? 0))
                     LabeledContent("Library", value: SizeFormatter.string(fromBytes: library.totalBytes))
                     LabeledContent("Available", value: SizeFormatter.string(fromBytes: models.device.freeDiskBytes))
                 }

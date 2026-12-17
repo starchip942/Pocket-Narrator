@@ -55,7 +55,7 @@ targets:
       # Apple's privacy manifest (required-reason APIs), always copied into the app.
       - path: App/PrivacyInfo.xcprivacy
         buildPhase: resources
-      # Kokoro FP16 model files and its word guesser, copied in as-is (run scripts/fetch_kokoro.py first).
+      # Kokoro FP32 model files and its word guesser, copied in as-is (run scripts/fetch_kokoro.py first).
       - path: BundledModels
         type: folder
         optional: true
