@@ -139,9 +139,12 @@ final class RemoteFileTests: XCTestCase {
     }
 
     func testVariantSources() {
-        XCTAssertNotNil(RemoteSource.forVariant(ModelCatalog.variant(.kokoro, .int8)!))
-        XCTAssertEqual(RemoteSource.forVariant(ModelCatalog.variant(.kokoro, .fp32)!)?.patterns.first, "model.onnx")
-        XCTAssertEqual(RemoteSource.forVariant(ModelCatalog.variant(.kokoro, .int8)!)?.patterns.first, "model.int8.onnx")
+        // Kokoro comes in Apple-hosted asset packs; FP32 installs with the app.
+        XCTAssertNil(RemoteSource.forVariant(ModelCatalog.variant(.kokoro, .int8)!))
+        XCTAssertEqual(ModelCatalog.variant(.kokoro, .fp32)!.assetPack, "KokoroFP32")
+        XCTAssertTrue(ModelCatalog.variant(.kokoro, .fp32)!.comesWithApp)
+        XCTAssertFalse(ModelCatalog.variant(.kokoro, .fp16)!.comesWithApp)
+        XCTAssertNotNil(RemoteSource.forVariant(ModelCatalog.variant(.voxcpm2, .int8)!))
         XCTAssertNil(RemoteSource.forVariant(ModelCatalog.variant(.zonos3Mini, .fp32)!))
     }
 

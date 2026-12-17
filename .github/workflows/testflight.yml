@@ -29,9 +29,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: BundledModels
-          key: kokoro-fp32-${{ hashFiles('scripts/fetch_kokoro.py') }}
+          key: kokoro-bundle-${{ hashFiles('scripts/fetch_kokoro.py') }}
 
-      - name: Fetch Kokoro FP32 (bundled in the app)
+      - name: Fetch Kokoro voices and word guesser (bundled in the app)
         run: python3 scripts/fetch_kokoro.py
 
       - name: Generate Xcode project

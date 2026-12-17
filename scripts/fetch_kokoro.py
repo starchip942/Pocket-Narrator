@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Download Kokoro (FP32, the original model) and its word guesser, bundled inside the app.
+"""Download the Kokoro files bundled inside the app: voices, sound list and the word guesser.
 
-    python3 scripts/fetch_kokoro.py            # -> BundledModels/Kokoro-FP32/
+    python3 scripts/fetch_kokoro.py            # -> BundledModels/Kokoro/
 
-Standard library only, so it runs on macOS, Linux and Windows.
+Standard library only, so it runs on macOS, Linux and Windows. The model itself isn't bundled: each version
+(FP32, FP16, 8-bit) is an Apple-hosted asset pack (scripts/make_asset_packs.py), and FP32 installs with the app.
 
 What goes in the folder:
-  - Kokoro v1.0, the full model as ONNX, from csukuangfj/kokoro-multi-lang-v1_0 (sherpa-onnx's export of
-    hexgrad/Kokoro-82M, Apache-2.0): model.onnx (FP32, 326 MB), voices.bin (54 voices), tokens.txt, LICENSE.
+  - From csukuangfj/kokoro-multi-lang-v1_0 (sherpa-onnx's export of hexgrad/Kokoro-82M, Apache-2.0):
+    voices.bin (54 voices), tokens.txt, LICENSE.
   - Kokoro's word guesser from aufklarer/Kokoro-82M-CoreML (Apache-2.0): the misaki dictionaries and a small
-    neural model (Core ML, CPU) for words they don't have. Only these files; not that repo's speech model.
+    neural model (Core ML, CPU) for words they don't have.
 
 Both repos are pinned to one revision, so every build bundles the exact same files. Already-complete files are
 skipped; sizes are verified.
@@ -23,16 +24,16 @@ import urllib.request
 
 SOURCES = [
     ("csukuangfj/kokoro-multi-lang-v1_0", "f7b96bb6bef5c5da4d3aa4f4e0498fbbf62dc78b",
-     ["model.onnx", "voices.bin", "tokens.txt", "LICENSE"]),
+     ["voices.bin", "tokens.txt", "LICENSE"]),
     ("aufklarer/Kokoro-82M-CoreML", "d21aa979562ed8c0f4ff6b9e64807cef8e7a38e4",
      ["G2PEncoder.mlmodelc/*", "G2PDecoder.mlmodelc/*", "vocab_index.json", "g2p_vocab.json",
       "us_gold.json", "us_silver.json"]),
 ]
 # Files from the older Core ML build that aren't used any more.
-OLD = ["kokoro_5s.mlmodelc", "voices", "config.json", "README.md", "dict_de.json", "model.fp16.onnx"]
+OLD = ["kokoro_5s.mlmodelc", "voices", "config.json", "README.md", "dict_de.json", "model.fp16.onnx", "model.onnx"]
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEST = os.path.join(ROOT, "BundledModels", "Kokoro-FP32")
+DEST = os.path.join(ROOT, "BundledModels", "Kokoro")
 
 
 def download(repo, revision, patterns):

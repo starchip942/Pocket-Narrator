@@ -124,7 +124,7 @@ struct ModelSection: View {
     }
 
     private func sizeText(_ variant: ModelVariant) -> String {
-        if variant.isBundled { return "Included" }
+        if variant.isBundled || (variant.comesWithApp && models.isInstalled(variant)) { return "Included" }
         if models.isInstalled(variant) { return SizeFormatter.string(fromBytes: models.sizeOnDisk(variant)) }
         return SizeFormatter.string(fromBytes: variant.downloadBytes)
     }

@@ -72,15 +72,7 @@ public struct RemoteSource: Equatable, Sendable {
     /// Where each downloadable variant's files live (spec §8). Swap these for our own host later.
     public static func forVariant(_ variant: ModelVariant) -> RemoteSource? {
         switch (variant.model, variant.precision) {
-        case (.kokoro, .int8):
-            return RemoteSource(
-                repo: "csukuangfj/kokoro-int8-multi-lang-v1_0", revision: "57adb37fc0e8d4bd430cfc1b8f8c2294945b9af2",
-                patterns: ["model.int8.onnx"] + kokoroPatterns)
-        case (.kokoro, .fp32):
-            // Normally bundled; downloadable only for developer builds made without the bundled copy.
-            return RemoteSource(
-                repo: "csukuangfj/kokoro-multi-lang-v1_0", revision: "f7b96bb6bef5c5da4d3aa4f4e0498fbbf62dc78b",
-                patterns: ["model.onnx"] + kokoroPatterns)
+        // Kokoro's versions are Apple-hosted asset packs (VariantSource.appleHosted), not downloaded from here.
         case (.zonos3Mini, .int8):
             return RemoteSource(
                 repo: "HydroLabs/ZONOS3-Mini-swift-q8", revision: "353539df494a6f37ad55a07d143861689697faf2",
@@ -104,8 +96,6 @@ public struct RemoteSource: Equatable, Sendable {
         "config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json",
     ]
 
-    /// Kokoro's voices and sound list. The word guesser always comes from the bundled copy.
-    static let kokoroPatterns = ["voices.bin", "tokens.txt", "LICENSE"]
 }
 
 /// Minimal glob: "*" matches any run of characters (including "/"), "?" one character.

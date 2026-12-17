@@ -129,6 +129,7 @@ final class GenerationController {
     /// Load the selected model at launch so the first tap is instant (free model only; Pro loads on demand).
     /// Runs quietly: the UI stays usable while Kokoro loads in the background.
     func warmUpIfNeeded() async {
+        await models.waitForPacks() // Kokoro comes in an asset pack; find it first
         guard engine == nil, warmUpTask == nil, case .idle = phase, settings.selectedModel == .kokoro,
               settings.selectedImportID == nil,
               let variant = models.variantToRun(.kokoro) else { return }

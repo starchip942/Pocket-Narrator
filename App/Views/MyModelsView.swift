@@ -33,8 +33,6 @@ struct MyModelsView: View {
 
                 Section("Storage") {
                     LabeledContent("Downloaded models", value: SizeFormatter.string(fromBytes: models.totalDownloadedBytes))
-                    LabeledContent("Kokoro (included)",
-                                   value: SizeFormatter.string(fromBytes: ModelCatalog.variants(for: .kokoro).first(where: \.isBundled)?.downloadBytes ?? 0))
                     LabeledContent("Library", value: SizeFormatter.string(fromBytes: library.totalBytes))
                     LabeledContent("Available", value: SizeFormatter.string(fromBytes: models.device.freeDiskBytes))
                 }
@@ -75,6 +73,7 @@ struct MyModelsView: View {
 
     private func status(_ variant: ModelVariant) -> String {
         if variant.isBundled { return "Included with the app" }
+        if variant.comesWithApp { return "Came with the app" }
         if variant.model.tier == .free { return "Free" }
         if pro.ownsPro { return "Pro" }
         let credits = settings.trialCredits[variant.model] ?? 0

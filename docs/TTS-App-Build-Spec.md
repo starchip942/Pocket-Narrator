@@ -82,7 +82,7 @@ Rough sizes (confirm after conversion):
 
 ## 4. Device support and safety checks
 
-- Minimum iOS: **18.0** (iPhone 11 runs iOS 26/27, so it's covered).
+- Minimum iOS: **26.0** (Kokoro comes in Apple-hosted asset packs, which need iOS 26; iPhone 11 runs iOS 26/27, so it's covered).
 - Kokoro must work on **iPhone 11 (A13, 4 GB RAM)** at FP16.
 - Before loading a model: check available memory (`os_proc_available_memory()`), free storage and
   `ProcessInfo.thermalState`. Pick or block the precision accordingly.

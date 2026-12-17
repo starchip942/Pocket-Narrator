@@ -1,5 +1,7 @@
+import BackgroundAssets
 import Foundation
 import Observation
+import System
 import TTSCore
 
 /// What's on the device: bundled and downloaded model variants, their sizes, downloads and deletes (spec §8).
@@ -15,6 +17,12 @@ final class ModelStore {
     private(set) var downloads: [String: DownloadState] = [:]
     private(set) var device = DeviceInfo.current()
     private var tasks: [String: Task<Void, Never>] = [:]
+    /// Where each installed Apple-hosted asset pack keeps its model file (by variant ID).
+    private var packDirectories: [String: URL] = [:]
+    /// The first check of the asset packs, so the launch warm-up can wait for it.
+    private var packCheck: Task<Void, Never>?
+    /// Lets Cancel stop an asset-pack download.
+    private var packProgress: [String: Progress] = [:]
 
     private let settings: AppSettings
 
@@ -28,8 +36,34 @@ final class ModelStore {
         var ids = Set<String>()
         for variant in ModelCatalog.all where variant.isAvailable {
             if variant.isBundled, bundledDirectory(variant) != nil { ids.insert(variant.id); continue }
+            if variant.assetPack != nil {
+                if packDirectories[variant.id] != nil { ids.insert(variant.id) }
+                continue
+            }
             if FileManager.default.fileExists(atPath: Self.completeMarker(variant).path) { ids.insert(variant.id) }
         }
+        installedIDs = ids
+        packCheck = Task { await refreshPacks() }
+    }
+
+    /// Waits for the asset-pack check that `refresh` started (quick: it only looks at the device).
+    func waitForPacks() async {
+        await packCheck?.value
+    }
+
+    /// Which Apple-hosted asset packs are on this device, and where.
+    private func refreshPacks() async {
+        var found: [String: URL] = [:]
+        for variant in ModelCatalog.all {
+            guard case .appleHosted(let pack, let file, _) = variant.source,
+                  await AssetPackManager.shared.assetPackIsAvailableLocally(withID: pack),
+                  let url = try? await AssetPackManager.shared.url(for: FilePath(file)) else { continue }
+            found[variant.id] = url.deletingLastPathComponent()
+        }
+        guard found != packDirectories else { return }
+        packDirectories = found
+        var ids = installedIDs.filter { id in !ModelCatalog.all.contains { $0.id == id && $0.assetPack != nil } }
+        ids.formUnion(found.keys)
         installedIDs = ids
     }
 
@@ -48,6 +82,7 @@ final class ModelStore {
     /// Where a variant's files are: the app bundle, or Application Support for downloads.
     func directory(for variant: ModelVariant) -> URL? {
         if variant.isBundled, let bundled = bundledDirectory(variant) { return bundled }
+        if variant.assetPack != nil { return packDirectories[variant.id] }
         return isInstalled(variant) ? AppPaths.modelDirectory(for: variant) : nil
     }
 
@@ -85,6 +120,10 @@ final class ModelStore {
     // MARK: - Download / delete
 
     func download(_ variant: ModelVariant) {
+        if let pack = variant.assetPack {
+            downloadPack(pack, variant)
+            return
+        }
         guard !isInstalled(variant),
               tasks[variant.id] == nil,
               let source = RemoteSource.forVariant(variant) else { return }
@@ -113,7 +152,46 @@ final class ModelStore {
         }
     }
 
+    /// Asks the system for an Apple-hosted asset pack (it downloads from Apple, also in the background).
+    private func downloadPack(_ pack: String, _ variant: ModelVariant) {
+        guard !isInstalled(variant), tasks[variant.id] == nil else { return }
+        let id = variant.id, total = variant.downloadBytes
+        downloads[id] = .downloading(DownloadProgress(totalBytes: total))
+        tasks[id] = Task {
+            let watcher = Task {
+                for await update in await AssetPackManager.shared.statusUpdates(forAssetPackWithID: pack) {
+                    if case .downloading(_, let progress) = update {
+                        let done = Int64(Double(total) * min(1, max(0, progress.fractionCompleted)))
+                        await MainActor.run {
+                            self.packProgress[id] = progress
+                            if case .downloading = self.downloads[id] {
+                                self.downloads[id] = .downloading(DownloadProgress(totalBytes: total, completedBytes: done))
+                            }
+                        }
+                    }
+                }
+            }
+            do {
+                let assetPack = try await AssetPackManager.shared.assetPack(withID: pack)
+                try await AssetPackManager.shared.ensureLocalAvailability(of: assetPack)
+                downloads[id] = nil
+            } catch {
+                if Task.isCancelled || (error as NSError).code == NSUserCancelledError {
+                    downloads[id] = nil
+                } else {
+                    downloads[id] = .failed(error.localizedDescription)
+                }
+            }
+            watcher.cancel()
+            packProgress[id] = nil
+            tasks[id] = nil
+            refresh()
+        }
+    }
+
     func cancelDownload(_ variant: ModelVariant) {
+        packProgress[variant.id]?.cancel()
+        packProgress[variant.id] = nil
         tasks[variant.id]?.cancel()
         tasks[variant.id] = nil
         downloads[variant.id] = nil
@@ -127,6 +205,15 @@ final class ModelStore {
     func delete(_ variant: ModelVariant) {
         guard !variant.isBundled else { return }
         cancelDownload(variant)
+        if let pack = variant.assetPack {
+            packDirectories[variant.id] = nil
+            installedIDs.remove(variant.id)
+            Task {
+                try? await AssetPackManager.shared.remove(assetPackWithID: pack)
+                refresh()
+            }
+            return
+        }
         try? FileManager.default.removeItem(at: AppPaths.modelDirectory(for: variant))
         refresh()
     }

@@ -13,8 +13,8 @@ import TTSCore
 /// (misaki dictionaries, then a small neural model for the rest; WordGuesser), and sherpa-onnx gets those
 /// sounds directly, so no word is ever skipped.
 ///
-/// The bundled copy is the original FP32 model (scripts/fetch_kokoro.py). It replaced a Core ML build that only took
-/// 5 seconds of speech per pass and sounded choppy.
+/// Each version (FP32, FP16, 8-bit) is an Apple-hosted asset pack; FP32 installs with the app. It replaced a Core ML
+/// build that only took 5 seconds of speech per pass and sounded choppy.
 final class KokoroEngine: SpeechEngine, @unchecked Sendable {
     let model: ModelID = .kokoro
     private(set) var sampleRate = 24_000
@@ -49,9 +49,9 @@ final class KokoroEngine: SpeechEngine, @unchecked Sendable {
         return known + Self.speakers.prefix(count).filter { !knownIDs.contains($0) }.map(Self.option(for:))
     }
 
-    /// The folder with Kokoro's word guesser: always the bundled copy (downloaded versions don't include it).
+    /// The folder with Kokoro's word guesser: always the bundled copy (the asset packs hold only the model).
     @MainActor static func wordGuesserDirectory(models: ModelStore) -> URL? {
-        AppPaths.bundledModelDirectory(folderName: "Kokoro-FP32")
+        AppPaths.bundledModelDirectory(folderName: "Kokoro")
             ?? models.variantToRun(.kokoro).flatMap { models.directory(for: $0) }
     }
 
@@ -62,15 +62,22 @@ final class KokoroEngine: SpeechEngine, @unchecked Sendable {
         let files = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
         let modelName = ["model.onnx", "model.int8.onnx", "model.fp16.onnx"].first(where: files.contains)
             ?? files.sorted().first { $0.hasSuffix(".onnx") }
-        let voicesURL = directory.appendingPathComponent("voices.bin")
-        let tokensURL = directory.appendingPathComponent("tokens.txt")
+        // Voices and the sound list are bundled (BundledModels/Kokoro); the model file is in its asset pack.
+        let shared = AppPaths.bundledModelDirectory(folderName: "Kokoro")
+        func find(_ name: String) -> URL {
+            let own = directory.appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: own.path) { return own }
+            return shared?.appendingPathComponent(name) ?? own
+        }
+        let voicesURL = find("voices.bin")
+        let tokensURL = find("tokens.txt")
         guard let modelName,
               FileManager.default.fileExists(atPath: voicesURL.path),
               FileManager.default.fileExists(atPath: tokensURL.path) else { throw EngineError.missingFiles }
         symbols = Self.readSymbols(tokensURL)
 
         // The word guesser lives in the bundled folder. Load it now so the first reading doesn't wait.
-        let guesserDirectory = AppPaths.bundledModelDirectory(folderName: "Kokoro-FP32") ?? directory
+        let guesserDirectory = AppPaths.bundledModelDirectory(folderName: "Kokoro") ?? directory
         progress(0.1, "Loading Kokoro…")
         WordGuesser.shared.setKokoroDirectory(guesserDirectory)
         let guesserReady = WordGuesser.shared.warmUp()

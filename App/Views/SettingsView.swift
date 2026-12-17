@@ -148,7 +148,7 @@ struct PrecisionView: View {
     private func sizeLine(_ variant: ModelVariant) -> String {
         let size = SizeFormatter.string(fromBytes: variant.downloadBytes)
         let ram = SizeFormatter.string(fromBytes: variant.ramBytes)
-        if variant.isBundled { return "\(size), included · about \(ram) of memory" }
+        if variant.isBundled || variant.comesWithApp { return "\(size), included · about \(ram) of memory" }
         if models.isInstalled(variant) { return "\(size), downloaded · about \(ram) of memory" }
         return "\(size) download · about \(ram) of memory"
     }

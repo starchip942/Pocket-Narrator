@@ -91,8 +91,12 @@ public enum Precision: String, CaseIterable, Codable, Sendable, Identifiable {
 public enum VariantSource: Equatable, Codable, Sendable {
     /// Shipped inside the app (works at first launch, App Review 4.2.3).
     case bundled(folderName: String)
-    /// Downloaded on request from a Hugging Face repo (later: our own host / Apple-hosted asset packs).
+    /// Downloaded on request from a Hugging Face repo.
     case huggingFace(repo: String)
+    /// An Apple-hosted asset pack (Background Assets, iOS/macOS 26). `file` is the model file's path inside the
+    /// packs' shared folder. `essential` packs install with the app; the others download when asked. Either can be
+    /// deleted from the device and downloaded again.
+    case appleHosted(pack: String, file: String, essential: Bool)
     /// Not converted for iOS yet. Shown in the picker but can't be chosen.
     case notYetAvailable
 }
@@ -122,6 +126,21 @@ public struct ModelVariant: Equatable, Codable, Sendable, Identifiable {
     }
 
     public var isAvailable: Bool { source != .notYetAvailable }
+
+    /// The Apple-hosted asset pack this variant comes in, if any.
+    public var assetPack: String? {
+        if case .appleHosted(let pack, _, _) = source { return pack }
+        return nil
+    }
+
+    /// Installs with the app (an essential asset pack, or a bundled folder).
+    public var comesWithApp: Bool {
+        switch source {
+        case .bundled: return true
+        case .appleHosted(_, _, let essential): return essential
+        default: return false
+        }
+    }
 }
 
 public enum ModelCatalog {
@@ -129,16 +148,21 @@ public enum ModelCatalog {
     static let gb: Int64 = 1_000_000_000
 
     /// Kokoro is the full v1.0 model as ONNX (sherpa-onnx's export, csukuangfj/kokoro-multi-lang-v1_0), run on the CPU.
-    /// FP32, the original file, is bundled (~360 MB with voices and the word guesser) and is the default on every device;
-    /// 8-bit is sherpa-onnx's quantized copy (~150 MB download). Kokoro has no FP16 version.
+    /// Each version is an Apple-hosted asset pack (scripts/make_asset_packs.py). FP32, the original file, installs with
+    /// the app and is the default; FP16 (weights stored as FP16, run as FP32) and 8-bit download when chosen. Any of
+    /// them can be deleted. Voices, the sound list and the word guesser are bundled (BundledModels/Kokoro).
     /// The precision a model starts at: Kokoro runs its full FP32 model everywhere; the others start at FP16.
     public static func defaultPrecision(for model: ModelID) -> Precision {
         model == .kokoro ? .fp32 : .default
     }
 
     public static let all: [ModelVariant] = [
-        ModelVariant(model: .kokoro, precision: .fp32, downloadBytes: 362 * mb, ramBytes: 900 * mb, source: .bundled(folderName: "Kokoro-FP32")),
-        ModelVariant(model: .kokoro, precision: .int8, downloadBytes: 150 * mb, ramBytes: 500 * mb, source: .huggingFace(repo: "csukuangfj/kokoro-int8-multi-lang-v1_0")),
+        ModelVariant(model: .kokoro, precision: .fp32, downloadBytes: 326 * mb, ramBytes: 900 * mb,
+                     source: .appleHosted(pack: "KokoroFP32", file: "KokoroFP32/model.onnx", essential: true)),
+        ModelVariant(model: .kokoro, precision: .fp16, downloadBytes: 163 * mb, ramBytes: 900 * mb,
+                     source: .appleHosted(pack: "KokoroFP16", file: "KokoroFP16/model.fp16.onnx", essential: false)),
+        ModelVariant(model: .kokoro, precision: .int8, downloadBytes: 114 * mb, ramBytes: 500 * mb,
+                     source: .appleHosted(pack: "KokoroINT8", file: "KokoroINT8/model.int8.onnx", essential: false)),
 
         ModelVariant(model: .zonos3Mini, precision: .fp32, downloadBytes: 3_200 * mb, ramBytes: 4_000 * mb, source: .notYetAvailable),
         ModelVariant(model: .zonos3Mini, precision: .fp16, downloadBytes: 1_600 * mb, ramBytes: 2_200 * mb, source: .notYetAvailable),

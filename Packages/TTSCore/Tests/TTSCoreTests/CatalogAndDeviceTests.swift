@@ -15,7 +15,7 @@ final class CatalogAndDeviceTests: XCTestCase {
 
     func testEveryModelHasFP16AndFP8() {
         for model in ModelID.allCases {
-            if model != .kokoro { XCTAssertNotNil(ModelCatalog.variant(model, .fp16), "\(model)") }
+            XCTAssertNotNil(ModelCatalog.variant(model, .fp16), "\(model)")
             XCTAssertNotNil(ModelCatalog.variant(model, .int8), "\(model)")
         }
     }
@@ -25,9 +25,9 @@ final class CatalogAndDeviceTests: XCTestCase {
         XCTAssertEqual(ModelID.zonos3Mini.tier, .pro)
         XCTAssertEqual(ModelID.voxcpm2.tier, .pro)
         let bundled = ModelCatalog.all.filter(\.isBundled)
-        XCTAssertEqual(bundled.map(\.id), ["kokoro-fp32"])
+        XCTAssertEqual(bundled.map(\.id), [])
+        XCTAssertEqual(ModelCatalog.all.filter(\.comesWithApp).map(\.id), ["kokoro-fp32"])
         XCTAssertEqual(ModelCatalog.defaultPrecision(for: .kokoro), .fp32)
-        XCTAssertNil(ModelCatalog.variant(.kokoro, .fp16))
     }
 
     func testNativeSampleRates() {
@@ -53,9 +53,11 @@ final class CatalogAndDeviceTests: XCTestCase {
         let iPhone11 = DeviceCapability(physicalMemoryBytes: 4 * gb, availableMemoryBytes: 2 * gb, freeDiskBytes: 10 * gb)
         let kokoro = ModelCatalog.variant(.kokoro, .fp32)!
         XCTAssertEqual(iPhone11.verdict(for: kokoro, alreadyInstalled: true), .ok)
-        XCTAssertEqual(iPhone11.effectivePrecision(for: .kokoro, preferred: .fp32, installed: []), .fp32)
-        // An old saved FP16 choice still lands on the bundled FP32.
-        XCTAssertEqual(iPhone11.effectivePrecision(for: .kokoro, preferred: .fp16, installed: []), .fp32)
+        XCTAssertEqual(iPhone11.effectivePrecision(for: .kokoro, preferred: .fp32, installed: ["kokoro-fp32"]), .fp32)
+        // FP16 chosen but not downloaded: FP32 (installed with the app) runs.
+        XCTAssertEqual(iPhone11.effectivePrecision(for: .kokoro, preferred: .fp16, installed: ["kokoro-fp32"]), .fp32)
+        // FP32 deleted, FP16 downloaded.
+        XCTAssertEqual(iPhone11.effectivePrecision(for: .kokoro, preferred: .fp32, installed: ["kokoro-fp16"]), .fp16)
     }
 
     func testVoxCPM2BlockedOnIPhone11ButOKOnBigIPad() {
@@ -121,7 +123,7 @@ final class CatalogAndDeviceTests: XCTestCase {
     func testFallsBackToBundledWhenPreferredNotInstalled() {
         let device = DeviceCapability(physicalMemoryBytes: 4 * gb, availableMemoryBytes: 2 * gb, freeDiskBytes: 10 * gb)
         // User picked 8-bit but has not downloaded it yet → use the bundled FP32.
-        XCTAssertEqual(device.effectivePrecision(for: .kokoro, preferred: .int8, installed: []), .fp32)
+        XCTAssertEqual(device.effectivePrecision(for: .kokoro, preferred: .int8, installed: ["kokoro-fp32"]), .fp32)
         XCTAssertEqual(device.effectivePrecision(for: .kokoro, preferred: .int8, installed: ["kokoro-int8"]), .int8)
         // Pro models aren't installed at all → nothing to run.
         XCTAssertNil(device.effectivePrecision(for: .zonos3Mini, preferred: .fp16, installed: []))

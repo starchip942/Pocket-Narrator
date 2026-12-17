@@ -11,6 +11,8 @@ require "digest"
 default_platform(:ios)
 
 APP_ID = CredentialsManager::AppfileConfig.try_fetch_value(:app_identifier)
+# Kokoro's asset-pack downloader extension (Background Assets), embedded in both apps.
+EXT_ID = "#{APP_ID}.AssetDownloader"
 
 def api_key
   app_store_connect_api_key(
@@ -28,7 +30,7 @@ def certificates(platform:, extra: [])
   match(
     type: "appstore",
     platform: platform,
-    app_identifier: APP_ID,
+    app_identifier: [APP_ID, EXT_ID],
     team_id: ENV["APPLE_TEAM_ID"],
     api_key: api_key,
     storage_mode: "git",
@@ -36,14 +38,16 @@ def certificates(platform:, extra: [])
     git_branch: "certificates",
     git_basic_authorization: Base64.strict_encode64("x-access-token:#{token}"),
     additional_cert_types: extra,
-    readonly: false
+    readonly: false,
+    # Remake profiles each run, so a new capability on an App ID (App Groups) always reaches them.
+    force: true
   )
 end
 
 # Points one target at the profile match just installed (manual signing, Apple Distribution).
-def sign_target(target, platform:)
-  profile = ENV["sigh_#{APP_ID}_appstore#{platform == 'macos' ? '_macos' : ''}_profile-name"]
-  UI.user_error!("No App Store profile was made for #{APP_ID} (#{platform})") if profile.to_s.empty?
+def sign_target(target, platform:, bundle_id: APP_ID)
+  profile = ENV["sigh_#{bundle_id}_appstore#{platform == 'macos' ? '_macos' : ''}_profile-name"]
+  UI.user_error!("No App Store profile was made for #{bundle_id} (#{platform})") if profile.to_s.empty?
   update_code_signing_settings(
     path: "OfflineVoices.xcodeproj",
     targets: [target],
@@ -60,6 +64,7 @@ platform :ios do
     setup_ci # temporary keychain on the CI machine
     certificates(platform: "ios")
     sign_target("OfflineVoices", platform: "ios")
+    sign_target("AssetDownloader", platform: "ios", bundle_id: EXT_ID)
 
     # Unique build number every run.
     increment_build_number(build_number: ENV["GITHUB_RUN_NUMBER"] || Time.now.to_i.to_s, xcodeproj: "OfflineVoices.xcodeproj")
@@ -82,6 +87,7 @@ platform :mac do
     setup_ci
     certificates(platform: "macos", extra: ["mac_installer_distribution"])
     sign_target("PocketNarratorMac", platform: "macos")
+    sign_target("AssetDownloaderMac", platform: "macos", bundle_id: EXT_ID)
 
     increment_build_number(build_number: ENV["GITHUB_RUN_NUMBER"] || Time.now.to_i.to_s, xcodeproj: "OfflineVoices.xcodeproj")
 
