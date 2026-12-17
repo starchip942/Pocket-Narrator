@@ -115,32 +115,42 @@ final class KokoroEngine: SpeechEngine, @unchecked Sendable {
         guard let tts else { throw EngineError.notLoaded }
         let speaker = Self.speakers.firstIndex(of: voice) ?? Self.speakers.firstIndex(of: defaultVoiceID) ?? 0
         let safeSpeaker = min(speaker, max(0, Int(tts.numSpeakers) - 1))
-        guard let segments = WordGuesser.shared.segments(for: text) else {
+        guard let marked = WordGuesser.shared.marked(for: text) else {
             // No word guesser: sherpa-onnx reads the text itself with the word list (load() made sure there is one).
             let config = SherpaOnnxGenerationConfigSwift(speed: speed, sid: safeSpeaker)
             let samples = tts.generateWithConfig(text: text, config: config, callback: nil, arg: nil).samples
             if samples.isEmpty, text.contains(where: \.isLetter) { throw EngineError.generationFailed }
             return samples
         }
-        // One pass per clause. Kokoro barely pauses at commas or full stops inside a pass, so the pauses are
-        // added here; words in capitals are said a little slower and louder.
+        // Drop sounds the model doesn't know, keeping the capitals' positions in step.
+        var kept: [Character] = []
+        var newIndex: [Int] = []
+        for c in marked.sounds {
+            newIndex.append(kept.count)
+            if symbols.isEmpty || symbols.contains(c) { kept.append(c) }
+        }
+        newIndex.append(kept.count)
+        let emphasized = marked.emphasized.map { newIndex[$0.lowerBound]..<newIndex[$0.upperBound] }
+
+        // The whole part in one pass (short pieces sound muffled), then PauseShaper lengthens Kokoro's own short
+        // gaps at punctuation and lifts the words in capitals.
         var out: [Float] = []
-        let rate = Float(sampleRate)
-        for (index, segment) in segments.enumerated() {
-            let sounds = segment.sounds.filter { symbols.isEmpty || symbols.contains($0) }
-            let passes = Self.passes(sounds)
-            guard !passes.isEmpty else { continue }
-            var config = SherpaOnnxGenerationConfigSwift(speed: segment.emphasized ? speed * 0.92 : speed, sid: safeSpeaker)
-            config.phonemeCodepoints = passes.map { $0.unicodeScalars.map { Int32($0.value) } }
-            var audio = Self.trimSilence(tts.generateWithConfig(text: "", config: config, callback: nil, arg: nil).samples,
-                                         sampleRate: sampleRate)
-            if segment.emphasized { Self.louder(&audio, gain: 1.5) }
-            if index > 0, segments[index - 1].pause == 0, !out.isEmpty {
-                out.append(contentsOf: [Float](repeating: 0, count: Int(rate * 0.03))) // a breath between parts of one clause
+        var offset = 0
+        let all = String(kept)
+        for pass in Self.passes(all) {
+            let start = all.distance(from: all.startIndex, to: all.range(of: pass, range: all.index(all.startIndex, offsetBy: offset)..<all.endIndex)?.lowerBound ?? all.startIndex)
+            offset = start + pass.count
+            let local = emphasized.compactMap { r -> Range<Int>? in
+                let lo = max(r.lowerBound, start) - start, hi = min(r.upperBound, start + pass.count) - start
+                return lo < hi ? lo..<hi : nil
             }
-            out.append(contentsOf: audio)
-            let pause = segment.pause / Double(max(0.5, speed))
-            out.append(contentsOf: [Float](repeating: 0, count: Int(Double(rate) * pause)))
+            var config = SherpaOnnxGenerationConfigSwift(speed: speed, sid: safeSpeaker)
+            config.phonemeCodepoints = [pass.unicodeScalars.map { Int32($0.value) }]
+            let raw = Self.trimSilence(tts.generateWithConfig(text: "", config: config, callback: nil, arg: nil).samples,
+                                       sampleRate: sampleRate)
+            out += PauseShaper.shape(raw, sampleRate: sampleRate, sounds: pass, emphasized: local, speed: speed)
+            let pause = PauseShaper.trailingPause(for: pass) / Double(max(0.5, speed))
+            out += [Float](repeating: 0, count: Int(Double(sampleRate) * pause))
         }
         if out.isEmpty, text.contains(where: \.isLetter) { throw EngineError.generationFailed }
         return out
@@ -152,16 +162,6 @@ final class KokoroEngine: SpeechEngine, @unchecked Sendable {
               let last = samples.lastIndex(where: { abs($0) > threshold }) else { return [] }
         let margin = sampleRate / 50
         return Array(samples[max(0, first - margin)...min(samples.count - 1, last + margin)])
-    }
-
-    /// Raises the level, with a soft limit so peaks never clip.
-    static func louder(_ samples: inout [Float], gain: Float) {
-        for i in samples.indices {
-            let x = samples[i] * gain
-            let m = abs(x)
-            // Straight up to 0.8, then bends smoothly toward 1.0 instead of clipping.
-            samples[i] = m <= 0.8 ? x : (x < 0 ? -1 : 1) * (0.8 + 0.2 * Float(tanh(Double((m - 0.8) / 0.2))))
-        }
     }
 
     // MARK: - Helpers

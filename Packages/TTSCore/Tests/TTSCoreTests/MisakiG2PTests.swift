@@ -46,29 +46,44 @@ final class MisakiG2PTests: XCTestCase {
     }
 }
 
-final class MisakiSegmentTests: XCTestCase {
+final class MisakiMarkedAndPauseTests: XCTestCase {
     private let g2p = MisakiG2P(
         gold: ["wait": .simple("wˈAt"), "then": .simple("ðˈɛn"), "go": .simple("ɡˈO"), "stop": .simple("stˈɑp"),
                "i": .simple("ˈI"), "said": .simple("sˈɛd"), "now": .simple("nˈW"), "NASA": .simple("nˈæsə")],
         silver: [:])
 
-    func testCommasAndFullStopsBecomePauses() {
-        let s = g2p.segments("Wait, then go. Go!")
-        XCTAssertEqual(s.map(\.sounds), ["wˈAt,", "ðˈɛn ɡˈO.", "ɡˈO!"])
-        XCTAssertEqual(s.map(\.pause), [0.18, 0.42, 0.42])
-        XCTAssertEqual(s.map(\.emphasized), [false, false, false])
+    func testCapitalWordsAreMarkedButInitialsAreNot() {
+        let (sounds, ranges) = g2p.marked("I said STOP now, NASA said go")
+        XCTAssertEqual(sounds, "ˌI sˈɛd stˈɑp nˈW, nˈæsə sˈɛd ɡˈO")
+        XCTAssertEqual(ranges.map { String(Array(sounds)[$0]) }, ["stˈɑp"])
     }
 
-    func testCapitalWordsAreEmphasizedButInitialsAreNot() {
-        let s = g2p.segments("I said STOP now, NASA said go")
-        XCTAssertEqual(s.map(\.sounds), ["ˌI sˈɛd", "stˈɑp", "nˈW,", "nˈæsə sˈɛd ɡˈO"])
-        XCTAssertEqual(s.map(\.emphasized), [false, true, false, false])
-        XCTAssertEqual(s.map(\.pause), [0, 0, 0.18, 0])
+    func testMarksSkipTheLastOne() {
+        let m = PauseShaper.marks(in: Array("wˈAt, ðˈɛn ɡˈO. ɡˈO!"))
+        XCTAssertEqual(m.map(\.target), [0.24, 0.48])
+        XCTAssertEqual(PauseShaper.trailingPause(for: "ɡˈO!”"), 0.48)
+        XCTAssertEqual(PauseShaper.trailingPause(for: "ɡˈO"), 0)
     }
 
-    func testPunctuationOnlyPiecesFoldIntoThePause() {
-        let s = g2p.segments("Go... then go")
-        XCTAssertEqual(s.first?.sounds, "ɡˈO...")
-        XCTAssertEqual(s.count, 2)
+    /// A tone, 60 ms of silence, a tone: the gap is found and stretched to the comma's pause.
+    func testGapIsLengthened() {
+        let sr = 24_000
+        func tone(_ seconds: Double) -> [Float] { (0..<Int(Double(sr) * seconds)).map { Float(sin(Double($0) * 0.1)) * 0.5 } }
+        let audio = tone(0.5) + [Float](repeating: 0, count: sr * 6 / 100) + tone(0.5)
+        XCTAssertEqual(PauseShaper.gaps(in: audio, sampleRate: sr).count, 1)
+        let shaped = PauseShaper.shape(audio, sampleRate: sr, sounds: "ab, cd")
+        let added = Double(shaped.count - audio.count) / Double(sr)
+        XCTAssertEqual(added, 0.24 - 0.06, accuracy: 0.02)
+        // Faster reading, shorter pause.
+        let fast = PauseShaper.shape(audio, sampleRate: sr, sounds: "ab, cd", speed: 2)
+        XCTAssertLessThan(fast.count, shaped.count)
+    }
+
+    func testEmphasisRaisesLevelWithoutClipping() {
+        let audio = [Float](repeating: 0.7, count: 24_000)
+        let shaped = PauseShaper.shape(audio, sampleRate: 24_000, sounds: "aaaa bbbb", emphasized: [5..<9])
+        XCTAssertGreaterThan(shaped[20_000], 0.8)
+        XCTAssertEqual(shaped[2_000], 0.7, accuracy: 0.001)
+        XCTAssertLessThanOrEqual(shaped.map(abs).max() ?? 0, 1)
     }
 }
