@@ -64,6 +64,10 @@ def main():
         summary.append(f"Build {a.get('version')} {platform}: {a.get('processingState')} uploaded {a.get('uploadedDate')}"
                        f" expired={a.get('expired')} internal={beta.get('internalBuildState')}"
                        f" external={beta.get('externalBuildState')} groups={groups}")
+    for b in (builds or {}).get("data", [])[:1]:
+        detail = get(f"/v1/builds/{b['id']}/buildBetaDetail")
+        summary.append(f"Newest build beta detail: {json.dumps((detail or {}).get('data', {}).get('attributes'))}")
+        summary.append(f"Newest build attributes: {json.dumps(b['attributes'])[:600]}")
     groups = get(f"/v1/apps/{app_id}/betaGroups")
     for g in (groups or {}).get("data", []):
         ga = g["attributes"]
