@@ -39,6 +39,16 @@ def get(path, **params):
         return None
 
 
+def post(path, body):
+    req = urllib.request.Request(API + path, data=json.dumps(body).encode(), method="POST",
+                                 headers={"Authorization": "Bearer " + token(), "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return f"HTTP {r.status}"
+    except urllib.error.HTTPError as e:
+        return f"HTTP {e.code} {e.read()[:300]!r}"
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     summary = []
@@ -69,6 +79,14 @@ def main():
         summary.append(f"Newest build beta detail: {json.dumps((detail or {}).get('data', {}).get('attributes'))}")
         summary.append(f"Newest build attributes: {json.dumps(b['attributes'])[:600]}")
     groups = get(f"/v1/apps/{app_id}/betaGroups")
+    internal = [g for g in (groups or {}).get("data", []) if g["attributes"].get("isInternalGroup")]
+    # Put any valid build that isn't in the internal group into it (TestFlight sometimes skips one).
+    for b in (builds or {}).get("data", []):
+        in_groups = ((b.get("relationships", {}).get("betaGroups") or {}).get("data")) or []
+        if internal and b["attributes"].get("processingState") == "VALID" and not in_groups:
+            result = post(f"/v1/betaGroups/{internal[0]['id']}/relationships/builds",
+                          {"data": [{"type": "builds", "id": b["id"]}]})
+            summary.append(f"Added build {b['attributes'].get('version')} to {internal[0]['attributes'].get('name')}: {result}")
     for g in (groups or {}).get("data", []):
         ga = g["attributes"]
         summary.append(f"Group {ga.get('name')}: internal={ga.get('isInternalGroup')} "
