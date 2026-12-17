@@ -32,7 +32,7 @@ Pro is an auto-renewable subscription at $4.99 per month or $29.99 per year, wit
 
 ## Ads
 
-The app may show optional rewarded ads from Google AdMob. Ads appear only if you choose "Watch an ad for 1 free try" on a Pro voice model. One ad gives one generation of up to 5,000 characters. There are no banner ads and no pop-up ads. The Mac app has no ads.
+The app may show optional rewarded ads from Google AdMob. Ads appear only if you choose "Watch an ad for 1 free try" on a Pro voice model. One ad gives one generation of up to 500 characters. There are no banner ads and no pop-up ads. The Mac app has no ads.
 
 Before any ad is shown, the app presents Google's consent form where it is required, for example under the GDPR, through Google's User Messaging Platform. It also shows Apple's App Tracking Transparency prompt. You can change your tracking choice at any time in your iPhone or iPad settings.
 

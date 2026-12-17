@@ -86,7 +86,7 @@ struct ProView: View {
             Benefit(icon: "person.wave.2", title: "More natural voices",
                     detail: "33 more voices that sound closer to a real person.")
             Benefit(icon: "text.alignleft", title: "No length limit",
-                    detail: "Read a whole chapter in one go. Without Pro, a reading can be up to 10,000 characters.")
+                    detail: "Read a whole chapter in one go. Without Pro, a reading can be up to 5,000 characters.")
             Benefit(icon: "text.badge.plus", title: "Queue",
                     detail: "Line up texts and they're read one after another into your Library.")
             Benefit(icon: "waveform.badge.mic", title: "Your own voice",

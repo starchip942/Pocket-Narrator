@@ -3,12 +3,12 @@ import XCTest
 @testable import TTSCore
 
 final class AccessTests: XCTestCase {
-    func testKokoroIsFreeUpTo10000Characters() {
+    func testKokoroIsFreeUpTo5000Characters() {
         let policy = AccessPolicy(ownsPro: false)
-        XCTAssertEqual(policy.decision(for: .kokoro, characterCount: 10_000), .allowed)
-        XCTAssertEqual(policy.decision(for: .kokoro, characterCount: 10_001), .freeTextTooLong(characterLimit: 10_000))
+        XCTAssertEqual(policy.decision(for: .kokoro, characterCount: 5_000), .allowed)
+        XCTAssertEqual(policy.decision(for: .kokoro, characterCount: 5_001), .freeTextTooLong(characterLimit: 5_000))
         XCTAssertTrue(policy.canUse(.kokoro))
-        XCTAssertEqual(policy.characterLimit(for: .kokoro), 10_000)
+        XCTAssertEqual(policy.characterLimit(for: .kokoro), 5_000)
     }
 
     func testProRemovesTheKokoroLimit() {
@@ -22,7 +22,7 @@ final class AccessTests: XCTestCase {
         var policy = AccessPolicy(ownsPro: false)
         XCTAssertNil(policy.characterLimit(for: .zonos3Mini))
         policy.addCredit(for: .zonos3Mini)
-        XCTAssertEqual(policy.characterLimit(for: .zonos3Mini), 5_000)
+        XCTAssertEqual(policy.characterLimit(for: .zonos3Mini), 500)
     }
 
     func testProModelsLockedWithoutProOrCredit() {
@@ -38,11 +38,11 @@ final class AccessTests: XCTestCase {
         XCTAssertEqual(policy.decision(for: .voxcpm2, characterCount: 5_000_000), .allowed)
     }
 
-    func testAdCreditGivesOneTrialUpTo5000Characters() {
+    func testAdCreditGivesOneTrialUpTo500Characters() {
         var policy = AccessPolicy(ownsPro: false)
         policy.addCredit(for: .zonos3Mini)
-        XCTAssertEqual(policy.decision(for: .zonos3Mini, characterCount: 5_000), .trial(characterLimit: 5_000))
-        XCTAssertEqual(policy.decision(for: .zonos3Mini, characterCount: 5_001), .trialTextTooLong(characterLimit: 5_000))
+        XCTAssertEqual(policy.decision(for: .zonos3Mini, characterCount: 500), .trial(characterLimit: 500))
+        XCTAssertEqual(policy.decision(for: .zonos3Mini, characterCount: 501), .trialTextTooLong(characterLimit: 500))
         // Credits are per model.
         XCTAssertEqual(policy.decision(for: .voxcpm2, characterCount: 10), .locked)
         XCTAssertTrue(policy.consumeCredit(for: .zonos3Mini))
