@@ -107,6 +107,84 @@ public final class MisakiG2P: @unchecked Sendable {
     /// Kokoro sounds for `text`. `tags` gives a Penn tag per token from `tokenize` (or nil for none).
     /// `fallback` guesses a word the dictionaries can't build (lowercase in, Kokoro sounds out).
     public func phonemize(_ text: String, tags: [String?]? = nil, fallback: ((String) -> String?)? = nil) -> String {
+        let (tokens, sounds) = tokenSounds(text, tags: tags, fallback: fallback)
+        return Self.join(tokens.indices, tokens, sounds)
+    }
+
+    /// A piece of a reading, said in one pass, then followed by a pause.
+    public struct Segment: Equatable, Sendable {
+        public var sounds: String
+        /// Seconds of silence after it, at normal speed: commas pause briefly, sentence ends longer.
+        public var pause: Double
+        /// Written in capitals ("I said STOP"): said a little louder and slower.
+        public var emphasized: Bool
+    }
+
+    /// Pause after each mark, in seconds. Kokoro itself barely pauses inside one pass, so these are added between
+    /// passes.
+    public static let pauses: [Character: Double] = [
+        ",": 0.18, ";": 0.28, ":": 0.28, "—": 0.24, ".": 0.42, "!": 0.42, "?": 0.42, "…": 0.5,
+    ]
+
+    /// Like `phonemize`, but cut into clauses at punctuation (each gets its pause) and around words in capitals.
+    /// The whole text is still read together first, so small words keep their context across the cuts.
+    public func segments(_ text: String, tags: [String?]? = nil, fallback: ((String) -> String?)? = nil) -> [Segment] {
+        let (tokens, sounds) = tokenSounds(text, tags: tags, fallback: fallback)
+        var out: [Segment] = []
+        var start = 0
+        var shouting: Bool? = nil
+        func close(_ end: Int, pause: Double) {
+            guard start < end else { return }
+            let piece = Self.join(start..<end, tokens, sounds)
+            if !piece.isEmpty, piece.contains(where: { Self.vowels.contains($0) || Self.consonants.contains($0) }) {
+                out.append(Segment(sounds: piece, pause: pause, emphasized: shouting ?? false))
+            } else if !out.isEmpty {
+                out[out.count - 1].pause = max(out[out.count - 1].pause, pause)
+            }
+            start = end
+        }
+        for (i, token) in tokens.enumerated() {
+            if token.isPunctuation {
+                let mark = sounds[i].last(where: { Self.pauses[$0] != nil })
+                if let mark, let pause = Self.pauses[mark] {
+                    // A closing quote right after the mark stays with this clause.
+                    var end = i + 1
+                    while end < tokens.count, tokens[end].isPunctuation, sounds[end] == "”" { end += 1 }
+                    close(end, pause: pause)
+                    shouting = nil
+                }
+                continue
+            }
+            guard !sounds[i].isEmpty else { continue }
+            let loud = isShouting(token.text)
+            if let current = shouting, current != loud { close(i, pause: 0) }
+            shouting = loud
+        }
+        close(tokens.count, pause: 0)
+        return out
+    }
+
+    /// A word in capitals that is a normal word ("STOP", "NEVER"), not initials or a name in capitals ("NASA", "FBI").
+    public func isShouting(_ word: String) -> Bool {
+        let w = word.replacingOccurrences(of: "’", with: "'")
+        guard w.count >= 2, w.contains(where: \.isLetter), w == w.uppercased(), w != w.lowercased() else { return false }
+        if golds[w] != nil { return false }
+        let lower = w.lowercased()
+        return golds[lower] != nil || silvers[lower] != nil
+    }
+
+    static func join(_ range: Range<Int>, _ tokens: [Token], _ sounds: [String]) -> String {
+        var out = ""
+        for index in range where !sounds[index].isEmpty || tokens[index].spaceAfter {
+            out += sounds[index]
+            if tokens[index].spaceAfter, !out.isEmpty, out.last != " " { out += " " }
+        }
+        // misaki (Kokoro v1.0): flap T and glottal stop t.
+        return out.replacingOccurrences(of: "ɾ", with: "T").replacingOccurrences(of: "ʔ", with: "t")
+            .trimmingCharacters(in: .whitespaces)
+    }
+
+    func tokenSounds(_ text: String, tags: [String?]?, fallback: ((String) -> String?)?) -> ([Token], [String]) {
         let tokens = Self.tokenize(text)
         var sounds = [String](repeating: "", count: tokens.count)
         var ctx = Context()
@@ -125,14 +203,7 @@ public final class MisakiG2P: @unchecked Sendable {
             sounds[index] = ps ?? ""
             ctx = Self.nextContext(ctx, ps: ps, text: token.text)
         }
-        var out = ""
-        for (index, token) in tokens.enumerated() where !sounds[index].isEmpty || token.spaceAfter {
-            out += sounds[index]
-            if token.spaceAfter, !out.isEmpty, out.last != " " { out += " " }
-        }
-        // misaki (Kokoro v1.0): flap T and glottal stop t.
-        return out.replacingOccurrences(of: "ɾ", with: "T").replacingOccurrences(of: "ʔ", with: "t")
-            .trimmingCharacters(in: .whitespaces)
+        return (tokens, sounds)
     }
 
     // MARK: - Words

@@ -213,7 +213,8 @@ struct ProView: View {
         if !EngineRegistry.isIncluded(model) { return "Coming in an update" }
         if !runsHere(model) { return "Needs more memory than this device has" }
         if bestFit(model) == .tight { return "Tight fit. Close other apps if it stops." }
-        return model.tagline
+        let count = VoiceCatalog.voices(for: model).count
+        return count == 1 ? "1 voice" : "\(count) voices"
     }
 }
 

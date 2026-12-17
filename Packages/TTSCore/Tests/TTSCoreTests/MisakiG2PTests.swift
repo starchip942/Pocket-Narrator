@@ -45,3 +45,30 @@ final class MisakiG2PTests: XCTestCase {
                        ["don't", "well-known", "dogs'", "end", "."])
     }
 }
+
+final class MisakiSegmentTests: XCTestCase {
+    private let g2p = MisakiG2P(
+        gold: ["wait": .simple("wˈAt"), "then": .simple("ðˈɛn"), "go": .simple("ɡˈO"), "stop": .simple("stˈɑp"),
+               "i": .simple("ˈI"), "said": .simple("sˈɛd"), "now": .simple("nˈW"), "NASA": .simple("nˈæsə")],
+        silver: [:])
+
+    func testCommasAndFullStopsBecomePauses() {
+        let s = g2p.segments("Wait, then go. Go!")
+        XCTAssertEqual(s.map(\.sounds), ["wˈAt,", "ðˈɛn ɡˈO.", "ɡˈO!"])
+        XCTAssertEqual(s.map(\.pause), [0.18, 0.42, 0.42])
+        XCTAssertEqual(s.map(\.emphasized), [false, false, false])
+    }
+
+    func testCapitalWordsAreEmphasizedButInitialsAreNot() {
+        let s = g2p.segments("I said STOP now, NASA said go")
+        XCTAssertEqual(s.map(\.sounds), ["ˌI sˈɛd", "stˈɑp", "nˈW,", "nˈæsə sˈɛd ɡˈO"])
+        XCTAssertEqual(s.map(\.emphasized), [false, true, false, false])
+        XCTAssertEqual(s.map(\.pause), [0, 0, 0.18, 0])
+    }
+
+    func testPunctuationOnlyPiecesFoldIntoThePause() {
+        let s = g2p.segments("Go... then go")
+        XCTAssertEqual(s.first?.sounds, "ɡˈO...")
+        XCTAssertEqual(s.count, 2)
+    }
+}

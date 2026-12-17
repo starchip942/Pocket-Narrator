@@ -115,17 +115,53 @@ final class KokoroEngine: SpeechEngine, @unchecked Sendable {
         guard let tts else { throw EngineError.notLoaded }
         let speaker = Self.speakers.firstIndex(of: voice) ?? Self.speakers.firstIndex(of: defaultVoiceID) ?? 0
         let safeSpeaker = min(speaker, max(0, Int(tts.numSpeakers) - 1))
-        var config = SherpaOnnxGenerationConfigSwift(speed: speed, sid: safeSpeaker)
-        var input = text
-        if let sounds = WordGuesser.shared.phonemes(for: text) {
-            let passes = Self.passes(sounds.filter { symbols.isEmpty || symbols.contains($0) })
-            guard !passes.isEmpty else { return [] }
-            config.phonemeCodepoints = passes.map { $0.unicodeScalars.map { Int32($0.value) } }
-            input = ""
+        guard let segments = WordGuesser.shared.segments(for: text) else {
+            // No word guesser: sherpa-onnx reads the text itself with the word list (load() made sure there is one).
+            let config = SherpaOnnxGenerationConfigSwift(speed: speed, sid: safeSpeaker)
+            let samples = tts.generateWithConfig(text: text, config: config, callback: nil, arg: nil).samples
+            if samples.isEmpty, text.contains(where: \.isLetter) { throw EngineError.generationFailed }
+            return samples
         }
-        let samples = tts.generateWithConfig(text: input, config: config, callback: nil, arg: nil).samples
-        if samples.isEmpty, text.contains(where: \.isLetter) { throw EngineError.generationFailed }
-        return samples
+        // One pass per clause. Kokoro barely pauses at commas or full stops inside a pass, so the pauses are
+        // added here; words in capitals are said a little slower and louder.
+        var out: [Float] = []
+        let rate = Float(sampleRate)
+        for (index, segment) in segments.enumerated() {
+            let sounds = segment.sounds.filter { symbols.isEmpty || symbols.contains($0) }
+            let passes = Self.passes(sounds)
+            guard !passes.isEmpty else { continue }
+            var config = SherpaOnnxGenerationConfigSwift(speed: segment.emphasized ? speed * 0.92 : speed, sid: safeSpeaker)
+            config.phonemeCodepoints = passes.map { $0.unicodeScalars.map { Int32($0.value) } }
+            var audio = Self.trimSilence(tts.generateWithConfig(text: "", config: config, callback: nil, arg: nil).samples,
+                                         sampleRate: sampleRate)
+            if segment.emphasized { Self.louder(&audio, gain: 1.5) }
+            if index > 0, segments[index - 1].pause == 0, !out.isEmpty {
+                out.append(contentsOf: [Float](repeating: 0, count: Int(rate * 0.03))) // a breath between parts of one clause
+            }
+            out.append(contentsOf: audio)
+            let pause = segment.pause / Double(max(0.5, speed))
+            out.append(contentsOf: [Float](repeating: 0, count: Int(Double(rate) * pause)))
+        }
+        if out.isEmpty, text.contains(where: \.isLetter) { throw EngineError.generationFailed }
+        return out
+    }
+
+    /// Cuts the quiet start and end of a pass (keeping 20 ms), so the pauses between clauses are the ones we chose.
+    static func trimSilence(_ samples: [Float], sampleRate: Int, threshold: Float = 0.006) -> [Float] {
+        guard let first = samples.firstIndex(where: { abs($0) > threshold }),
+              let last = samples.lastIndex(where: { abs($0) > threshold }) else { return [] }
+        let margin = sampleRate / 50
+        return Array(samples[max(0, first - margin)...min(samples.count - 1, last + margin)])
+    }
+
+    /// Raises the level, with a soft limit so peaks never clip.
+    static func louder(_ samples: inout [Float], gain: Float) {
+        for i in samples.indices {
+            let x = samples[i] * gain
+            let m = abs(x)
+            // Straight up to 0.8, then bends smoothly toward 1.0 instead of clipping.
+            samples[i] = m <= 0.8 ? x : (x < 0 ? -1 : 1) * (0.8 + 0.2 * Float(tanh(Double((m - 0.8) / 0.2))))
+        }
     }
 
     // MARK: - Helpers

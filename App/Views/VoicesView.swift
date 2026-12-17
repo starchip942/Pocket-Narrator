@@ -25,12 +25,16 @@ struct VoicesView: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            // Room under the last box, so it can always scroll fully clear of the tab bar.
+            .contentMargins(.bottom, 24, for: .scrollContent)
         }
     }
 }
 
+/// One model, folded to its name by default so the page stays short; tap the name to open it.
 struct ModelSection: View {
     let model: ModelID
+    @State private var expanded = false
     @Environment(AppSettings.self) private var settings
     @Environment(ModelStore.self) private var models
     @Environment(ProStore.self) private var pro
@@ -44,20 +48,12 @@ struct ModelSection: View {
 
     var body: some View {
         Section {
-            voicesRow
-            statusRow
-            actionRows
-        } header: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(model.displayName).font(.title3.bold()).foregroundStyle(Theme.primaryText)
-                    if model.tier == .pro { ProBadge() }
-                    Spacer()
-                }
-                Text(model.tagline).font(.subheadline).foregroundStyle(Theme.secondaryText)
+            headerRow
+            if expanded {
+                voicesRow
+                statusRow
+                actionRows
             }
-            .textCase(nil)
-            .padding(.bottom, 4)
         }
         .skyRow()
         .sheet(isPresented: $browsingVoices) {
@@ -71,6 +67,28 @@ struct ModelSection: View {
                 .macSheetSize(width: 520, height: 680)
                 .presentationDragIndicator(.visible)
         }
+    }
+
+    /// The model's name; tapping it opens or folds the rest.
+    private var headerRow: some View {
+        Button {
+            withAnimation(.snappy(duration: 0.25)) { expanded.toggle() }
+        } label: {
+            HStack(spacing: 8) {
+                Text(model.displayName).font(.title3.bold()).foregroundStyle(Theme.primaryText)
+                if model.tier == .pro { ProBadge() }
+                Spacer()
+                Image(systemName: "chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.secondaryText)
+                    .rotationEffect(.degrees(expanded ? 0 : -90))
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(expanded ? "Open" : "Closed")
+        .accessibilityHint(expanded ? "Hides this model's voices and download" : "Shows this model's voices and download")
     }
 
     /// One row: hear the default voice, or open the sheet with every voice.

@@ -59,6 +59,14 @@ final class WordGuesser: @unchecked Sendable {
     /// Kokoro's sounds for a whole passage, punctuation included ("həlˈO, wˈɜɹld."), or nil when the guesser
     /// can't load. Kokoro reads these directly, so its dictionary and neural guesser decide every word.
     func phonemes(for text: String) -> String? {
+        let pieces = segments(for: text)
+        guard let pieces, !pieces.isEmpty else { return nil }
+        return pieces.map(\.sounds).joined(separator: " ")
+    }
+
+    /// Kokoro's sounds for a passage, cut into clauses with their pauses, and words in capitals marked
+    /// (MisakiG2P.segments). Nil when the guesser can't load.
+    func segments(for text: String) -> [MisakiG2P.Segment]? {
         #if canImport(KokoroTTS)
         lock.lock()
         defer { lock.unlock() }
@@ -70,12 +78,11 @@ final class WordGuesser: @unchecked Sendable {
         }
         guard let misaki else { return nil }
         let symbols = self.symbols
-        let sounds = misaki.phonemize(text, tags: Self.tags(for: text)) { word in
+        return misaki.segments(text, tags: Self.tags(for: text)) { word in
             // Words the dictionaries can't build: the small neural guesser.
             let s = phonemizer.tokenize(word).compactMap { symbols[$0] }.joined().trimmingCharacters(in: .whitespaces)
             return s.isEmpty ? nil : s
         }
-        return sounds.isEmpty ? nil : sounds
         #else
         return nil
         #endif
