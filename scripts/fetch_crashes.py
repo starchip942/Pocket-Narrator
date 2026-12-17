@@ -48,11 +48,27 @@ def main():
     app_id = apps["data"][0]["id"]
     summary.append(f"App {app_id}")
 
-    builds = get("/v1/builds", **{"filter[app]": app_id, "sort": "-uploadedDate", "limit": "10"})
+    builds = get("/v1/builds", **{"filter[app]": app_id, "sort": "-uploadedDate", "limit": "10",
+                                  "include": "preReleaseVersion,buildBetaDetail,betaGroups"})
+    included = {(i["type"], i["id"]): i for i in (builds or {}).get("included", [])}
     for b in (builds or {}).get("data", []):
         a = b["attributes"]
-        summary.append(f"Build {a.get('version')}: {a.get('processingState')} uploaded {a.get('uploadedDate')}"
-                       f" expired={a.get('expired')}")
+        rel = b.get("relationships", {})
+        def inc(name):
+            d = (rel.get(name) or {}).get("data")
+            return included.get((d["type"], d["id"]), {}).get("attributes", {}) if isinstance(d, dict) else {}
+        platform = inc("preReleaseVersion").get("platform")
+        beta = inc("buildBetaDetail")
+        groups = [included.get((g["type"], g["id"]), {}).get("attributes", {}).get("name")
+                  for g in ((rel.get("betaGroups") or {}).get("data") or [])]
+        summary.append(f"Build {a.get('version')} {platform}: {a.get('processingState')} uploaded {a.get('uploadedDate')}"
+                       f" expired={a.get('expired')} internal={beta.get('internalBuildState')}"
+                       f" external={beta.get('externalBuildState')} groups={groups}")
+    groups = get(f"/v1/apps/{app_id}/betaGroups")
+    for g in (groups or {}).get("data", []):
+        ga = g["attributes"]
+        summary.append(f"Group {ga.get('name')}: internal={ga.get('isInternalGroup')} "
+                       f"auto={ga.get('hasAccessToAllBuilds')}")
 
     subs = get(f"/v1/apps/{app_id}/betaFeedbackCrashSubmissions", limit="50")
     items = (subs or {}).get("data", [])
