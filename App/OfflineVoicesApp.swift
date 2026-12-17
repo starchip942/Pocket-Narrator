@@ -148,12 +148,15 @@ struct RootView: View {
     }
     #else
     private var layout: some View {
-        sections
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !keyboardShown {
-                    AppTabBar(selection: $selection)
-                }
+        // The bar sits below the content, not over it: with safeAreaInset the lists didn't learn about the bar
+        // (NavigationStack doesn't pass it on), so their last rows stayed under it and bounced back when scrolled to.
+        VStack(spacing: 0) {
+            sections
+                .frame(maxHeight: .infinity)
+            if !keyboardShown {
+                AppTabBar(selection: $selection)
             }
+        }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
                 // A hardware keyboard on iPad only shows a thin shortcut bar; keep the tab bar then.
                 let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect

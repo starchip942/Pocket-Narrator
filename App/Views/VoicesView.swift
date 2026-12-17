@@ -25,8 +25,6 @@ struct VoicesView: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            // Room under the last box, so it can always scroll fully clear of the tab bar.
-            .contentMargins(.bottom, 24, for: .scrollContent)
         }
     }
 }
