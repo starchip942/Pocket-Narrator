@@ -55,9 +55,10 @@ final class ModelStore {
     private func refreshPacks() async {
         var found: [String: URL] = [:]
         for variant in ModelCatalog.all {
-            guard case .appleHosted(let pack, let file, _) = variant.source,
-                  await AssetPackManager.shared.assetPackIsAvailableLocally(withID: pack),
-                  let url = try? await AssetPackManager.shared.url(for: FilePath(file)) else { continue }
+            // url(for:) only finds files of packs that are on this device.
+            guard case .appleHosted(_, let file, _) = variant.source,
+                  let url = try? await AssetPackManager.shared.url(for: FilePath(file)),
+                  FileManager.default.fileExists(atPath: url.path) else { continue }
             found[variant.id] = url.deletingLastPathComponent()
         }
         guard found != packDirectories else { return }
