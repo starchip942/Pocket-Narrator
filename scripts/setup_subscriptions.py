@@ -84,13 +84,17 @@ def us_price_point(sid, price):
     sys.exit(f"No US price point of ${price}")
 
 
-def ensure_prices(sid, price):
+def price_points(sid, price):
+    """The US point for `price` and Apple's matching point in every other territory."""
+    usa = us_price_point(sid, price)
+    points, _ = all_pages(f"/v1/subscriptionPricePoints/{usa}/equalizations", include="territory", limit="200")
+    return [("USA", usa)] + [(p["relationships"]["territory"]["data"]["id"], p["id"]) for p in points]
+
+
+def ensure_prices(sid, todo):
     existing, inc = all_pages(f"/v1/subscriptions/{sid}/prices", include="territory", limit="200")
     have = {e["relationships"]["territory"]["data"]["id"] for e in existing
             if e.get("relationships", {}).get("territory", {}).get("data")}
-    usa = us_price_point(sid, price)
-    points, _ = all_pages(f"/v1/subscriptionPricePoints/{usa}/equalizations", include="territory", limit="200")
-    todo = [("USA", usa)] + [(p["relationships"]["territory"]["data"]["id"], p["id"]) for p in points]
     added = 0
     for territory, point in todo:
         if territory in have:
@@ -145,8 +149,10 @@ def main():
         sid = ensure_subscription(gid, product, name, period, level)
         print(f"{product} ({sid})")
         ensure_localization(sid, display, description)
-        territories = ensure_prices(sid, price)
-        ensure_availability(sid, territories)
+        todo = price_points(sid, price)
+        # Territories first: a price can only be set where the subscription is available.
+        ensure_availability(sid, sorted({t for t, _ in todo}))
+        territories = ensure_prices(sid, todo)
         ensure_free_trial(sid, territories)
     print("done")
 
