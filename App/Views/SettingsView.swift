@@ -44,7 +44,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Voice quality")
                 } footer: {
-                    Text("FP16 (High Quality) is recommended. FP8 takes less space.")
+                    Text("Highest Quality sounds best. Compact uses less space and memory.")
                 }
                 .skyRow()
 

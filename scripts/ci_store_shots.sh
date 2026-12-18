@@ -54,7 +54,7 @@ items = [("Chapter 3: The road out of Haven", "am_adam", 412, 3, 6100),
 records = []
 for title, voice, seconds, minutes_ago, chars in items:
     rid = str(uuid.uuid4()).upper()
-    (folder / f"{rid}.caf").write_bytes(b"")
+    (folder / f"{rid}.caf").write_bytes(bytes(int(seconds * 48_000)))  # about the size of 24 kHz 16-bit audio
     records.append({"id": rid, "createdAt": (now - datetime.timedelta(minutes=minutes_ago)).strftime("%Y-%m-%dT%H:%M:%SZ"),
                     "model": "kokoro", "voice": voice, "precision": "fp32", "fileName": f"{rid}.caf",
                     "characterCount": chars, "durationSeconds": float(seconds), "title": title, "isComplete": True})
