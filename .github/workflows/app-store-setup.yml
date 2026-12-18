@@ -1,0 +1,30 @@
+name: App Store setup
+
+# Manual only. Runs one of the App Store Connect setup scripts with the API key (Linux, cheap).
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: Which setup to run
+        required: true
+        type: choice
+        options:
+          - setup_subscriptions.py
+          - setup_listing.py
+
+jobs:
+  setup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python tools
+        run: pip install --quiet pyjwt cryptography pillow
+      - name: Run ${{ inputs.script }}
+        env:
+          ASC_KEY_ID: CQ3R5ZPBYV
+          ASC_ISSUER_ID: 5dff282a-8669-4a3f-b266-3dc802c2cb09
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APP_IDENTIFIER: com.metesahin.pocketnarrator
+        working-directory: scripts
+        run: python3 ${{ inputs.script }}
