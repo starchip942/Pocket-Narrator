@@ -40,28 +40,33 @@ def set_app_info(info):
 
 
 def set_age_rating(info):
+    """Every content question NONE / false, except optional ads. Types come from the API's own error replies."""
+    import re
     current = call("GET", f"/v1/appInfos/{info}/ageRatingDeclaration")["data"]
-    attrs = current["attributes"]
-    answers = {}
-    for key, value in attrs.items():
-        if key == "advertising":
-            answers[key] = True                      # optional rewarded ads
-        elif key in ("kidsAgeBand", "ageRatingOverride", "ageRatingOverrideV2", "koreaAgeRatingOverride",
-                     "developerAgeRatingInfoUrl"):
-            continue
-        elif isinstance(value, bool) or key in ("gambling", "unrestrictedWebAccess", "lootBox", "messagingAndChat",
-                                                "parentalControls", "ageAssurance", "userGeneratedContent",
-                                                "healthOrWellnessTopics", "seventeenPlus", "gamblingAndContests"):
-            answers[key] = False
-        elif isinstance(value, str) or value is None:
-            answers[key] = "NONE"
-    try:
-        call("PATCH", f"/v1/ageRatingDeclarations/{current['id']}", {"data": {
-            "type": "ageRatingDeclarations", "id": current["id"], "attributes": answers}})
-        print(f"Age rating: no mature content, ads yes ({len(answers)} answers)")
-    except APIError as e:
-        print("Age rating not set automatically:", e)
-        print("Fields:", json.dumps(attrs))
+    skip = {"kidsAgeBand", "ageRatingOverride", "ageRatingOverrideV2", "koreaAgeRatingOverride",
+            "developerAgeRatingInfoUrl", "gracRatingClassificationNumber"}
+    answers = {k: ("NONE" if isinstance(v, str) else False) for k, v in current["attributes"].items() if k not in skip}
+    booleans = {"advertising", "gambling", "unrestrictedWebAccess", "lootBox", "messagingAndChat", "parentalControls",
+                "ageAssurance", "userGeneratedContent", "healthOrWellnessTopics", "datingAndRelationships",
+                "sharedLocation", "socialMedia", "socialMediaAgeRestricted"}
+    for k in answers:
+        answers[k] = False if k in booleans else "NONE"
+    answers["advertising"] = True  # optional rewarded ads
+    for _ in range(6):
+        try:
+            call("PATCH", f"/v1/ageRatingDeclarations/{current['id']}", {"data": {
+                "type": "ageRatingDeclarations", "id": current["id"], "attributes": answers}})
+            print(f"Age rating: no mature content, ads yes ({len(answers)} answers)")
+            return
+        except APIError as e:
+            fixed = False
+            for name, want in re.findall(r"attribute '(\w+)'\. Expected an? (\w+)", e.body):
+                answers[name] = (name == "advertising") if want == "BOOLEAN" else "NONE"
+                fixed = True
+            if not fixed:
+                print("Age rating not set automatically:", e)
+                return
+    print("Age rating: gave up after several tries")
 
 
 def set_content_rights(app):
@@ -100,7 +105,15 @@ def set_free_everywhere(app):
 def ios_version(app):
     versions, _ = all_pages(f"/v1/apps/{app}/appStoreVersions", **{"filter[platform]": "IOS"})
     for v in versions:
+        print(f"iOS version {v['attributes']['versionString']}: {v['attributes'].get('appStoreState')}")
+    for v in versions:
         if v["attributes"]["versionString"] == VERSION:
+            return v["id"]
+    for v in versions:  # the first version App Store Connect made ("1.0"): rename it
+        if v["attributes"].get("appStoreState") in ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED"):
+            call("PATCH", f"/v1/appStoreVersions/{v['id']}", {"data": {
+                "type": "appStoreVersions", "id": v["id"], "attributes": {"versionString": VERSION}}})
+            print(f"Renamed iOS version to {VERSION}")
             return v["id"]
     return call("POST", "/v1/appStoreVersions", {"data": {
         "type": "appStoreVersions", "attributes": {"platform": "IOS", "versionString": VERSION},
