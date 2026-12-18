@@ -160,7 +160,7 @@ struct HomeView: View {
             Button { importing = true } label: { Image(systemName: "square.and.arrow.down") }
                 .keyboardShortcut("o", modifiers: .command)
                 .accessibilityLabel("Import a text, PDF or RTF file")
-            ProDiamondButton()
+            ProDiamondButton(opensAtLaunch: StoreDemo.showsPro)
         }
         #if os(iOS)
         ToolbarItemGroup(placement: .keyboard) {

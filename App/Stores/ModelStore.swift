@@ -61,6 +61,11 @@ final class ModelStore {
                   FileManager.default.fileExists(atPath: url.path) else { continue }
             found[variant.id] = url.deletingLastPathComponent()
         }
+        // Screenshots in the simulator, which has no asset packs: show Kokoro as installed.
+        if StoreDemo.isOn, found.isEmpty, let fp32 = ModelCatalog.variant(.kokoro, .fp32),
+           let bundled = AppPaths.bundledModelDirectory(folderName: "Kokoro") {
+            found[fp32.id] = bundled
+        }
         guard found != packDirectories else { return }
         packDirectories = found
         var ids = installedIDs.filter { id in !ModelCatalog.all.contains { $0.id == id && $0.assetPack != nil } }

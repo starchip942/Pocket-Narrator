@@ -47,6 +47,7 @@ struct ModelSection: View {
     var body: some View {
         Section {
             headerRow
+                .onAppear { if StoreDemo.isOn && model == .kokoro { expanded = true } }
             if expanded {
                 voicesRow
                 statusRow

@@ -3,6 +3,8 @@ import TTSCore
 
 /// The yellow diamond in the top-right corner of every tab. Opens the Pro page.
 struct ProDiamondButton: View {
+    /// Opens the Pro page right away (App Store screenshots only, see StoreDemo).
+    var opensAtLaunch = false
     @Environment(ProStore.self) private var pro
     @State private var showingPro = false
 
@@ -11,6 +13,7 @@ struct ProDiamondButton: View {
             ProGem(size: 22)
         }
         .accessibilityLabel(pro.ownsPro ? "Pro, active" : "Pro")
+        .onAppear { if opensAtLaunch { showingPro = true } }
         .sheet(isPresented: $showingPro) {
             NavigationStack { ProView(showsDone: true) }
                 .macSheetSize(width: 520, height: 680)

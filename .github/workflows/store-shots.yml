@@ -1,0 +1,41 @@
+name: Store screenshots
+
+# Manual only. Real App Store screenshots from the iPhone 6.9" and iPad 13" simulators (scripts/ci_store_shots.sh).
+on:
+  workflow_dispatch:
+
+jobs:
+  shots:
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache bundled Kokoro files
+        uses: actions/cache@v4
+        with:
+          path: BundledModels
+          key: kokoro-bundle-${{ hashFiles('scripts/fetch_kokoro.py') }}
+      - name: Fetch Kokoro voices and word guesser
+        run: python3 scripts/fetch_kokoro.py
+      - name: Cache Swift packages
+        uses: actions/cache@v4
+        with:
+          path: build/SourcePackages
+          key: spm-${{ hashFiles('project.yml') }}
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: List simulators
+        run: xcrun simctl list devices available | grep -E "iPhone|iPad" | head -40
+      - name: Take the screenshots
+        run: scripts/ci_store_shots.sh
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-shots
+          path: |
+            build/store-shots
+            build/store-xcodebuild.log
+          if-no-files-found: warn
