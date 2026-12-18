@@ -143,12 +143,15 @@ def set_review(vid):
     attrs = {"contactFirstName": "ETHEM", "contactLastName": "SAHIN", "contactEmail": "tamamdirsutuck@gmail.com",
              "demoAccountRequired": False, "notes": TEXT["reviewNotes"]}
     try:
-        detail = call("GET", f"/v1/appStoreVersions/{vid}/appStoreReviewDetail")["data"]
-        call("PATCH", f"/v1/appStoreReviewDetails/{detail['id']}", {"data": {
-            "type": "appStoreReviewDetails", "id": detail["id"], "attributes": attrs}})
+        detail = call("GET", f"/v1/appStoreVersions/{vid}/appStoreReviewDetail").get("data")
     except APIError as e:
         if e.status != 404:
             raise
+        detail = None
+    if detail:
+        call("PATCH", f"/v1/appStoreReviewDetails/{detail['id']}", {"data": {
+            "type": "appStoreReviewDetails", "id": detail["id"], "attributes": attrs}})
+    else:
         call("POST", "/v1/appStoreReviewDetails", {"data": {
             "type": "appStoreReviewDetails", "attributes": attrs,
             "relationships": {"appStoreVersion": rel("appStoreVersions", vid)}}})
