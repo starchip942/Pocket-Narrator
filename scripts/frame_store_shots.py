@@ -27,8 +27,8 @@ def page(w, h, font_dir, headline, sub, shot_b64, device):
     phone = device == "iphone"
     head = 150 if phone else 140
     title = 150 if phone else 132
-    frame_w = int(w * (0.80 if phone else 0.74))
-    frame_top = int(h * (0.285 if phone else 0.30))
+    frame_w = int(w * (0.80 if phone else 0.86))
+    frame_top = int(h * (0.285 if phone else 0.25))
     radius = int(frame_w * (0.125 if phone else 0.045))
     return f"""<!DOCTYPE html><html><head><style>
 @font-face{{font-family:News;src:url('file://{font_dir}/newsreader-latin-500-normal.woff2');font-weight:500}}

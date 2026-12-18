@@ -11,6 +11,7 @@ on:
         options:
           - setup_subscriptions.py
           - setup_listing.py
+          - upload_screenshots.py
 
 jobs:
   setup:
