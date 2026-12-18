@@ -12,8 +12,8 @@ enum AppConfig {
     /// Replace with your own unit ID before release (also replace GADApplicationIdentifier in project.yml).
     static let rewardedAdUnitID = "ca-app-pub-3940256099942544/1712485313"
 
-    /// Hosted privacy policy (docs/privacy-policy.md published on GitHub Pages or similar).
-    static let privacyPolicyURL = URL(string: "https://example.com/pocket-narrator/privacy")!
+    /// Hosted privacy policy (docs/privacy-policy.md, published on the Hugging Face Space HydroLabs/pocket-narrator).
+    static let privacyPolicyURL = URL(string: "https://hydrolabs-pocket-narrator.static.hf.space/privacy.html")!
 
     /// Terms of Use shown next to the subscription button (Apple requires a link). Apple's standard licence
     /// agreement, unless you upload your own in App Store Connect.

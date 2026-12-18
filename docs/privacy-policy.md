@@ -1,8 +1,8 @@
 # Privacy Policy for Pocket Narrator
 
-Last updated: December 14, 2026
+Last updated: December 18, 2026
 
-Pocket Narrator is an English text-to-speech app for iPhone, iPad and Mac. This policy explains what information is involved when you use it. [YOUR NAME] ("we", "us") develops the app.
+Pocket Narrator is an English text-to-speech app for iPhone, iPad and Mac. This policy explains what information is involved when you use it. ETHEM SAHIN ("we", "us") develops the app.
 
 ## What we collect
 
@@ -22,7 +22,7 @@ If you import a model from a Hugging Face link, the app downloads those files fr
 
 ## Downloads
 
-The free voice model, Kokoro, is included in the app and works offline from the first launch.
+The free voice model, Kokoro, downloads from Apple together with the app, the same way the app itself does, and then works offline. Its other versions (FP16 and 8-bit) also come from Apple, only if you choose them. You can delete any of them in Settings.
 
 The Pro voice model, VoxCPM2, is an optional download. The app shows its size before you download it (3 GB or 5 GB, depending on the quality you pick). Model files are downloaded from Hugging Face (huggingface.co). Like any website, Hugging Face can see the download request, including your IP address. Hugging Face's own privacy policy governs how it handles that request.
 
@@ -32,7 +32,7 @@ Pro is an auto-renewable subscription at $4.99 per month or $29.99 per year, wit
 
 ## Ads
 
-The app may show optional rewarded ads from Google AdMob. Ads appear only if you choose "Watch an ad for 1 free try" on a Pro voice model. One ad gives one generation of up to 500 characters. There are no banner ads and no pop-up ads. The Mac app has no ads.
+The app may show optional rewarded ads from Google AdMob. Ads appear only if you choose "Watch an ad to try once" on a Pro voice model. One ad gives one generation of up to 500 characters. There are no banner ads and no pop-up ads. The Mac app has no ads.
 
 Before any ad is shown, the app presents Google's consent form where it is required, for example under the GDPR, through Google's User Messaging Platform. It also shows Apple's App Tracking Transparency prompt. You can change your tracking choice at any time in your iPhone or iPad settings.
 
@@ -56,4 +56,4 @@ We may update this policy from time to time. When we do, we will change the "Las
 
 ## Contact
 
-If you have questions about this policy, email [CONTACT EMAIL].
+If you have questions about this policy, email tamamdirsutuck@gmail.com.
