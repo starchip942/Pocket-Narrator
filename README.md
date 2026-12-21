@@ -1,60 +1,217 @@
-# Pocket Narrator
+# Pocket Narrator: README and handoff for a new agent (Dec 21, 2026)
 
-Offline text-to-speech for iPhone and iPad. Everything runs on the device.
-Full plan: [`docs/TTS-App-Build-Spec.md`](docs/TTS-App-Build-Spec.md) · Owner steps: [`docs/SETUP-GUIDE.md`](docs/SETUP-GUIDE.md)
+Read this whole file first. It replaces the older handoff notes. Everything here is current unless marked otherwise.
 
-## Status
+## 1. The owner
 
-All 7 steps are **written**. Nothing has been compiled with Xcode yet (it was built on a Linux machine), so the
-first CI run will likely show some compile errors to fix.
+- Non-technical. Writes in Turkish: answer in Turkish, in short plain language. Ask only when really needed.
+- Has a Windows PC (RTX 5070 Ti) and an M5 iPad Pro (iPadOS 27.0.1). **No Mac.** Everything Apple-side is built on
+  GitHub Actions macOS runners and tested through TestFlight on the iPad.
+- When planning something new, don't build until the owner says to go.
+- Never store tokens or keys anywhere (memory, repo, chat). The App Store Connect key (.p8) was never shown in chat;
+  the owner put it into the GitHub secret `ASC_KEY_P8` themselves.
+- Never write the owner's phone number into the repo, workflows or logs. They type it into App Store Connect.
 
-| Step | What | Status |
-|---|---|---|
-| 1 | Starry black UI, Kokoro (bundled FP16) speaking, precision picker with sizes | Written |
-| 2 | Long text: chunking, play-while-generating or save-only, Library, export AAC/ALAC/WAV, TXT/PDF/RTF import, call interruptions | Written |
-| 3 | My Models, background downloads with SHA-256 checks, Wi-Fi only, sizes everywhere, bundled sample clips | Written |
-| 4 | Pro subscription, $4.99 a month or $29.99 a year, with 7-day free trial (StoreKit 2), Restore, Manage Subscription, entitlement checks, local StoreKit test file | Written |
-| 5 | Rewarded ads (AdMob + consent + ATT): 1 ad = 1 try ≤ 500 chars, installed-but-locked models | Written (Google test IDs) |
-| 6 | ZONOS3-Mini (on, 8-bit, weights on HydroLabs) and VoxCPM2 (on, MLX, 8-bit and FP16, 8 preset voices) | Written → [`docs/PRO-MODELS.md`](docs/PRO-MODELS.md) |
-| 7 | Onboarding, Acknowledgements, privacy policy, review notes, listing draft, fastlane + TestFlight workflow | Written |
-| 8 | Pro extras: import Piper voices and ZONOS fine-tunes, your own voice from a recording | Written |
-| 9 | Release polish: privacy manifest, lock screen controls, long save-only readings in the background (iOS 26), resumable downloads, draft autosave, number/short-form reading, MP3 export (default), yearly plan, rating prompt, favorite and recent voices, memory badges | Written |
-| 10 | Pro queue: line up texts, each read with the voice chosen when added, saved to Library one after another; survives relaunch (paused) | Written |
-| 11 | Native Mac app (`PocketNarratorMac` target, macOS 26+, Apple silicon): same code, sidebar, exports to Downloads, no ads; same bundle ID for one Pro subscription everywhere. Readings now play once they're fully made ("play while it's being made" is an option, off by default) | Written |
+## 2. The app
 
-Version 1.0.0. Only the build number goes up with each TestFlight upload.
+English text-to-speech for iPhone and iPad (and a native Mac app, released later). Paste or import text, pick a
+voice, get a reading saved to the Library and exportable.
 
-## Project layout
+- **App Store name:** "Pocket Narrator - Offline TTS". **Home screen name:** "Pocket Narrator".
+- **Version 1.0.0. Don't change the version number until the owner says so.** Only the build number goes up
+  (build number = GitHub run number of the TestFlight workflow). Latest TestFlight build: **20** (Dec 18).
+- **Minimum OS:** iOS 26 / iPadOS 26 / macOS 26 (needed for Apple-hosted asset packs).
+
+### Free vs Pro
+
+- **Free:** Kokoro, all 54 voices, up to **5,000 characters per reading, no ads**.
+- **Pro:** $4.99/month or $29.99/year, with **Apple's own 1-week free trial** (introductory offer, so it can't be
+  cheated by changing the device clock). Pro = VoxCPM2 voices, no length limit, your own voice (record 10 to 30
+  seconds), import voice models (Hugging Face link or files), the reading queue.
+- **Rewarded ad (iOS only):** watch one ad = one Pro try, up to 500 characters. The owner chose to keep this in 1.0.
+- Product IDs: `com.metesahin.pocketnarrator.pro.monthly`, `com.metesahin.pocketnarrator.pro.yearly`.
+- Limits live in `Packages/TTSCore/Sources/TTSCore/Access.swift` (`freeCharacterLimit = 5_000`,
+  `trialCharacterLimit = 500`).
+
+### Models
+
+- **Kokoro** (free): the full Kokoro v1.0 ONNX model (csukuangfj/kokoro-multi-lang-v1_0, rev f7b96bb6…; the
+  int8 file comes from the int8 repo, rev 57adb37…), run by sherpa-onnx 2.0.4 **on the CPU only** (owner chose no
+  GPU). Default voice **Adam (am_adam)**. Voice list = sherpa-onnx's fixed 54-speaker order.
+  - FP32 is the default on every device and installs with the app as an **essential Apple-hosted asset pack**,
+    so it can still be deleted. FP16 and 8-bit ("FP8 (Compact)") are optional on-demand packs.
+  - Packs: `KokoroFP32` (essential), `KokoroFP16`, `KokoroINT8` (on demand). Files inside:
+    `KokoroFP32/model.onnx`, `KokoroFP16/model.fp16.onnx`, `KokoroINT8/model.int8.onnx`. All three are uploaded
+    and processed in App Store Connect. Re-run the "Asset packs" workflow only if a model file changes.
+  - Voices (voices.bin), tokens.txt and the word guesser are bundled in the app (`BundledModels/Kokoro`, made by
+    `scripts/fetch_kokoro.py`, not in git).
+- **VoxCPM2** (Pro): MLX (int8 or bf16), 8 preset voices cloned from bundled clips. Default voice **Arthur**.
+- **Imports** (Pro): English Piper voices (sherpa-onnx) from a Hugging Face link or files.
+- **ZONOS3-Mini is removed from 1.0** (its package is macOS-only and conflicts with speech-swift). The code is
+  still there but not compiled in, and the app hides it everywhere.
+
+### How Kokoro reads text (important, took many rounds to get right)
+
+1. `TTSCore/MisakiG2P.swift`: a Swift port of misaki, Kokoro's own English G2P, using its us_gold/us_silver
+   dictionaries: small-word rules (the/a/an/I/to/in/used), -s/-ed/-ing stems, capital stress, spelling out
+   proper nouns, hyphen stress, curly quotes. Word classes come from Apple's NLTagger mapped to Penn tags
+   (`WordGuesser.tags(for:)`). Unknown words go to speech-swift's small BART guesser. Matches real misaki on
+   39 of 40 test sentences with the same tags (34 of 40 with NLTagger's tags).
+2. The sounds go straight to sherpa-onnx (`SherpaOnnxGenerationConfigSwift.phonemeCodepoints`), **one pass per
+   text part** (up to about 500 sounds). Do not split into short clauses: it made the audio muffled. The owner
+   approved the current sound ("v3", "tamam güzel").
+3. `TTSCore/PauseShaper.swift`: Kokoro barely pauses inside a pass, so this finds the model's own short gaps and
+   stretches them to targets (comma 0.24 s, ; and : 0.32, dash 0.30, . ! ? 0.48, … 0.55). It also lifts ALL-CAPS
+   dictionary words (not acronyms) by up to about +3 dB with a soft limiter. The pause after a part depends on its
+   last mark.
+
+Files: `App/Engine/KokoroEngine.swift`, `App/Engine/WordGuesser.swift`, `TTSCore/MisakiG2P.swift`,
+`TTSCore/PauseShaper.swift`, tests in `MisakiG2PTests.swift`.
+
+## 3. Owner's design and copy rules (keep these)
+
+- Starry black background with slowly drifting stars, see-through UI. Accent champagne gold **#F2CC85**.
+- Bottom tab bar on iPhone/iPad: **Create, Voices, Library, Settings**. Sidebar on Mac. The tab bar sits *below*
+  the content in a VStack (not `safeAreaInset`), which fixed lists bouncing back before their last rows.
+- Pro mark: a faceted gold gem (`App/Views/ProGem.swift`), not a square.
+- Voices tab: Kokoro and VoxCPM2 are collapsed rows that expand downward when tapped. No taglines.
+- Pro page: no "Works here" device section, no "Pro isn't offered here" gate. Pro is always buyable.
+  "Import voice models" is listed as a benefit.
+- Copy: say private, "No filters", "Free & Unlimited". **Never say "on device"** in UI or marketing. No hype, no
+  exclamation marks, no em dashes, no AI-sounding filler. Short labels.
+- Precision labels: "FP32 (Highest Quality)", "FP16 (High Quality)", "FP8 (Compact)".
+- MP3 is the default export. Readings are fully made, then played ("play while it's being made" is off by default).
+- No account system. Translation/transcription are 2.0 ideas: don't build or advertise them.
+
+## 4. Identity and accounts
+
+Bundle ID `com.metesahin.pocketnarrator`, extension `com.metesahin.pocketnarrator.AssetDownloader`, App Group
+`group.com.metesahin.pocketnarrator`. Team ID is in `project.yml`, the API key ID and issuer ID are in
+`.github/workflows/app-store-setup.yml` (the key itself is only in the secret `ASC_KEY_P8`). App Store Connect app,
+subscription and contact details (account holder name, contact email, Apple email inbox) are in the owner's Claude
+memory and in App Store Connect itself; they are left out of this public file on purpose.
+Website: Hugging Face static Space HydroLabs/pocket-narrator (privacy page: privacy.html, source docs/privacy-policy.md).
+Terms of Use: Apple's standard EULA. Subscription group "Pro" (display name "Pocket Narrator Pro").
+
+## 5. Project layout
 
 ```
+project.yml          XcodeGen. Targets: OfflineVoices (iOS app), PocketNarratorMac (macOS, arm64),
+                     AssetDownloader / AssetDownloaderMac (Background Assets extensions). .xcodeproj not committed.
 App/
-  Engine/     SpeechEngine protocol, Kokoro / ZONOS3 / VoxCPM2 engines, streaming player, generation job, exporter
-  Stores/     ModelStore + DownloadManager, ProStore (StoreKit 2), AdsManager (AdMob), LibraryStore
-  Views/      Speak, Voices, Library, Settings, My Models, Pro, Onboarding, Acknowledgements, star field
-  Support/    settings, config (IDs to replace), voice catalog, device info, theme
-Packages/TTSCore/   Pure-Swift logic + 38 tests (runs on Mac, Linux, Windows)
-Resources/Samples/  17 pre-made sample clips (real model outputs)
-StoreKit/           Products.storekit — test both Pro plans and the free trial in the simulator, no account needed
-scripts/            fetch_kokoro.py (bundled model), make_samples.py, ci_simulator.sh
-fastlane/           TestFlight lane (App Store Connect API key, no Mac needed)
-.github/workflows/  ios.yml (tests + simulator build + screenshots), testflight.yml (manual)
-docs/               spec, setup guide, Pro models, privacy policy, review notes, listing, acknowledgements
-project.yml         XcodeGen (the .xcodeproj is generated, not committed)
+  OfflineVoicesApp.swift   app entry, tab layout (VStack + AppTabBar)
+  Engine/   SpeechEngine protocol; KokoroEngine (sherpa-onnx), VoxCPM2Engine (MLX), PiperEngine (imports),
+            Zonos3Engine (not compiled in 1.0); WordGuesser (misaki + BART), GenerationController (runs one engine
+            at a time, chunking, PauseShaper, queue), SpeechPlayer, AudioExporter (MP3/AAC/ALAC/WAV),
+            BackgroundJob, NowPlaying, VoiceRecording + RecordingTranscriber (your own voice)
+  Stores/   ModelStore (asset packs: waitForPacks, refreshPacks, downloadPack, delete via AssetPackManager),
+            DownloadManager (VoxCPM2/import downloads, SHA-256), ProStore (StoreKit 2), AdsManager (AdMob + UMP +
+            ATT), LibraryStore, ImportStore, CustomVoiceStore, ReadingQueue
+  Support/  AppConfig (URLs, ad unit ID), AppSettings, StoreDemo (Debug-only screenshot mode), DeviceInfo,
+            VoiceCatalog, Theme, SecureStore, Draft, Platform
+  Views/    HomeView (Create tab), VoicesView, LibraryView, SettingsView, ProView, ProGem, ImportView,
+            MyModelsView, VoicePickerSheet, OnboardingView, AcknowledgementsView, AppTabBar, StarfieldView,
+            Components (StarryScreen, ProDiamondButton)
+Extensions/AssetDownloader/   StoreDownloaderExtension (shouldDownload = true) + entitlements
+Packages/TTSCore/   Pure Swift logic with tests: Access (limits), ModelCatalog (models, precisions, asset packs),
+                    MisakiG2P, PauseShaper, TextChunker, TextNormalizer, PiperWords, Imports, HubImport,
+                    Library (records/index.json), RemoteFiles, AudioMath, DeviceCapability, SizeFormatter
+Resources/          sample clips, icons, privacy manifest
+StoreKit/           Products.storekit for simulator testing
+fastlane/           Fastfile: ios beta and mac beta lanes (match with git storage on the "certificates" branch)
+scripts/            see section 6
+docs/               APP-REVIEW-NOTES.md (review notes + App Privacy answers in Part B), APP-STORE-LISTING.md,
+                    privacy-policy.md, DESIGN.md, PRO-MODELS.md, VOICE-CLONING.md, IMPORTING.md, LAUNCH-DAY.md,
+                    DEVICE-TEST-CHECKLIST.md, SETUP-GUIDE.md, TTS-App-Build-Spec.md (original spec, partly
+                    outdated: this file wins), store/ (final App Store screenshots + subscription review image)
+tools/importlab     command-line tester for Hugging Face imports
 ```
 
-## Testing without a Mac
+## 6. Builds and automation (all on GitHub Actions)
 
-- **Core logic on any PC:** install Swift from swift.org (Windows installer exists), then
-  `swift test --package-path Packages/TTSCore`.
-- **The app:** push to GitHub → Actions builds it on a cloud Mac, runs it in an iPhone simulator, uploads
-  screenshots and the build log.
-- **On your iPad/iPhone:** Actions → TestFlight → Run workflow (after setup-guide step 6).
+Dispatch workflows with the REST API (GraphQL is blocked here, so `gh workflow run` fails):
 
-## For the coding agent
+```
+gh api -X POST repos/starchip942/pocket-narrator/actions/workflows/<file>/dispatches -f ref=main
+gh api -X POST repos/starchip942/pocket-narrator/actions/workflows/app-store-setup.yml/dispatches \
+  -f ref=main -f 'inputs[script]=setup_listing.py'
+```
 
-- Read `docs/TTS-App-Build-Spec.md`. The owner is not technical: plain language, ask only when blocked.
-- First job: make CI green. Expect fixes in: AdMob/UMP Swift names (SDK v12 / UMP v3), Swift 6 compiler
-  strictness, SwiftUI API details. Don't change behaviour while fixing.
-- Engines are blocking and not thread-safe: `GenerationController` calls them from one detached task at a time.
-- One model in memory at a time; Kokoro loads offline from `BundledModels/Kokoro-FP16` (folder reference).
-- IDs to replace before release are all marked `TODO(owner)` (project.yml, AppConfig.swift, Products.storekit, Appfile).
+Wait a few seconds after `git push` before dispatching, or the run may use the old commit. Commit with
+`[skip ci]` so pushes don't start the simulator workflow. macOS runners are scarce: "The job was not acquired by
+Runner" means dispatch again.
+
+| Workflow | What it does |
+|---|---|
+| testflight.yml | Builds and uploads iOS **and** Mac to TestFlight (fastlane, match `force: true`). Apple processing can take up to about 2 hours. |
+| ios.yml | Core tests + simulator build + screenshots (scripts/ci_simulator.sh). |
+| asset-packs.yml | Builds Kokoro asset packs with `xcrun ba-package` and uploads them (make_asset_packs.py, upload_asset_packs.py). |
+| app-store-setup.yml | Ubuntu, API only. Input `script`: setup_subscriptions.py, setup_listing.py, upload_screenshots.py. |
+| store-shots.yml | Real App Store screenshots on iPhone 17 Pro Max + iPad Pro 13" simulators (scripts/ci_store_shots.sh, launch args `-StoreDemo YES -ScreenshotTab … -ShowPro YES`). Then `scripts/frame_store_shots.py` adds captions locally (Playwright). |
+| crashes.yml | Fetches TestFlight crash reports and lists builds (scripts/fetch_crashes.py). The 422 "Cannot add internal group" it prints is harmless. |
+
+Other scripts: `asc.py` (App Store Connect API client, PyJWT ES256), `fix_framework_min_os.sh` (fixes framework
+MinimumOSVersion and removes onnxruntime's looping symlinks for Mac, ITMS-90208/90332), `set_identity.py` (fills
+IDs incl. AdMob in one go), `fetch_kokoro.py`, `make_icons.py`, `listing.json` (subtitle, promo text, keywords,
+description, review notes).
+
+Local checks without a Mac: `swift test` in `Packages/TTSCore` (Linux Swift 6.4.3 toolchain was used), and
+`swiftc -parse` for app files. Real compile errors only show in CI.
+
+### Repo visibility
+
+The repo was made **public** so macOS runners are free (GitHub billing had blocked paid macOS minutes). If it is
+made private, the TestFlight, simulator and store-shots workflows will stop until billing is sorted. The
+Ubuntu-only workflow (app-store-setup.yml) still works on free private minutes.
+
+## 7. App Store Connect status (Dec 18)
+
+Done via the API:
+- Subscriptions: group, both plans, prices in 175 territories, availability, 1-week free trial, localizations,
+  **review screenshot (Pro page) on both: READY_TO_SUBMIT**.
+- Listing for version 1.0.0: subtitle "Read any text aloud", promotional text, keywords, description, support +
+  marketing URL, copyright (account holder name), release after approval, categories Productivity / Utilities,
+  privacy URL, content rights (uses third-party content), price free, age rating (26 answers, advertising yes),
+  available in all 175 territories.
+- **Screenshots:** 4 iPhone 6.9" (1320 x 2868, APP_IPHONE_67) and 4 iPad 13" (2064 x 2752,
+  APP_IPAD_PRO_3GEN_129), real app captures with captions: "Paste text. Hear it read." / "54 voices, free." /
+  "Every reading is saved." / "Private. No account." Files in docs/store/.
+- Asset packs: all three processed.
+
+## 8. What's left before Submit
+
+Owner's part (instructions already given):
+1. **Paid Apps Agreement**, tax form (likely W-8BEN) and bank account in App Store Connect → Business.
+2. **AdMob:** create an account, an iOS app "Pocket Narrator" (not listed yet), a Rewarded unit "Pro try". Send the
+   App ID (contains ~) and the ad unit ID (contains /).
+3. **Review contact phone:** they type it in iOS App 1.0.0 → App Review Information → Phone Number → Save.
+4. **App Privacy questionnaire** (no API). Answers are in docs/APP-REVIEW-NOTES.md Part B (AdMob: Device ID used
+   for tracking, Advertising Data, Product Interaction, Coarse Location, all for third-party advertising).
+5. **EU Digital Services Act trader status** (Business → Compliance). They make money from the app, so they
+   are most likely a trader; the address, phone and email then appear on EU App Store pages. Address proof can
+   be e-Devlet's "Yerleşim Yeri ve Diğer Adres Belgesi" or a utility bill in the account holder's name; a PTT P.O. box
+   is allowed with a receipt. The owner asked whether EU can wait: option offered was to remove the 27 EU
+   territories now and add them back later. **No answer yet.** Apple may still ask the trader question at submit.
+
+Agent's part:
+1. When the AdMob IDs arrive: replace the Google test IDs in `App/Support/AppConfig.swift`
+   (`rewardedAdUnitID`, now ca-app-pub-3940256099942544/1712485313) and `project.yml` (`GADApplicationIdentifier`,
+   now ca-app-pub-3940256099942544~1458002511); `set_identity.py` can do it. Add `app-ads.txt` to the root of the
+   HF Space: `google.com, pub-XXXXXXXX, DIRECT, f08c47fec0942fa0`. Consider adding Google's recommended
+   SKAdNetwork IDs to project.yml (only cstr6suwn9 is there now).
+2. After the phone is entered: re-run `setup_listing.py` so it fills review contact name, email and notes
+   (it failed before because the phone is required).
+3. Final release build (build 21+), includes the Settings note fix ("Highest Quality sounds best. Compact uses
+   less space and memory."). Attach it to version 1.0.0 via the API, check everything, then the **owner** presses
+   Submit for Review (with the subscriptions added to the submission).
+4. Mac app release comes later (Mac builds already pass Apple's checks).
+
+## 9. Known gotchas
+
+- `AssetPackManager.assetPackIsAvailableLocally` needs iOS 26.4: use `url(for: FilePath)` + fileExists instead.
+- `KokoroEngine.wordGuesserDirectory(models:)` must be `@MainActor`.
+- App Store Connect API: set subscription availability before prices (else 409 UNSUPPORTED_TERRITORY); the review
+  detail GET can return null data (POST it instead); contactPhone is required with a + country code.
+- The StoreDemo hooks are `#if DEBUG` only; release builds ignore them.
+- Old mockup screenshots in earlier sessions showed ZONOS3-Mini and "10,000" characters: never use them.
+- The owner's memory note about Pocket Narrator may still say an old free limit; the truth is 5,000 per reading.
