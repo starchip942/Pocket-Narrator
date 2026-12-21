@@ -85,13 +85,21 @@ Files: `App/Engine/KokoroEngine.swift`, `App/Engine/WordGuesser.swift`, `TTSCore
 
 ## 4. Identity and accounts
 
-Bundle ID `com.metesahin.pocketnarrator`, extension `com.metesahin.pocketnarrator.AssetDownloader`, App Group
-`group.com.metesahin.pocketnarrator`. Team ID is in `project.yml`, the API key ID and issuer ID are in
-`.github/workflows/app-store-setup.yml` (the key itself is only in the secret `ASC_KEY_P8`). App Store Connect app,
-subscription and contact details (account holder name, contact email, Apple email inbox) are in the owner's Claude
-memory and in App Store Connect itself; they are left out of this public file on purpose.
-Website: Hugging Face static Space HydroLabs/pocket-narrator (privacy page: privacy.html, source docs/privacy-policy.md).
-Terms of Use: Apple's standard EULA. Subscription group "Pro" (display name "Pocket Narrator Pro").
+| What | Value |
+|---|---|
+| Bundle ID | com.metesahin.pocketnarrator |
+| Asset downloader extension | com.metesahin.pocketnarrator.AssetDownloader |
+| App Group | group.com.metesahin.pocketnarrator |
+| Team ID | C295W4CBW6 (account holder ETHEM SAHIN) |
+| App Apple ID | 6848288358 |
+| API Key ID / Issuer ID | CQ3R5ZPBYV / 5dff282a-8669-4a3f-b266-3dc802c2cb09 (key itself only in secret ASC_KEY_P8) |
+| Apple emails go to | metesahin10@gmail.com (readable with the Gmail connector) |
+| Contact email (privacy, support, App Review) | tamamdirsutuck@gmail.com |
+| GitHub repo | starchip942/Pocket-Narrator |
+| Website (Hugging Face static Space) | HydroLabs/pocket-narrator → https://hydrolabs-pocket-narrator.static.hf.space/index.html |
+| Privacy policy | https://hydrolabs-pocket-narrator.static.hf.space/privacy.html (source: docs/privacy-policy.md) |
+| Terms of Use | Apple's standard EULA |
+| Subscription group | "Pro" (display name "Pocket Narrator Pro"); yearly ID 6849150220, monthly ID 6849153649 |
 
 ## 5. Project layout
 
@@ -160,9 +168,11 @@ Local checks without a Mac: `swift test` in `Packages/TTSCore` (Linux Swift 6.4.
 
 ### Repo visibility
 
-The repo was made **public** so macOS runners are free (GitHub billing had blocked paid macOS minutes). If it is
-made private, the TestFlight, simulator and store-shots workflows will stop until billing is sorted. The
-Ubuntu-only workflow (app-store-setup.yml) still works on free private minutes.
+The repo was public for a while so macOS runners were free (GitHub billing had blocked paid macOS minutes). On
+Dec 21 the owner made it **private** again. Private repos pay for macOS minutes, so the TestFlight, simulator and
+store-shots workflows may fail to start until GitHub billing works. If that happens, tell the owner in plain words:
+fix billing at github.com/settings/billing, or make the repo public again. The Ubuntu-only workflow
+(app-store-setup.yml) still works on free private minutes.
 
 ## 7. App Store Connect status (Dec 18)
 
@@ -170,7 +180,7 @@ Done via the API:
 - Subscriptions: group, both plans, prices in 175 territories, availability, 1-week free trial, localizations,
   **review screenshot (Pro page) on both: READY_TO_SUBMIT**.
 - Listing for version 1.0.0: subtitle "Read any text aloud", promotional text, keywords, description, support +
-  marketing URL, copyright (account holder name), release after approval, categories Productivity / Utilities,
+  marketing URL, copyright "2026 ETHEM SAHIN", release after approval, categories Productivity / Utilities,
   privacy URL, content rights (uses third-party content), price free, age rating (26 answers, advertising yes),
   available in all 175 territories.
 - **Screenshots:** 4 iPhone 6.9" (1320 x 2868, APP_IPHONE_67) and 4 iPad 13" (2064 x 2752,
@@ -189,7 +199,7 @@ Owner's part (instructions already given):
    for tracking, Advertising Data, Product Interaction, Coarse Location, all for third-party advertising).
 5. **EU Digital Services Act trader status** (Business → Compliance). They make money from the app, so they
    are most likely a trader; the address, phone and email then appear on EU App Store pages. Address proof can
-   be e-Devlet's "Yerleşim Yeri ve Diğer Adres Belgesi" or a utility bill in the account holder's name; a PTT P.O. box
+   be e-Devlet's "Yerleşim Yeri ve Diğer Adres Belgesi" or a utility bill in ETHEM SAHIN's name; a PTT P.O. box
    is allowed with a receipt. The owner asked whether EU can wait: option offered was to remove the 27 EU
    territories now and add them back later. **No answer yet.** Apple may still ask the trader question at submit.
 
