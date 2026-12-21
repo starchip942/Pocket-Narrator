@@ -1,6 +1,9 @@
 import BackgroundAssets
 import Foundation
 import Observation
+#if os(macOS)
+import Security
+#endif
 import System
 import TTSCore
 
@@ -53,10 +56,20 @@ final class ModelStore {
         await packCheck?.value
     }
 
+    /// Background Assets stops the app if it isn't signed with its app group, as in unsigned Mac test builds.
+    private static let packsWork: Bool = {
+        #if os(macOS)
+        guard let task = SecTaskCreateFromSelf(nil) else { return false }
+        return SecTaskCopyValueForEntitlement(task, "com.apple.security.application-groups" as CFString, nil) != nil
+        #else
+        return true
+        #endif
+    }()
+
     /// Which Apple-hosted asset packs are on this device, and where.
     private func refreshPacks() async {
         var found: [String: URL] = [:]
-        for variant in ModelCatalog.all {
+        for variant in ModelCatalog.all where Self.packsWork {
             // url(for:) only finds files of packs that are on this device.
             guard case .appleHosted(_, let file, _) = variant.source,
                   let url = try? await AssetPackManager.shared.url(for: FilePath(file)),
@@ -162,7 +175,7 @@ final class ModelStore {
 
     /// Asks the system for an Apple-hosted asset pack (it downloads from Apple, also in the background).
     private func downloadPack(_ pack: String, _ variant: ModelVariant) {
-        guard !isInstalled(variant), tasks[variant.id] == nil else { return }
+        guard Self.packsWork, !isInstalled(variant), tasks[variant.id] == nil else { return }
         let id = variant.id, total = variant.downloadBytes, attempt = UUID()
         attempts[id] = attempt
         downloads[id] = .downloading(DownloadProgress(totalBytes: total))
