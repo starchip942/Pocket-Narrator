@@ -78,9 +78,7 @@ jobs:
 
   mac:
     name: Native Mac build
-    # After the iOS job, not alongside it: GitHub's Mac machines are scarce, and two waiting jobs got cancelled.
-    needs: [core-tests, ios]
-    if: ${{ !cancelled() && needs.core-tests.result == 'success' }}
+    needs: core-tests
     runs-on: macos-26   # Xcode 26 with the macOS 26 SDK
     timeout-minutes: 60
     steps:
@@ -120,10 +118,16 @@ jobs:
             sleep 25
             osascript -e 'tell application "System Events" to set frontmost of (first process whose background only is false and name contains "Pocket") to true' || true
             sleep 2
+            pgrep -f "$APP/Contents/MacOS" > /dev/null || echo "$tab" >> build/mac-screenshots/crashed.txt
             screencapture -x "build/mac-screenshots/$tab.png" || true
             pkill -f "$APP/Contents/MacOS" || true
             sleep 3
           done
+          cp ~/Library/Logs/DiagnosticReports/*Pocket* build/mac-screenshots/ 2>/dev/null || true
+          if [ -f build/mac-screenshots/crashed.txt ]; then
+            echo "::error::The Mac app crashed (see the crash reports in the mac-screenshots download)"
+            exit 1
+          fi
 
       - name: Upload Mac screenshots and log
         if: always()
