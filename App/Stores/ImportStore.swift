@@ -20,6 +20,8 @@ final class ImportStore {
     private(set) var items: [ImportedModel] = []
     private(set) var phase: Phase = .idle
     private var job: Task<Void, Never>?
+    /// Goes up with every import and every Cancel, so late progress from a cancelled import can't show up again.
+    private var run = 0
     /// What to carry on with once a voice is picked.
     private var resume: CarryOn?
     typealias CarryOn = @MainActor ([String]) async -> Void
@@ -72,6 +74,7 @@ final class ImportStore {
     }
 
     func cancel() {
+        run += 1
         job?.cancel()
         job = nil
         resume = nil
@@ -84,17 +87,26 @@ final class ImportStore {
     func choose(_ choice: ImportChoice) {
         guard case .choosing = phase, let resume else { return }
         self.resume = nil
+        run += 1
+        phase = .working(status: "Checking the voice…", progress: nil) // a second tap does nothing
         job = Task { await resume(choice.files) }
+    }
+
+    /// Every step of an import reports through here: a cancelled one says nothing more (a late "Working…" would lock
+    /// the screen for good).
+    private func show(_ new: Phase) {
+        if !Task.isCancelled { phase = new }
     }
 
     /// Shows a choice list or carries on, after the first look at the file names.
     private func handle(_ step: ImportStep, then carryOn: @escaping CarryOn) async {
+        guard !Task.isCancelled else { return }
         switch step {
-        case .problem(let problem): phase = .failed(problem.message)
+        case .problem(let problem): show(.failed(problem.message))
         case .use(let paths): await carryOn(paths)
         case .choose(let choices):
             resume = carryOn
-            phase = .choosing(choices)
+            show(.choosing(choices))
         }
     }
 
@@ -103,11 +115,12 @@ final class ImportStore {
     /// `urls`: files and/or one folder picked in the Files app.
     func importLocal(_ urls: [URL]) {
         guard !isWorking else { return }
+        run += 1
         job = Task { await runLocal(urls) }
     }
 
     private func runLocal(_ urls: [URL]) async {
-        phase = .working(status: "Reading files…", progress: nil)
+        show(.working(status: "Reading files…", progress: nil))
         let scoped = urls.filter { $0.startAccessingSecurityScopedResource() }
         defer { scoped.forEach { $0.stopAccessingSecurityScopedResource() } }
 
@@ -149,17 +162,17 @@ final class ImportStore {
             guard let (url, size) = files[path], size <= maxTextBytes else { return nil }
             return try? String(contentsOf: url, encoding: .utf8)
         }) {
-        case .failure(let problem): phase = .failed(problem.message); return
+        case .failure(let problem): show(.failed(problem.message)); return
         case .success(let p): plan = p
         }
-        if let message = refusal(for: plan) { phase = .failed(message); return }
+        if let message = refusal(for: plan) { show(.failed(message)); return }
 
         let id = UUID().uuidString
         let staging = AppPaths.imports.appendingPathComponent(id + ".partial", isDirectory: true)
         let picked = files
         do {
-            phase = .working(status: "Copying \(SizeFormatter.string(fromBytes: plan.bytes))…", progress: nil)
-            let copied = try await Task.detached(priority: .userInitiated) { () throws -> Bool in
+            show(.working(status: "Copying \(SizeFormatter.string(fromBytes: plan.bytes))…", progress: nil))
+            let copy = Task.detached(priority: .userInitiated) { () throws -> Bool in
                 for path in plan.files {
                     if Task.isCancelled { return false }
                     guard let (source, _) = picked[path] else { continue }
@@ -172,12 +185,13 @@ final class ImportStore {
                     try FileManager.default.copyItem(at: source, to: target)
                 }
                 return true
-            }.value
+            }
+            let copied = try await withTaskCancellationHandler { try await copy.value } onCancel: { copy.cancel() }
             guard copied, !Task.isCancelled else { try? fm.removeItem(at: staging); return }
             try await finish(plan: plan, id: id, staging: staging, source: "Files")
         } catch {
             try? fm.removeItem(at: staging)
-            if !Task.isCancelled { phase = .failed("Couldn't import: \(error.localizedDescription)") }
+            fail(error)
         }
     }
 
@@ -185,12 +199,14 @@ final class ImportStore {
 
     func importFromHuggingFace(_ link: String) {
         guard !isWorking else { return }
-        guard let location = HFLocation.parse(link) else { phase = .failed(ImportProblem.badLink.message); return }
+        guard let location = HFLocation.parse(link) else { show(.failed(ImportProblem.badLink.message)); return }
+        run += 1
+        show(.working(status: "Looking up \(location.repo)…", progress: nil))
         job = Task { await runHub(location) }
     }
 
     private func runHub(_ location: HFLocation) async {
-        phase = .working(status: "Looking up \(location.repo)…", progress: nil)
+        show(.working(status: "Looking up \(location.repo)…", progress: nil))
         do {
             let listing = try await HubImporter.listing(for: location, fetch: Self.fetch)
             await handle(ImportInspector.firstStep(files: listing.sizes, repo: location.repo)) { [weak self] paths in
@@ -205,13 +221,13 @@ final class ImportStore {
         let fm = FileManager.default
         var staging: URL?
         do {
-            phase = .working(status: "Checking the voice…", progress: nil)
+            show(.working(status: "Checking the voice…", progress: nil))
             let hub = try await HubImporter.plan(listing, paths: paths, fetch: Self.fetch)
             let plan = hub.plan
             if let existing = items.first(where: { $0.origin == hub.origin }) {
                 throw ImportProblem.alreadyImported(existing.name)
             }
-            if let message = refusal(for: plan) { phase = .failed(message); return }
+            if let message = refusal(for: plan) { show(.failed(message)); return }
 
             let id = UUID().uuidString
             let folder = AppPaths.imports.appendingPathComponent(id + ".partial", isDirectory: true)
@@ -228,8 +244,9 @@ final class ImportStore {
                 if let text = hub.texts[path] {
                     try text.write(to: target, atomically: true, encoding: .utf8)
                 } else {
-                    let before = done
+                    let before = done, current = run
                     try await download(file, to: target) { fraction in
+                        guard current == self.run else { return }
                         let bytes = before + Int64(Double(file.size) * fraction)
                         self.phase = .working(status: "Downloading \(SizeFormatter.string(fromBytes: bytes)) of \(SizeFormatter.string(fromBytes: plan.bytes))",
                                               progress: plan.bytes > 0 ? Double(bytes) / Double(plan.bytes) : nil)
@@ -249,17 +266,17 @@ final class ImportStore {
     private func fail(_ error: Error) {
         if Task.isCancelled || error is CancellationError { return }
         if let problem = error as? ImportProblem {
-            phase = .failed(problem.message)
+            show(.failed(problem.message))
         } else if let urlError = error as? URLError {
             switch urlError.code {
             case .cancelled: return
             case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
-                phase = .failed(ImportProblem.offline.message)
+                show(.failed(ImportProblem.offline.message))
             default:
-                phase = .failed(ImportProblem.busy.message)
+                show(.failed(ImportProblem.busy.message))
             }
         } else {
-            phase = .failed("Couldn't import: \(error.localizedDescription)")
+            show(.failed("Couldn't import: \(error.localizedDescription)"))
         }
     }
 
@@ -270,12 +287,9 @@ final class ImportStore {
 
     /// One file, with progress. Follows the Wi-Fi-only setting.
     private func download(_ file: RemoteFile, to target: URL, progress: @escaping @MainActor (Double) -> Void) async throws {
-        var request = URLRequest(url: file.url)
-        request.allowsExpensiveNetworkAccess = !settings.wifiOnlyDownloads
-        request.allowsConstrainedNetworkAccess = !settings.wifiOnlyDownloads
         let watcher = ProgressWatcher(progress)
-        let (temp, response) = try await URLSession.shared.download(for: request, delegate: watcher)
-        watcher.stop()
+        defer { watcher.stop() }
+        let (temp, response) = try await URLSession.shared.download(for: request(file.url), delegate: watcher)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if let problem = ImportProblem.forHTTPStatus(status) {
             try? FileManager.default.removeItem(at: temp)
@@ -297,9 +311,13 @@ final class ImportStore {
         var tokens = plan.tokensFile.map { Self.stripRoot($0, plan: plan) }
         var lexicon: String?
 
-        if plan.kind == .piper, let config = plan.piperConfigFile {
-            phase = .working(status: "Setting up the voice…", progress: nil)
+        if plan.kind == .piper {
+            show(.working(status: "Setting up the voice…", progress: nil))
+            // Every Piper voice reads with it, also one that needs no converting.
             try await ensureLexicon()
+            try Task.checkCancellation()
+        }
+        if plan.kind == .piper, let config = plan.piperConfigFile {
             let configURL = staging.appendingPathComponent(Self.stripRoot(config, plan: plan))
             let modelURL = staging.appendingPathComponent(model)
             let result = try await Task.detached(priority: .userInitiated) {
@@ -309,25 +327,49 @@ final class ImportStore {
             lexicon = result.lexicon.map { String($0.path.dropFirst(staging.path.count + 1)) }
         }
 
+        if plan.kind == .piper, let tokens {
+            // Files the voice engine can't use would close the app: refuse them here, with a message.
+            let modelURL = staging.appendingPathComponent(model), tokensURL = staging.appendingPathComponent(tokens)
+            try await Task.detached(priority: .userInitiated) { try PiperFileCheck.prepare(model: modelURL, tokens: tokensURL) }.value
+        }
+        try Task.checkCancellation() // Cancel was tapped while it was being set up
+
         let item = ImportedModel(id: id, name: plan.name, kind: plan.kind, sampleRate: plan.sampleRate,
                                  speakers: plan.speakers, bytes: plan.bytes, source: source,
                                  modelFile: model, tokensFile: tokens, lexiconFile: lexicon, origin: origin)
         let final = AppPaths.imports.appendingPathComponent(id, isDirectory: true)
+        // The manifest goes in before the folder gets its name, so there's never a voice folder the app can't list.
+        try writeManifest(item, in: staging)
         try fm.moveItem(at: staging, to: final)
-        try writeManifest(item, in: final)
         reload()
         // They added it to use it: make it the voice now (choosing a voice in the voice menu switches back).
         settings.selectedImportID = item.id
-        phase = .finished(item)
+        show(.finished(item))
     }
 
-    private func ensureLexicon() async throws {
-        if FileManager.default.fileExists(atPath: AppPaths.sharedLexicon.path) { return }
-        phase = .working(status: "Downloading the English word list (6 MB)…", progress: nil)
-        let (temp, response) = try await URLSession.shared.download(from: AppConfig.piperLexiconURL)
+    /// The shared English word list, downloaded once. Checked, so a cut-off file or an error page is never used.
+    func ensureLexicon() async throws {
+        let list = AppPaths.sharedLexicon
+        if FileManager.default.fileExists(atPath: list.path) {
+            if await Task.detached(priority: .userInitiated, operation: { PiperLexicon.isUsable(list) }).value { return }
+        }
+        if isWorking { show(.working(status: "Downloading the English word list (6 MB)…", progress: nil)) }
+        let (temp, response) = try await URLSession.shared.download(for: request(AppConfig.piperLexiconURL))
+        defer { try? FileManager.default.removeItem(at: temp) }
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-        try? FileManager.default.removeItem(at: AppPaths.sharedLexicon)
-        try FileManager.default.moveItem(at: temp, to: AppPaths.sharedLexicon)
+        guard await Task.detached(priority: .userInitiated, operation: { PiperLexicon.isUsable(temp) }).value else {
+            throw ImportProblem.damagedDownload
+        }
+        try? FileManager.default.removeItem(at: list)
+        try FileManager.default.moveItem(at: temp, to: list)
+    }
+
+    /// Follows the Wi-Fi-only setting.
+    private func request(_ url: URL) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.allowsExpensiveNetworkAccess = !settings.wifiOnlyDownloads
+        request.allowsConstrainedNetworkAccess = !settings.wifiOnlyDownloads
+        return request
     }
 
     private func writeManifest(_ item: ImportedModel, in folder: URL) throws {

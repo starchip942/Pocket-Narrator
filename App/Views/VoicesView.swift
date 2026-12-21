@@ -1,7 +1,7 @@
 import SwiftUI
 import TTSCore
 
-/// The three models: what each sounds like, what it costs in storage, and how to get it.
+/// The models: what each sounds like, what it costs in storage, and how to get it.
 struct VoicesView: View {
     var body: some View {
         StarryScreen(title: "Voices") {
@@ -76,6 +76,7 @@ struct ModelSection: View {
             HStack(spacing: 8) {
                 Text(model.displayName).font(.title3.bold()).foregroundStyle(Theme.primaryText)
                 if model.tier == .pro { ProBadge() }
+                if model == .proDefault { NewBadge() }
                 Spacer()
                 Image(systemName: "chevron.down")
                     .font(.footnote.weight(.semibold))
@@ -92,7 +93,7 @@ struct ModelSection: View {
 
     /// One row: hear the default voice, or open the sheet with every voice.
     private var voicesRow: some View {
-        let count = VoiceCatalog.voices(for: model).count
+        let count = VoiceCatalog.speakerCount(for: model)
         let defaultVoice = VoiceCatalog.defaultVoice(for: model)
         let defaultName = VoiceCatalog.voices(for: model).first { $0.id == defaultVoice }?.name ?? defaultVoice
         return HStack(spacing: 12) {
@@ -101,7 +102,8 @@ struct ModelSection: View {
             } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(count == 1 ? "1 voice" : "\(count) voices").foregroundStyle(Theme.primaryText)
+                        Text(model == .caramel2 ? "\(count) voices, \(CaramelVoice.Tone.allCases.count) tones each" : count == 1 ? "1 voice" : "\(count) voices")
+                            .foregroundStyle(Theme.primaryText)
                         Text("Sample: \(defaultName)").font(.caption).foregroundStyle(Theme.secondaryText)
                     }
                     Spacer()
@@ -173,8 +175,12 @@ struct ModelSection: View {
                     Button(credits > 0 ? "Watch another ad (\(credits) \(credits == 1 ? "try" : "tries") left)" : "Watch an ad to try once") {
                         Task {
                             await ads.startIfNeeded()
-                            ads.show { settings.trialCredits[model, default: 0] += 1 }
+                            ads.show { settings.addTry(for: model) }
                         }
+                    }
+                    .disabled(settings.hasAllTries(for: model)) // another ad would give nothing
+                    if settings.hasAllTries(for: model) {
+                        Text("Use a try before watching another ad.").font(.footnote).foregroundStyle(Theme.secondaryText)
                     }
                     Text("One try is one playback of up to \(AccessPolicy.trialCharacterLimit.formatted()) characters.")
                         .font(.footnote).foregroundStyle(Theme.secondaryText)

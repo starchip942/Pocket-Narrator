@@ -26,6 +26,9 @@ protocol SpeechEngine: AnyObject, Sendable {
     var voices: [VoiceOption] { get }
     var defaultVoiceID: String { get }
 
+    /// Runs on the GPU, which iOS only allows while the app is open (or when the system grants it).
+    var usesGPU: Bool { get }
+
     /// Load from `directory` (bundled or downloaded files). `progress` gets 0...1 and a short status.
     func load(_ variant: ModelVariant, from directory: URL, progress: @escaping @Sendable (Double, String) -> Void) async throws
     func unload()
@@ -39,6 +42,7 @@ protocol SpeechEngine: AnyObject, Sendable {
 
 extension SpeechEngine {
     var engineID: String { model.rawValue }
+    var usesGPU: Bool { false }
     func prepareText(_ text: String) async -> String { text }
 }
 
@@ -48,6 +52,8 @@ enum EngineError: LocalizedError {
     case notLoaded
     case missingFiles
     case generationFailed
+    case notEnoughMemory
+    case damagedVoice
 
     var errorDescription: String? {
         switch self {
@@ -55,6 +61,8 @@ enum EngineError: LocalizedError {
         case .variantNotAvailable: return "This version of the model isn't available yet."
         case .notLoaded: return "The voice model isn't loaded."
         case .missingFiles: return "Some model files are missing. Delete it in Settings > Downloaded Models and download it again."
+        case .damagedVoice: return "This voice's files are damaged or aren't a Piper voice. Delete it and add it again."
+        case .notEnoughMemory: return "There isn't enough free memory right now. Close other apps and try again."
         case .generationFailed: return "The voice didn't produce any audio for this text."
         }
     }
@@ -69,6 +77,12 @@ enum EngineRegistry {
         case .zonos3Mini:
             #if canImport(Zonos3Core)
             return Zonos3Engine()
+            #else
+            return nil
+            #endif
+        case .caramel2:
+            #if canImport(CaramelTTS)
+            return Caramel2Engine()
             #else
             return nil
             #endif
@@ -113,6 +127,12 @@ enum EngineRegistry {
         case .kokoro: return true
         case .zonos3Mini:
             #if canImport(Zonos3Core)
+            return true
+            #else
+            return false
+            #endif
+        case .caramel2:
+            #if canImport(CaramelTTS)
             return true
             #else
             return false

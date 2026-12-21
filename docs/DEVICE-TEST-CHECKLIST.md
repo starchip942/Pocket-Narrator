@@ -12,12 +12,15 @@ Use a Sandbox account for purchases (App Store Connect > Users and Access > Sand
 - [ ] Phone call or Siri during playback: it pauses, then carries on.
 - [ ] Import a .txt (also one saved in Windows Notepad), a PDF and an RTF file.
 - [ ] Close the app with text in the box, reopen: the text is still there.
-- [ ] Settings > "Play while it's being made" on: playback starts after the first part.
 
 ## Voices and models
 - [ ] Kokoro works on the first launch with no internet (airplane mode).
+- [ ] Kokoro on headphones: clearer s and t sounds than the last build, no hiss in the pauses, no lisping. Is it as fast as before?
 - [ ] Voice menu: samples play; favorite a voice; recent voices appear.
 - [ ] ZONOS3-Mini: not in 1.0 (check it does not appear anywhere).
+- [ ] Pro page: Caramel 2 is at the top, its samples play, and Download works once Pro is unlocked. When it's ready it becomes the voice by itself.
+- [ ] Caramel 2: a short sentence, a full page, and every tone. Note how long a page takes on each device.
+- [ ] Caramel 2: leave the app in the middle of a reading and come back; it carries on and nothing crashes.
 - [ ] Download VoxCPM2 (on an iPad Pro or recent iPhone); yellow/red memory badges look right for the device.
 - [ ] Read a paragraph with each Pro voice; delete a model and download it again.
 - [ ] iPhone 11 (or the oldest you have): Kokoro reads a long text without crashing.

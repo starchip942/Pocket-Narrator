@@ -26,22 +26,31 @@ final class CustomVoiceStore {
         self.controller = controller
         self.settings = settings
         voices = CustomVoiceLibrary.load(from: AppPaths.customVoices).voices
+        // Recordings of someone's voice left from a sheet that was closed without making a voice.
+        let temporary = FileManager.default.temporaryDirectory
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: temporary.path)) ?? []
+        where name.hasPrefix("voice-") && name.hasSuffix(".wav") {
+            try? FileManager.default.removeItem(at: temporary.appendingPathComponent(name))
+        }
     }
 
     var isWorking: Bool { if case .working = phase { return true } else { return false } }
 
-    /// Makes a voice from a recording or an audio file. `deleteSource` removes the temporary recording afterwards
-    /// (the part that's kept is saved separately). Returns the voice and the model it's set up for.
+    /// Makes a voice from a recording or an audio file. `deleteSource` removes the temporary recording once the voice
+    /// is made (the part that's kept is saved separately); after a failure it's still there to try again. Cancelling
+    /// the task makes nothing. Returns the voice and the model it's set up for.
     @discardableResult
     func add(name: String, audio url: URL, deleteSource: Bool) async -> CustomVoice? {
         guard !isWorking else { return nil }
-        defer { if deleteSource { try? FileManager.default.removeItem(at: url) } }
         phase = .working("Reading the recording…")
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let id = CustomVoice.idPrefix + UUID().uuidString.lowercased()
         let fileName = id + ".wav"
         let kept = AppPaths.voiceRecordings.appendingPathComponent(fileName)
+        // Stays a temporary file until the voice is saved, so a crash can't leave a recording nobody can see or delete.
+        let draft = FileManager.default.temporaryDirectory.appendingPathComponent("voice-\(id).wav")
+        defer { try? FileManager.default.removeItem(at: draft) }
         do {
             let loaded = try await Task.detached(priority: .userInitiated) {
                 try AudioLoader.load(url, sampleRate: 44_100, maxSeconds: CustomVoice.maxSeconds)
@@ -49,11 +58,12 @@ final class CustomVoiceStore {
             if let problem = CustomVoice.lengthProblem(seconds: loaded.seconds) { phase = .failed(problem); return nil }
             if (loaded.samples.map(abs).max() ?? 0) < 0.01 { phase = .failed("The recording is silent. Check the microphone and try again."); return nil }
             try await Task.detached(priority: .userInitiated) {
-                try RecordingWriter.write(loaded.samples, sampleRate: 44_100, to: kept)
+                try RecordingWriter.write(loaded.samples, sampleRate: 44_100, to: draft)
             }.value
 
             phase = .working("Listening to the words…")
-            let transcript = await RecordingTranscriber.transcribe(kept)
+            let transcript = await RecordingTranscriber.transcribe(draft)
+            try Task.checkCancellation()
 
             // ZONOS3-Mini voice print now if it's downloaded; otherwise ZONOS makes it from the recording later.
             var print: [Float] = []
@@ -62,17 +72,21 @@ final class CustomVoiceStore {
                 print = (try? await controller.makeVoicePrint(pcm44100: loaded.samples)) ?? []
             }
 
+            try Task.checkCancellation()
+            try FileManager.default.createDirectory(at: AppPaths.voiceRecordings, withIntermediateDirectories: true)
+            try FileManager.default.moveItem(at: draft, to: kept)
             var library = CustomVoiceLibrary(voices: voices)
             let voice = CustomVoice(id: id, name: library.uniqueName(name), embedding: print,
                                     recordingFile: fileName, transcript: transcript)
             library.voices.insert(voice, at: 0)
             try library.save(to: AppPaths.customVoices)
             voices = library.voices
+            if deleteSource { try? FileManager.default.removeItem(at: url) }
             phase = .idle
             return voice
         } catch {
             try? FileManager.default.removeItem(at: kept)
-            phase = .failed("Couldn't make the voice: \(error.localizedDescription)")
+            phase = error is CancellationError ? .idle : .failed("Couldn't make the voice: \(error.localizedDescription)")
             return nil
         }
     }

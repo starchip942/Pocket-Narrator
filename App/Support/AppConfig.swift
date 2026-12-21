@@ -28,6 +28,15 @@ enum AppConfig {
     /// in App Store builds.
     static let isTestBuild = false
 
+    /// The same switch in a TestFlight build: the TestFlight workflow's "Pro test switch" box compiles it in
+    /// (TEST_UNLOCK). It never works in a copy from the App Store (ProStore.canTestUnlock), but App Review would see
+    /// it, so the build you submit must be made with the box off.
+    #if TEST_UNLOCK
+    static let hasTestUnlock = true
+    #else
+    static let hasTestUnlock = false
+    #endif
+
     /// Shown until the App Store returns the localized price.
     static let proPriceFallback = "$4.99"
     static let proYearlyPriceFallback = "$29.99"

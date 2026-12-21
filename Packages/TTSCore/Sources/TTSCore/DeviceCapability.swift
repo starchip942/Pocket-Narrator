@@ -75,9 +75,10 @@ public struct DeviceCapability: Equatable, Sendable {
         return .ok
     }
 
-    /// Right before loading: is there enough memory free at this moment?
+    /// Right before loading: could the weights alone fit in what's free at this moment? If not, iOS would close the app.
+    /// Only sure failures count (`ramBytes` is an estimate), and 0 means the system couldn't say (the simulator).
     public func hasMemoryToLoadNow(_ variant: ModelVariant) -> Bool {
-        availableMemoryBytes >= variant.ramBytes
+        availableMemoryBytes <= 0 || availableMemoryBytes >= variant.downloadBytes
     }
 
     /// The precision to use: the user's choice if it runs here, otherwise the best one that does.

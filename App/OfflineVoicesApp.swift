@@ -90,6 +90,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 struct RootView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(GenerationController.self) private var controller
+    @Environment(ModelStore.self) private var models
+    @Environment(ProStore.self) private var pro
     @State private var selection: AppTab = RootView.firstTab
     /// Like the system tab bar, ours goes under the keyboard instead of riding on top of it.
     @State private var keyboardShown = false
@@ -125,6 +127,14 @@ struct RootView: View {
                 .macSheetSize(width: 440, height: 320)
         }
         .task { await controller.warmUpIfNeeded() }
+        .onChange(of: pro.ownsPro && models.variantToRun(.proDefault) != nil, initial: true) { _, ready in
+            // Pro's best model becomes the voice once, the first time it's ready, unless another Pro voice is in use.
+            guard ready, !settings.startedWithProDefault else { return }
+            settings.startedWithProDefault = true
+            if settings.selectedModel.tier == .free, settings.selectedImportID == nil {
+                settings.selectBuiltIn(.proDefault, voice: VoiceCatalog.defaultVoice(for: .proDefault))
+            }
+        }
     }
 
     #if os(macOS)

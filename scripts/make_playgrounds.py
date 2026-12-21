@@ -4,7 +4,7 @@
     python3 scripts/make_playgrounds.py [--speech-swift PATH] [--out DIR]
 
 What the copy leaves out, because Swift Playgrounds can't build it:
-  - ZONOS3-Mini (MLX, C++ and Metal code), VoxCPM2, imported Piper voices (sherpa-onnx binary package)
+  - ZONOS3-Mini (MLX, C++ and Metal code), VoxCPM2, Caramel 2, imported Piper voices (sherpa-onnx binary package)
   - Google ads (binary package). The "Watch an ad" button says ads aren't in this build.
 What changes:
   - Kokoro's engine code (soniqo/speech-swift, Apache-2.0) is copied in, because that package also pulls in
@@ -28,7 +28,8 @@ SPEECH_SWIFT_URL = "https://github.com/soniqo/speech-swift"
 SPEECH_SWIFT_REV = "e2fbb6d3de66ab5cb60440608ce1567e12778e87"  # same as project.yml
 
 # Engines and files Playgrounds can't build. They're compiled out anyway (#if canImport), so this only tidies.
-SKIP_APP_FILES = {"Engine/Zonos3Engine.swift", "Engine/VoxCPM2Engine.swift", "Engine/PiperEngine.swift"}
+SKIP_APP_FILES = {"Engine/Zonos3Engine.swift", "Engine/VoxCPM2Engine.swift", "Engine/Caramel2Engine.swift",
+                  "Engine/PiperEngine.swift"}
 # Kokoro files we need. The +Protocols / +Memory extensions only tie it to speech-swift's own protocols.
 KOKORO_FILES = [
     "ChinesePhonemizer.swift", "Configuration.swift", "GermanPhonemizer.swift", "HindiPhonemizer.swift",

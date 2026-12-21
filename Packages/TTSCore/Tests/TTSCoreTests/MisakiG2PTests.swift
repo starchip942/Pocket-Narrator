@@ -40,6 +40,23 @@ final class MisakiG2PTests: XCTestCase {
         XCTAssertEqual(g2p().phonemize("\"go\" - go"), "“ɡˈO” — ɡˈO")
     }
 
+    func testDottedInitialsAreOneWord() {
+        func t(_ s: String) -> [String] { MisakiG2P.tokenize(s).map(\.text) }
+        XCTAssertEqual(t("at 9 a.m. sharp"), ["at", "9", "a.m.", "sharp"])
+        XCTAssertEqual(t("5 p.m. Then"), ["5", "p.m", ".", "Then"])
+        XCTAssertEqual(t("The U.S. Army"), ["The", "U.S.", "Army"])
+        XCTAssertEqual(t("in the U.S.A."), ["in", "the", "U.S.A", "."])
+        XCTAssertEqual(t("I. Then a.com x.y1"), ["I", ".", "Then", "a", ".", "com", "x", ".", "y1"])
+        XCTAssertEqual(g2p().phonemize("G.P.U. go"), "ʤˌipˌijˈu ɡˈO")
+        XCTAssertEqual(TextChunker.sentences(in: "At 9 a.m. sharp we go. At 5 p.m. Then no."),
+                       ["At 9 a.m. sharp we go.", "At 5 p.m.", "Then no."])
+    }
+
+    /// "go/go" ran together as one word.
+    func testDroppedSignsStillSeparateWords() {
+        XCTAssertEqual(g2p().phonemize("go/go"), "ɡˈO ɡˈO")
+    }
+
     func testTokenizerKeepsContractionsAndHyphens() {
         XCTAssertEqual(MisakiG2P.tokenize("don't well-known dogs' end.").map(\.text),
                        ["don't", "well-known", "dogs'", "end", "."])

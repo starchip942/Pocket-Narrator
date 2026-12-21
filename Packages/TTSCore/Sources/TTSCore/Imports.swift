@@ -454,9 +454,14 @@ public struct PiperConfig: Equatable, Sendable {
               let map = doc["phoneme_id_map"] as? [String: Any], !map.isEmpty else {
             throw ImportProblem.badPiperConfig
         }
+        // Numbers no real voice has: a damaged or made-up file, which would stop the app later.
+        let count = (doc["num_speakers"] as? NSNumber)?.intValue ?? 1
+        guard PiperFileCheck.sampleRates.contains(rate), count == 0 || PiperFileCheck.speakerCounts.contains(count) else {
+            throw ImportProblem.badPiperConfig
+        }
         sampleRate = rate
         quality = audio["quality"] as? String
-        speakers = (doc["num_speakers"] as? NSNumber)?.intValue ?? 1
+        speakers = max(1, count)
         espeakVoice = (doc["espeak"] as? [String: Any])?["voice"] as? String ?? ""
         let language = doc["language"] as? [String: Any]
         languageFamily = language?["family"] as? String ?? String(espeakVoice.prefix(2))
@@ -480,8 +485,9 @@ public enum PiperConversion {
     public static func standIns(_ config: PiperConfig) -> [String: String] {
         let multi = config.phonemeIDs.map(\.0).filter { $0.unicodeScalars.count > 1 }.sorted()
         var out: [String: String] = [:]
-        for (i, symbol) in multi.enumerated() {
-            out[symbol] = String(Character(Unicode.Scalar(0xE000 + UInt32(i))!))
+        // The private-use area has room for 6,400; real voices have a few dozen.
+        for (i, symbol) in multi.prefix(6_400).enumerated() {
+            if let scalar = Unicode.Scalar(0xE000 + UInt32(i)) { out[symbol] = String(Character(scalar)) }
         }
         return out
     }
@@ -495,7 +501,10 @@ public enum PiperConversion {
     /// tokens.txt for sherpa-onnx: one "symbol id" line per phoneme (as in sherpa-onnx's own script).
     public static func tokens(_ config: PiperConfig) -> String {
         let standIns = standIns(config)
-        return config.phonemeIDs.map { "\(standIns[$0.0] ?? $0.0) \($0.1)\n" }.joined()
+        // Lines sherpa-onnx can't read are left out (SoundList). Without the marks every voice needs, the raw lines
+        // stay, and PiperFileCheck refuses the voice.
+        let pairs = config.phonemeIDs.map { (standIns[$0.0] ?? $0.0, $0.1) }
+        return SoundList(pairs)?.text ?? pairs.map { "\($0.0) \($0.1)\n" }.joined()
     }
 
     /// One lexicon line ("word || p h o n e s") with this voice's sound pairs joined into their stand-ins.
@@ -607,13 +616,15 @@ public struct HFLocation: Equatable, Sendable {
         if let q = s.firstIndex(where: { $0 == "?" || $0 == "#" }) { s = String(s[..<q]) }
         for prefix in ["https://", "http://"] where s.hasPrefix(prefix) { s.removeFirst(prefix.count) }
         for host in ["www.huggingface.co/", "huggingface.co/", "hf.co/"] where s.hasPrefix(host) { s.removeFirst(host.count) }
-        var parts = s.split(separator: "/").map(String.init)
+        // Links copied from a browser write spaces and accents as "%20": turn them back into the real folder name.
+        var parts = s.split(separator: "/").map { $0.removingPercentEncoding ?? String($0) }
+        guard parts.allSatisfy({ !$0.contains("/") }) else { return nil }
         if parts.first == "models" { parts.removeFirst() }
         if ["datasets", "spaces"].contains(parts.first ?? "") { return nil }
         // Plain ASCII only: these go straight into web addresses, and anything else could make a broken one.
         guard parts.count >= 2, parts[0].range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]*$"#, options: .regularExpression) != nil,
               parts[1].range(of: #"^[A-Za-z0-9_.-]+$"#, options: .regularExpression) != nil,
-              parts.allSatisfy({ $0 != ".." && $0 != "." }) else { return nil }
+              parts.allSatisfy({ ImportPaths.isSafeRelative($0) }) else { return nil }
         let repo = parts[0] + "/" + parts[1]
         guard parts.count >= 4, ["tree", "blob", "resolve"].contains(parts[2]) else {
             return parts.count == 2 ? HFLocation(repo: repo, revision: "main", folder: "") : nil
@@ -719,8 +730,17 @@ public struct CustomVoiceLibrary: Codable, Equatable, Sendable {
         return CustomVoiceLibrary(voices: lib.voices.filter(\.isValid))
     }
 
+    private enum CodingKeys: String, CodingKey { case voices }
+
+    /// One damaged entry doesn't take the others with it.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        voices = try c.decode([Lossy<CustomVoice>].self, forKey: .voices).compactMap(\.value)
+    }
+
     public func save(to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        SafeFile.keepIfUnreadable(url, as: CustomVoiceLibrary.self)
         try JSONEncoder().encode(self).write(to: url, options: .atomic)
     }
 

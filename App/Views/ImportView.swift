@@ -263,12 +263,14 @@ struct NewVoiceSheet: View {
     @Environment(CustomVoiceStore.self) private var store
     @Environment(AppSettings.self) private var settings
     @Environment(GenerationController.self) private var controller
+    @Environment(ClipPlayer.self) private var clips
     @State private var recorder = VoiceRecorder()
     @State private var name = ""
     @State private var fileURL: URL?
     @State private var pickingFile = false
     @State private var player: AVAudioPlayer?
     @State private var listening = false
+    @State private var making: Task<Void, Never>?
 
     private var source: URL? { fileURL ?? recorder.recordedURL }
     /// A recording shorter than the minimum can't be used (a picked file is checked when the voice is made).
@@ -295,7 +297,7 @@ struct NewVoiceSheet: View {
                     } label: {
                         Label(fileURL.map { "Using \($0.lastPathComponent)" } ?? "Use an audio file instead", systemImage: "doc")
                     }
-                    .disabled(recorder.isRecording)
+                    .disabled(recorder.isRecording || store.isWorking)
                 } header: {
                     Text("Read this aloud")
                 } footer: {
@@ -304,7 +306,7 @@ struct NewVoiceSheet: View {
                 .skyRow()
 
                 Section {
-                    Button("Make Voice") { Task { await make() } }
+                    Button("Make Voice") { making = Task { await make() } }
                         .buttonStyle(.primary)
                         .disabled(source == nil || !longEnough || store.isWorking || recorder.isRecording)
                         .listRowBackground(Color.clear)
@@ -323,7 +325,7 @@ struct NewVoiceSheet: View {
             .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { stopListening(); recorder.discard(); store.clearError(); dismiss() }
+                    Button("Cancel") { making?.cancel(); stopListening(); recorder.discard(); store.clearError(); dismiss() }
                 }
             }
             .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.audio]) { result in
@@ -342,6 +344,8 @@ struct NewVoiceSheet: View {
                 } else {
                     stopListening()
                     fileURL = nil
+                    // Nothing may play into the microphone.
+                    clips.stop()
                     Task { await recorder.start() }
                 }
             } label: {
@@ -352,6 +356,7 @@ struct NewVoiceSheet: View {
                     .background(Circle().fill(recorder.isRecording ? Theme.accent : Theme.separator))
             }
             .buttonStyle(.plain)
+            .disabled(store.isWorking) // a new recording would run on after the sheet closes
             .accessibilityLabel(recorder.isRecording ? "Stop recording" : "Record")
             VStack(alignment: .leading, spacing: 6) {
                 Text(title).font(.headline)

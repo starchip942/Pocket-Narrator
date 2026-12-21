@@ -7,7 +7,7 @@ struct StarfieldView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.starfieldActive) private var isActive
-    @Environment(GenerationController.self) private var controller
+    @Environment(ClipPlayer.self) private var clips
 
     private struct Star {
         let x: CGFloat, y: CGFloat, size: CGFloat, opacity: Double, phase: Double
@@ -27,7 +27,7 @@ struct StarfieldView: View {
             Theme.background
             TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: paused)) { timeline in
                 let t = timeline.date.timeIntervalSince(Self.epoch)
-                let twinkle = controller.isPlaying && !reduceMotion
+                let twinkle = clips.playingURL != nil && !clips.isPaused && !reduceMotion
                 Canvas { context, size in
                     for star in Self.stillStars {
                         draw(star, opacity: star.opacity, elapsed: t, in: &context, size: size)

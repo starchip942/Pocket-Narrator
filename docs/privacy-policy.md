@@ -1,6 +1,6 @@
 # Privacy Policy for Pocket Narrator
 
-Last updated: December 18, 2026
+Last updated: December 21, 2026
 
 Pocket Narrator is an English text-to-speech app for iPhone, iPad and Mac. This policy explains what information is involved when you use it. ETHEM SAHIN ("we", "us") develops the app.
 
@@ -22,9 +22,9 @@ If you import a model from a Hugging Face link, the app downloads those files fr
 
 ## Downloads
 
-The free voice model, Kokoro, downloads from Apple together with the app, the same way the app itself does, and then works offline. Its other versions (FP16 and 8-bit) also come from Apple, only if you choose them. You can delete any of them in Settings.
+The free voice model, Kokoro, downloads from Apple together with the app, the same way the app itself does, and then works offline. Its other versions (FP32 and 8-bit) also come from Apple, only if you choose them. You can delete any of them in Settings.
 
-The Pro voice model, VoxCPM2, is an optional download. The app shows its size before you download it (3 GB or 5 GB, depending on the quality you pick). Model files are downloaded from Hugging Face (huggingface.co). Like any website, Hugging Face can see the download request, including your IP address. Hugging Face's own privacy policy governs how it handles that request.
+The Pro voice models, Caramel 2 and VoxCPM2, are optional downloads. The app shows the size before you download one (2.4 GB for Caramel 2; 3 GB or 5 GB for VoxCPM2, depending on the quality you pick). Model files are downloaded from Hugging Face (huggingface.co). Like any website, Hugging Face can see the download request, including your IP address. Hugging Face's own privacy policy governs how it handles that request.
 
 ## Purchases
 
@@ -48,7 +48,7 @@ Pocket Narrator is not directed at children under 13. We do not knowingly collec
 
 ## Keeping and deleting your data
 
-Your text, audio and settings stay on your device. Deleting the app deletes all of its data. You can also delete Library items and downloaded models inside the app.
+Your text, audio and settings stay on your device. Deleting the app deletes your text, audio, voices and downloaded models. Two small entries stay in your device's Keychain, so that they survive a reinstall: how many ad tries you have left, and the date of your last subscription check. They contain nothing about you and never leave your device. You can also delete Library items and downloaded models inside the app.
 
 ## Changes to this policy
 

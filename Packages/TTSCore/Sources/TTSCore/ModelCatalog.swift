@@ -1,8 +1,10 @@
-/// The three Phase 1 models, their precisions, sizes and where the files come from.
+/// The models, their precisions, sizes and where the files come from.
 /// Sizes are the real download sizes where known; update them from the hosted manifest once models are converted.
 
 public enum ModelID: String, CaseIterable, Codable, Sendable, Identifiable {
     case kokoro
+    /// First of the Pro models: the best one, and the one Pro starts with.
+    case caramel2
     case zonos3Mini
     case voxcpm2
 
@@ -11,6 +13,7 @@ public enum ModelID: String, CaseIterable, Codable, Sendable, Identifiable {
     public var displayName: String {
         switch self {
         case .kokoro: return "Kokoro"
+        case .caramel2: return "Caramel 2"
         case .zonos3Mini: return "ZONOS3-Mini"
         case .voxcpm2: return "VoxCPM2"
         }
@@ -20,12 +23,11 @@ public enum ModelID: String, CaseIterable, Codable, Sendable, Identifiable {
         self == .kokoro ? .free : .pro
     }
 
-    /// Native output sample rate. Never downsample (spec §6).
+    /// What readings come out as. Never downsample (spec §6). Kokoro makes 24 kHz, which VoiceUpscaler turns into 48.
     public var sampleRate: Int {
         switch self {
-        case .kokoro: return 24_000
         case .zonos3Mini: return 44_100
-        case .voxcpm2: return 48_000
+        case .kokoro, .caramel2, .voxcpm2: return 48_000
         }
     }
 
@@ -37,11 +39,18 @@ public enum ModelID: String, CaseIterable, Codable, Sendable, Identifiable {
 
     public var license: String { "Apache-2.0" }
 
+    /// The model Pro starts with.
+    public static let proDefault: ModelID = .caramel2
+
+    /// Caramel 2 and VoxCPM2 set their own pace; the speed setting doesn't apply to them.
+    public var hasSpeedControl: Bool { self == .kokoro || self == .zonos3Mini }
+
     public var tagline: String {
         switch self {
         case .kokoro: return "Quick and clear. Free. 54 voices."
         case .zonos3Mini: return "Fuller and more expressive. 25 voices."
-        case .voxcpm2: return "The most lifelike. 8 voices."
+        case .caramel2: return "The most lifelike. 2 voices, 6 tones each."
+        case .voxcpm2: return "Natural, and copies your own voice. 8 voices."
         }
     }
 }
@@ -80,7 +89,7 @@ public enum Precision: String, CaseIterable, Codable, Sendable, Identifiable {
 
     public var explanation: String {
         switch self {
-        case .fp32: return "Biggest download. Most people can't hear a difference from FP16."
+        case .fp32: return "The original file, twice the size. It sounds the same as FP16."
         case .fp16: return "Recommended."
         case .int8: return "Smallest download. Very slightly lower quality."
         }
@@ -148,21 +157,24 @@ public enum ModelCatalog {
     static let gb: Int64 = 1_000_000_000
 
     /// Kokoro is the full v1.0 model as ONNX (sherpa-onnx's export, csukuangfj/kokoro-multi-lang-v1_0), run on the CPU.
-    /// Each version is an Apple-hosted asset pack (scripts/make_asset_packs.py). FP32, the original file, installs with
-    /// the app and is the default; FP16 (weights stored as FP16, run as FP32) and 8-bit download when chosen. Any of
+    /// Each version is an Apple-hosted asset pack (scripts/make_asset_packs.py). FP16 (weights stored as FP16, run as
+    /// FP32) installs with the app and is the default; FP32, the original file, and 8-bit download when chosen. Any of
     /// them can be deleted. Voices, the sound list and the word guesser are bundled (BundledModels/Kokoro).
-    /// The precision a model starts at: Kokoro runs its full FP32 model everywhere; the others start at FP16.
-    public static func defaultPrecision(for model: ModelID) -> Precision {
-        model == .kokoro ? .fp32 : .default
-    }
+    /// The precision a model starts at.
+    public static func defaultPrecision(for model: ModelID) -> Precision { .default }
 
     public static let all: [ModelVariant] = [
         ModelVariant(model: .kokoro, precision: .fp32, downloadBytes: 326 * mb, ramBytes: 900 * mb,
-                     source: .appleHosted(pack: "KokoroFP32", file: "KokoroFP32/model.onnx", essential: true)),
+                     source: .appleHosted(pack: "KokoroFP32", file: "KokoroFP32/model.onnx", essential: false)),
         ModelVariant(model: .kokoro, precision: .fp16, downloadBytes: 163 * mb, ramBytes: 900 * mb,
-                     source: .appleHosted(pack: "KokoroFP16", file: "KokoroFP16/model.fp16.onnx", essential: false)),
+                     source: .appleHosted(pack: "KokoroFP16", file: "KokoroFP16/model.fp16.onnx", essential: true)),
         ModelVariant(model: .kokoro, precision: .int8, downloadBytes: 114 * mb, ramBytes: 500 * mb,
                      source: .appleHosted(pack: "KokoroINT8", file: "KokoroINT8/model.int8.onnx", essential: false)),
+
+        // Caramel 2 (naklecha/caramel-2, by Cloudy): 1.1 billion parameters in BF16, run by our own Swift port on MLX
+        // (Packages/CaramelTTS). The original peaked at 3.4 GB with four takes at once. It fits 8 GB devices.
+        ModelVariant(model: .caramel2, precision: .fp16, downloadBytes: 2_390 * mb, ramBytes: 3_900 * mb,
+                     source: .huggingFace(repo: "naklecha/caramel-2")),
 
         ModelVariant(model: .zonos3Mini, precision: .fp32, downloadBytes: 3_200 * mb, ramBytes: 4_000 * mb, source: .notYetAvailable),
         ModelVariant(model: .zonos3Mini, precision: .fp16, downloadBytes: 1_600 * mb, ramBytes: 2_200 * mb, source: .notYetAvailable),

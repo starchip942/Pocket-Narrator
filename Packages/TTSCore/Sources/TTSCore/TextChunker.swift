@@ -131,6 +131,13 @@ public struct TextChunker: Sendable {
         if word.isEmpty { return false }
         if abbreviations.contains(word) { return true }
         if word.count == 1, word.first!.isLetter { return true } // initials
+        // "9 a.m. sharp", "the U.S.A. is": dotted letters end a sentence only before a capital ("5 p.m. Then").
+        let letters = word.split(separator: ".", omittingEmptySubsequences: false)
+        if letters.count > 1, letters.allSatisfy({ $0.count == 1 && $0.first!.isLetter }) {
+            var next = dotIndex + 1
+            while next < chars.count, chars[next] == " " { next += 1 }
+            return next < chars.count && !chars[next].isUppercase
+        }
         return false
     }
 

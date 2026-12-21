@@ -1,4 +1,3 @@
-import PDFKit
 import StoreKit
 import SwiftUI
 import TTSCore
@@ -16,12 +15,11 @@ struct HomeView: View {
     @State private var text = ""
     @State private var importing = false
     @State private var importError: String?
+    /// A picked file is being opened (a big PDF takes a while).
+    @State private var opening = false
     @State private var choosingVoice = false
     @FocusState private var editorFocused: Bool
     @State private var draftLoaded = false
-
-    /// Plain-text imports above this size are refused, to keep the editor responsive.
-    private let maxImportBytes = 20_000_000
 
     private var trimmedIsEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
@@ -61,7 +59,7 @@ struct HomeView: View {
                     .macSheetSize()
                     .presentationDragIndicator(.visible)
             }
-            .sensoryFeedback(.impact(weight: .light), trigger: controller.isPlaying)
+            .sensoryFeedback(.impact(weight: .light), trigger: canStop)
             .onChange(of: controller.wantsReview) { _, wants in
                 guard wants else { return }
                 controller.wantsReview = false
@@ -82,6 +80,12 @@ struct HomeView: View {
                 try? await Task.sleep(for: .milliseconds(700))
                 guard !Task.isCancelled else { return }
                 await Draft.save(text)
+            }
+            // Leaving within that moment (the Mac's sidebar rebuilds this screen) would lose the last words.
+            .onDisappear {
+                guard draftLoaded else { return }
+                let last = text
+                Task { await Draft.save(last) }
             }
         }
     }
@@ -157,7 +161,10 @@ struct HomeView: View {
             }
         }
         ToolbarItemGroup(placement: .trailingBar) {
-            Button { importing = true } label: { Image(systemName: "square.and.arrow.down") }
+            Button { importing = true } label: {
+                if opening { ProgressView() } else { Image(systemName: "square.and.arrow.down") }
+            }
+                .disabled(opening)
                 .keyboardShortcut("o", modifiers: .command)
                 .accessibilityLabel("Import a text, PDF or RTF file")
             ProDiamondButton(opensAtLaunch: StoreDemo.showsPro)
@@ -328,12 +335,7 @@ struct HomeView: View {
             }
         case .generating(let done, let total):
             VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(controller.isPlaying ? "Part \(min(done + 1, total)) of \(total)" : "Making the audio, part \(min(done + 1, total)) of \(total)")
-                    Spacer()
-                    if controller.isPlaying { pauseButton }
-                }
-                .statusStyle()
+                Text("Making the audio, part \(min(done + 1, total)) of \(total)").statusStyle()
                 ProgressView(value: Double(done), total: Double(max(total, 1)))
                 if controller.needsAppOpen {
                     Text("Keep the app open until it's saved.").statusStyle()
@@ -342,17 +344,13 @@ struct HomeView: View {
         case .finished(let record):
             let length = GenerationRecord.formatDuration(record.durationSeconds)
             HStack {
-                if controller.isPlaying {
-                    Text("Saved to Library. Still playing.")
-                } else if clips.playingURL != nil {
+                if clips.playingURL != nil {
                     Text("Playing. Saved to Library, \(length)")
                 } else {
                     Text("Saved to Library, \(length)")
                 }
                 Spacer()
-                if controller.isPlaying {
-                    pauseButton
-                } else if clips.playingURL != nil {
+                if clips.playingURL != nil {
                     Button { clips.togglePause() } label: {
                         Image(systemName: clips.isPaused ? "play.fill" : "pause.fill")
                             .contentTransition(.symbolEffect(.replace))
@@ -371,57 +369,19 @@ struct HomeView: View {
         }
     }
 
-    private var pauseButton: some View {
-        Button {
-            controller.togglePause()
-        } label: {
-            Image(systemName: controller.isPaused ? "play.fill" : "pause.fill")
-                .contentTransition(.symbolEffect(.replace))
-                .frame(minWidth: 44, minHeight: 28)
-        }
-        .buttonStyle(.borderless)
-        .accessibilityLabel(controller.isPaused ? "Resume" : "Pause")
-    }
-
     // MARK: Import
 
-    /// Plain text in whatever encoding it was saved in: UTF-8 first, then what the file says it is
-    /// (UTF-16 with a byte-order mark), then Windows Latin-1 (old Notepad files).
-    static func readText(_ url: URL) throws -> String {
-        let data = try Data(contentsOf: url)
-        if let utf8 = String(data: data, encoding: .utf8) { return utf8 }
-        var detected = String.Encoding.utf8
-        if let text = try? String(contentsOf: url, usedEncoding: &detected) { return text }
-        if let latin = String(data: data, encoding: .windowsCP1252) { return latin }
-        throw CocoaError(.fileReadInapplicableStringEncoding)
-    }
-
+    /// Off the main thread, so the app doesn't freeze meanwhile. The text box changes only if there's text to show.
     private func importFile(_ result: Result<URL, Error>) {
         guard case .success(let url) = result else { return }
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        do {
-            switch url.pathExtension.lowercased() {
-            case "pdf":
-                guard let document = PDFDocument(url: url), let string = document.string,
-                      !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    importError = "This PDF has no selectable text. It may be a scan."
-                    return
-                }
-                text = string
-            case "rtf":
-                text = try NSAttributedString(url: url, options: [.documentType: NSAttributedString.DocumentType.rtf],
-                                              documentAttributes: nil).string
-            default:
-                let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                guard size <= maxImportBytes else {
-                    importError = "This file is larger than \(SizeFormatter.string(fromBytes: Int64(maxImportBytes)))."
-                    return
-                }
-                text = try Self.readText(url)
+        opening = true
+        Task {
+            defer { opening = false }
+            do {
+                text = try await Task.detached(priority: .userInitiated) { try TextFile.read(url) }.value
+            } catch {
+                importError = error.localizedDescription
             }
-        } catch {
-            importError = error.localizedDescription
         }
     }
 }

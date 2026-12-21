@@ -3,10 +3,11 @@
 
 Reads docs/store/screenshots/iphone/*.png (6.9", 1320 x 2868), docs/store/screenshots/ipad/*.png (13", 2064 x 2752)
 and docs/store/review-pro.png (the Pro page, for both subscriptions). Old screenshots in those sets are replaced,
-so running it again is safe.
+once the new ones are in, so running it again is safe. Ends with an error if App Store Connect refuses an image.
 """
 import hashlib
 import pathlib
+import sys
 import time
 import urllib.request
 
@@ -44,9 +45,11 @@ def wait(kind, ids):
         if all(s in ("COMPLETE", "FAILED") for s in states.values()):
             for i, s in states.items():
                 print(f"  {kind} {i}: {s}")
+            if "FAILED" in states.values():
+                sys.exit("App Store Connect refused an image (see above). The old ones were kept.")
             return
         time.sleep(6)
-    print("  still processing, check App Store Connect later")
+    sys.exit("Still processing after 4 minutes. The old images were kept; check App Store Connect and run this again.")
 
 
 def main():
@@ -69,11 +72,14 @@ def main():
                 "attributes": {"screenshotDisplayType": display},
                 "relationships": {"appStoreVersionLocalization": rel("appStoreVersionLocalizations", loc["id"])}}})["data"]["id"]
         old, _ = all_pages(f"/v1/appScreenshotSets/{sid}/appScreenshots")
-        for o in old:
+        for o in old[:max(0, len(old) + len(files) - 10)]:  # a set holds at most 10
             call("DELETE", f"/v1/appScreenshots/{o['id']}")
-        print(f"{display}: removed {len(old)}, uploading {len(files)}")
+            old = [x for x in old if x["id"] != o["id"]]
+        print(f"{display}: uploading {len(files)}, then removing {len(old)} old ones")
         ids = [upload("appScreenshots", {"appScreenshotSet": rel("appScreenshotSets", sid)}, f) for f in files]
         wait("appScreenshots", ids)
+        for o in old:
+            call("DELETE", f"/v1/appScreenshots/{o['id']}")
 
     review = ROOT / "review-pro.png"
     groups, _ = all_pages(f"/v1/apps/{app}/subscriptionGroups")

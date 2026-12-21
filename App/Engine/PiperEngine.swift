@@ -46,6 +46,11 @@ final class PiperEngine: SpeechEngine, @unchecked Sendable {
             throw EngineError.missingFiles
         }
         progress(0.2, "Loading voice…")
+        // sherpa-onnx ends the app on files it can't use, so they're checked first (also voices added by older versions).
+        do {
+            try PiperFileCheck.prepare(model: directory.appendingPathComponent(modelFile),
+                                       tokens: directory.appendingPathComponent(tokensFile))
+        } catch { throw EngineError.damagedVoice }
         modelURL = directory.appendingPathComponent(modelFile)
         tokensURL = directory.appendingPathComponent(tokensFile)
         lexiconURL = lexicon
@@ -58,7 +63,7 @@ final class PiperEngine: SpeechEngine, @unchecked Sendable {
         let wrapper = try makeWrapper()
         tts = wrapper
         sampleRate = Int(wrapper.sampleRate)
-        let count = max(1, Int(wrapper.numSpeakers))
+        let count = min(max(1, Int(wrapper.numSpeakers)), PiperFileCheck.speakerCounts.upperBound)
         voices = (0..<count).map { VoiceOption(id: String($0), name: count == 1 ? manifest.name : "Speaker \($0 + 1)",
                                                 detail: count == 1 ? "" : manifest.name, group: manifest.name) }
         loadedVariant = variant

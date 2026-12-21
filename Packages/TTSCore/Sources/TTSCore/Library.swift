@@ -37,6 +37,29 @@ public struct GenerationRecord: Codable, Equatable, Sendable, Identifiable {
         self.importedName = importedName
     }
 
+    /// Reads entries from other versions of the app too: a model or quality this version doesn't know keeps its
+    /// recording in the Library (under the name it had). Only the audio file's name is required.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        fileName = try c.decode(String.self, forKey: .fileName)
+        // Plain names only: this is joined to the recordings folder, for playing and deleting.
+        guard ImportPaths.isSafeRelative(fileName), !fileName.contains("/") else {
+            throw DecodingError.dataCorruptedError(forKey: .fileName, in: c, debugDescription: "Not a file name")
+        }
+        id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        createdAt = (try? c.decode(Date.self, forKey: .createdAt)) ?? Date()
+        let modelName = (try? c.decode(String.self, forKey: .model)) ?? ""
+        let known = ModelID(rawValue: modelName)
+        model = known ?? .kokoro
+        voice = (try? c.decode(String.self, forKey: .voice)) ?? ""
+        precision = (try? c.decode(Precision.self, forKey: .precision)) ?? .fp32
+        characterCount = (try? c.decode(Int.self, forKey: .characterCount)) ?? 0
+        durationSeconds = (try? c.decode(Double.self, forKey: .durationSeconds)) ?? 0
+        title = (try? c.decode(String.self, forKey: .title)) ?? "Untitled"
+        isComplete = (try? c.decode(Bool.self, forKey: .isComplete)) ?? true
+        importedName = (try? c.decodeIfPresent(String.self, forKey: .importedName)) ?? (known == nil ? modelName : nil)
+    }
+
     /// "Hi! This voice runs fully offline…" (about 60 characters, cut at a word).
     public static func makeTitle(from text: String, maxLength: Int = 60) -> String {
         let flat = TextChunker.collapseWhitespace(text.replacingAll("\n", with: " "))
@@ -48,7 +71,7 @@ public struct GenerationRecord: Codable, Equatable, Sendable, Identifiable {
 
     /// "0:42", "12:05", "1:03:20".
     public static func formatDuration(_ seconds: Double) -> String {
-        let s = max(0, Int(seconds.rounded()))
+        let s = seconds.isFinite ? Int(min(max(0, seconds.rounded()), 1e9)) : 0
         let h = s / 3600, m = (s % 3600) / 60, sec = s % 60
         func two(_ n: Int) -> String { n < 10 ? "0\(n)" : "\(n)" }
         return h > 0 ? "\(h):\(two(m)):\(two(sec))" : "\(m):\(two(sec))"
@@ -61,6 +84,14 @@ public struct LibraryIndex: Codable, Equatable, Sendable {
 
     public init(records: [GenerationRecord] = []) {
         self.records = records
+    }
+
+    private enum CodingKeys: String, CodingKey { case records }
+
+    /// One damaged entry doesn't take the others with it.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        records = try c.decode([Lossy<GenerationRecord>].self, forKey: .records).compactMap(\.value)
     }
 
     /// Newest first.
@@ -93,5 +124,24 @@ public struct LibraryIndex: Codable, Equatable, Sendable {
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try encoder.encode(self)
+    }
+}
+
+/// Decodes to nil instead of failing, so one bad entry in a list can be skipped.
+public struct Lossy<Value: Decodable>: Decodable {
+    public let value: Value?
+    public init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
+}
+
+public enum SafeFile {
+    /// Call before replacing a saved list. If the file there can't be read as that list, a copy is kept beside it
+    /// ("Name.json.unreadable"), so whatever was in it isn't lost for good.
+    public static func keepIfUnreadable<T: Decodable>(_ url: URL, as type: T.Type, decoder: JSONDecoder = JSONDecoder()) {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: url.path) else { return }
+        if let data = try? Data(contentsOf: url), (try? decoder.decode(type, from: data)) != nil { return }
+        let copy = url.appendingPathExtension("unreadable")
+        guard !fm.fileExists(atPath: copy.path) else { return }
+        try? fm.copyItem(at: url, to: copy)
     }
 }

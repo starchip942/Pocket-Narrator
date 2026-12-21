@@ -92,8 +92,7 @@ struct VoicePickerSheet: View {
                     .skyRow()
                 }
 
-                // VoxCPM2 has no speed control, so the slider is hidden while it's selected.
-                if browsing == nil, settings.selectedImportID != nil || settings.selectedModel != .voxcpm2 {
+                if browsing == nil, settings.selectedImportID != nil || settings.selectedModel.hasSpeedControl {
                     Section("Playback") {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
@@ -123,7 +122,7 @@ struct VoicePickerSheet: View {
                 }
             }
             .onAppear { shownModel = browsing ?? settings.selectedModel }
-            .onDisappear { clips.stop() }
+            .onDisappear { clips.stopSample() }
         }
     }
 

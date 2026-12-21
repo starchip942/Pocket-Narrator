@@ -17,16 +17,24 @@ final class BackgroundJob {
 
     /// The running BGContinuedProcessingTask (typed loosely so this class works on iOS 18).
     private var task: AnyObject?
+    /// The job being tracked. The system may start its task a little late, even after a short job is already done.
+    private var identifier: String?
+    private var wantsGPU = false
     private var title = ""
     private var onExpire: (() -> Void)?
 
+    /// True while the system lets this job use the GPU in the background.
+    var hasGPU: Bool { wantsGPU && task != nil }
+
     /// Starts tracking a job. Must be called right after the person tapped Play. Returns false if not available.
-    func start(title: String, totalParts: Int, onExpire: @escaping () -> Void) -> Bool {
+    /// `needsGPU`: the voice can't work without the GPU, so without that permission a background job is no use.
+    func start(title: String, totalParts: Int, needsGPU: Bool, onExpire: @escaping () -> Void) -> Bool {
         #if os(macOS)
         return false // a Mac app simply keeps running in the background
         #else
         guard #available(iOS 26, *) else { return false }
         finish(success: false)
+        if needsGPU, !BGTaskScheduler.supportedResources.contains(.gpu) { return false }
         // Registering an identifier the Info.plist doesn't allow crashes the app, so check first
         // (test copies such as the Swift Playgrounds one don't have the entry).
         let prefix = "\(Bundle.main.bundleIdentifier ?? "app").generation."
@@ -34,16 +42,16 @@ final class BackgroundJob {
         guard permitted.contains(prefix + "*") else { return false }
         let identifier = prefix + UUID().uuidString
         self.title = "Saving \u{201C}\(title)\u{201D}"
-        self.onExpire = onExpire
         let registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { [weak self] task in
             MainActor.assumeIsolated {
-                guard let task = task as? BGContinuedProcessingTask, let self else {
-                    task.setTaskCompleted(success: false)
+                // The job may have ended before the system got here: then there's nothing left to do.
+                guard let task = task as? BGContinuedProcessingTask, let self, self.identifier == identifier else {
+                    task.setTaskCompleted(success: true)
                     return
                 }
                 task.progress.totalUnitCount = Int64(max(totalParts, 1))
                 task.expirationHandler = { [weak self] in
-                    Task { @MainActor in self?.expired() }
+                    Task { @MainActor in self?.expired(identifier) }
                 }
                 self.task = task
             }
@@ -51,13 +59,15 @@ final class BackgroundJob {
         guard registered else { return false }
         let request = BGContinuedProcessingTaskRequest(identifier: identifier, title: self.title, subtitle: "Starting")
         request.strategy = .fail
-        if BGTaskScheduler.supportedResources.contains(.gpu) {
-            request.requiredResources = .gpu
-        }
+        if needsGPU { request.requiredResources = .gpu }
         do {
+            self.identifier = identifier
+            self.wantsGPU = needsGPU
+            self.onExpire = onExpire
             try BGTaskScheduler.shared.submit(request)
             return true
         } catch {
+            finish(success: false)
             return false
         }
         #endif
@@ -72,21 +82,29 @@ final class BackgroundJob {
         #endif
     }
 
+    /// Every task must be reported as completed, or the system may end the app.
     func finish(success: Bool) {
         #if os(iOS)
-        if #available(iOS 26, *), let task = task as? BGContinuedProcessingTask {
-            task.setTaskCompleted(success: success)
+        if #available(iOS 26, *) {
+            if let task = task as? BGContinuedProcessingTask {
+                task.setTaskCompleted(success: success)
+            } else if let identifier {
+                BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier) // it never started
+            }
         }
         #endif
         task = nil
+        identifier = nil
+        wantsGPU = false
         onExpire = nil
     }
 
     /// The person stopped it from the Live Activity, or the system needed the resources back.
-    private func expired() {
+    private func expired(_ expiredIdentifier: String) {
+        guard identifier == expiredIdentifier else { return }
         let handler = onExpire
-        task = nil
         onExpire = nil
-        handler?()
+        handler?() // stops the reading
+        finish(success: false)
     }
 }

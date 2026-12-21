@@ -12,16 +12,27 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# These jobs only read the code.
+permissions:
+  contents: read
+
 jobs:
   core-tests:
     name: Core logic tests (Linux, cheap)
     runs-on: ubuntu-24.04   # pinned: setup-swift doesn't support Ubuntu 26.04 yet (and Docker Hub pulls kept failing)
     steps:
-      - uses: actions/checkout@v4
-      - uses: swift-actions/setup-swift@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: swift-actions/setup-swift@7ca6abe6b3b0e8b5421b88be48feee39cbf52c6a # v2
         with:
           swift-version: "6.1"
+      # With the real file, the tests also check that LavaSR adds high sounds to Kokoro's voice and keeps pauses silent.
+      - name: Fetch LavaSR
+        run: python3 scripts/fetch_kokoro.py --lavasr
       - name: swift test
+        env:
+          LAVASR_FILE: ${{ github.workspace }}/BundledModels/Kokoro/lavasr.safetensors
         run: swift test --package-path Packages/TTSCore
 
   ios:
@@ -30,10 +41,12 @@ jobs:
     runs-on: macos-26   # Xcode 26, iOS 26 SDK. Pinned so a new default image can't change the build
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Cache bundled Kokoro model
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: BundledModels
           key: kokoro-bundle-${{ hashFiles('scripts/fetch_kokoro.py') }}
@@ -42,22 +55,22 @@ jobs:
         run: python3 scripts/fetch_kokoro.py
 
       - name: Cache Swift packages
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: build/SourcePackages
           key: spm-${{ hashFiles('project.yml') }}
 
       - name: Generate Xcode project
         run: |
-          brew install xcodegen
-          xcodegen generate
+          scripts/install_xcodegen.sh
+          build/tools/xcodegen/bin/xcodegen generate
 
       - name: Build and screenshot in the simulator
         run: scripts/ci_simulator.sh
 
       - name: Upload screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: screenshots
           path: build/screenshots
@@ -71,10 +84,12 @@ jobs:
     runs-on: macos-26   # Xcode 26 with the macOS 26 SDK
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Cache bundled Kokoro model
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: BundledModels
           key: kokoro-bundle-${{ hashFiles('scripts/fetch_kokoro.py') }}
@@ -84,8 +99,8 @@ jobs:
 
       - name: Generate Xcode project
         run: |
-          brew install xcodegen
-          xcodegen generate
+          scripts/install_xcodegen.sh
+          build/tools/xcodegen/bin/xcodegen generate
 
       - name: Build the Mac app (unsigned)
         run: |
@@ -112,7 +127,7 @@ jobs:
 
       - name: Upload Mac screenshots and log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mac-screenshots
           path: |

@@ -14,7 +14,7 @@ final class AppSettings {
         speed = defaults.object(forKey: Keys.speed) as? Double ?? 1.0
         exportFormat = AudioExporter.usable(defaults.string(forKey: Keys.export).flatMap(ExportFormat.init(rawValue:)) ?? .default)
         wifiOnlyDownloads = defaults.object(forKey: Keys.wifiOnly) as? Bool ?? true
-        playWhileGenerating = defaults.object(forKey: Keys.playWhileGenerating) as? Bool ?? false
+        startedWithProDefault = defaults.bool(forKey: Keys.proDefault)
         hasSeenOnboarding = defaults.bool(forKey: Keys.onboarding)
         favoriteVoices = defaults.stringArray(forKey: Keys.favorites) ?? []
         recentVoices = defaults.stringArray(forKey: Keys.recents) ?? []
@@ -57,6 +57,11 @@ final class AppSettings {
 
     /// Unused tries per model are capped, so a long run of ads can't be stored up.
     static let maxStoredCredits = 3
+
+    /// No more ads to watch for this model until a try is used: another one would give nothing.
+    func hasAllTries(for model: ModelID) -> Bool { (trialCredits[model] ?? 0) >= Self.maxStoredCredits }
+    func addTry(for model: ModelID) { trialCredits[model] = Self.clampCredits((trialCredits[model] ?? 0) + 1) }
+
     private static func clampCredits(_ n: Int) -> Int { min(max(n, 0), maxStoredCredits) }
 
     var selectedModel: ModelID {
@@ -95,10 +100,9 @@ final class AppSettings {
         didSet { defaults.set(wifiOnlyDownloads, forKey: Keys.wifiOnly) }
     }
 
-    /// Off (default): make the whole reading first, then play it in one go.
-    /// On: start playing the first part while the rest is still being made.
-    var playWhileGenerating: Bool {
-        didSet { defaults.set(playWhileGenerating, forKey: Keys.playWhileGenerating) }
+    /// Pro's best model was chosen for the person once, when it was first ready. After that it's up to them.
+    var startedWithProDefault: Bool {
+        didSet { defaults.set(startedWithProDefault, forKey: Keys.proDefault) }
     }
 
     var hasSeenOnboarding: Bool {
@@ -162,7 +166,7 @@ final class AppSettings {
 
     /// FP16 unless the user picked something else (spec §3).
     func precision(for model: ModelID) -> Precision {
-        // A saved precision the model doesn't have (Kokoro FP16, from older builds) falls back to the default.
+        // A saved precision the model doesn't have falls back to the default.
         if let saved = precisions[model], ModelCatalog.variant(model, saved) != nil { return saved }
         return ModelCatalog.defaultPrecision(for: model)
     }
@@ -194,6 +198,7 @@ final class AppSettings {
         switch model {
         case .kokoro: return 120
         case .zonos3Mini: return 25
+        case .caramel2: return 14
         case .voxcpm2: return 12
         }
     }
@@ -203,8 +208,7 @@ final class AppSettings {
         static let speed = "speed"
         static let export = "exportFormat"
         static let wifiOnly = "wifiOnlyDownloads"
-        // New key: the default changed to "play when it's done", so older test installs start from that too.
-        static let playWhileGenerating = "streamWhileGenerating"
+        static let proDefault = "startedWithProDefault"
         static let onboarding = "hasSeenOnboarding"
         static let favorites = "favoriteVoices"
         static let recents = "recentVoices"

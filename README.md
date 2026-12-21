@@ -26,7 +26,7 @@ voice, get a reading saved to the Library and exportable.
 
 - **Free:** Kokoro, all 54 voices, up to **5,000 characters per reading, no ads**.
 - **Pro:** $4.99/month or $29.99/year, with **Apple's own 1-week free trial** (introductory offer, so it can't be
-  cheated by changing the device clock). Pro = VoxCPM2 voices, no length limit, your own voice (record 10 to 30
+  cheated by changing the device clock). Pro = Caramel 2 and VoxCPM2 voices, no length limit, your own voice (record 10 to 30
   seconds), import voice models (Hugging Face link or files), the reading queue.
 - **Rewarded ad (iOS only):** watch one ad = one Pro try, up to 500 characters. The owner chose to keep this in 1.0.
 - Product IDs: `com.metesahin.pocketnarrator.pro.monthly`, `com.metesahin.pocketnarrator.pro.yearly`.
@@ -38,13 +38,20 @@ voice, get a reading saved to the Library and exportable.
 - **Kokoro** (free): the full Kokoro v1.0 ONNX model (csukuangfj/kokoro-multi-lang-v1_0, rev f7b96bb6…; the
   int8 file comes from the int8 repo, rev 57adb37…), run by sherpa-onnx 2.0.4 **on the CPU only** (owner chose no
   GPU). Default voice **Adam (am_adam)**. Voice list = sherpa-onnx's fixed 54-speaker order.
-  - FP32 is the default on every device and installs with the app as an **essential Apple-hosted asset pack**,
-    so it can still be deleted. FP16 and 8-bit ("FP8 (Compact)") are optional on-demand packs.
-  - Packs: `KokoroFP32` (essential), `KokoroFP16`, `KokoroINT8` (on demand). Files inside:
+  - FP16 is the default on every device (it sounds the same as FP32, docs/KOKORO-QUALITY.md) and installs with the
+    app as an **essential Apple-hosted asset pack**, so it can still be deleted. FP32 and 8-bit ("FP8 (Compact)") are optional on-demand packs.
+  - Packs: `KokoroFP16` (essential), `KokoroFP32`, `KokoroINT8` (on demand). Files inside:
     `KokoroFP32/model.onnx`, `KokoroFP16/model.fp16.onnx`, `KokoroINT8/model.int8.onnx`. All three are uploaded
-    and processed in App Store Connect. Re-run the "Asset packs" workflow only if a model file changes.
-  - Voices (voices.bin), tokens.txt and the word guesser are bundled in the app (`BundledModels/Kokoro`, made by
+    and processed in App Store Connect. **Re-run the "Asset packs" workflow
+    once**: FP16 became the essential pack on Dec 21, 2026, and until then new installs still get FP32 (the app uses
+    whichever is there).
+  - Kokoro makes 24 kHz audio; LavaSR (`TTSCore/VoiceUpscaler.swift`, 28 MB, CPU) then adds the high sounds it lacks (the owner compared by ear and chose it),
+    so readings are 48 kHz. See docs/KOKORO-QUALITY.md. `fetch_kokoro.py` gets it for every build, the TestFlight
+    workflow stops if it's missing, CI tests it with the real weights, and `make_samples.py kokoro` uses it too.
+  - Voices (voices.bin), tokens.txt, LavaSR and the word guesser are bundled in the app (`BundledModels/Kokoro`, made by
     `scripts/fetch_kokoro.py`, not in git).
+- **Caramel 2** (Pro, the default Pro model, listed first): naklecha/caramel-2 by Cloudy, BF16, 2.4 GB, 48 kHz, run by
+  our own Swift port (`Packages/CaramelTTS`). 2 speakers × 6 tones. Keep its NOTICE and the credit to Cloudy.
 - **VoxCPM2** (Pro): MLX (int8 or bf16), 8 preset voices cloned from bundled clips. Default voice **Arthur**.
 - **Imports** (Pro): English Piper voices (sherpa-onnx) from a Hugging Face link or files.
 - **ZONOS3-Mini is removed from 1.0** (its package is macOS-only and conflicts with speech-swift). The code is
@@ -74,13 +81,13 @@ Files: `App/Engine/KokoroEngine.swift`, `App/Engine/WordGuesser.swift`, `TTSCore
 - Bottom tab bar on iPhone/iPad: **Create, Voices, Library, Settings**. Sidebar on Mac. The tab bar sits *below*
   the content in a VStack (not `safeAreaInset`), which fixed lists bouncing back before their last rows.
 - Pro mark: a faceted gold gem (`App/Views/ProGem.swift`), not a square.
-- Voices tab: Kokoro and VoxCPM2 are collapsed rows that expand downward when tapped. No taglines.
+- Voices tab: each model is a collapsed row that expands downward when tapped. No taglines.
 - Pro page: no "Works here" device section, no "Pro isn't offered here" gate. Pro is always buyable.
   "Import voice models" is listed as a benefit.
 - Copy: say private, "No filters", "Free & Unlimited". **Never say "on device"** in UI or marketing. No hype, no
   exclamation marks, no em dashes, no AI-sounding filler. Short labels.
 - Precision labels: "FP32 (Highest Quality)", "FP16 (High Quality)", "FP8 (Compact)".
-- MP3 is the default export. Readings are fully made, then played ("play while it's being made" is off by default).
+- MP3 is the default export. Readings are fully made, then played. "Play while it's being made" was removed on Dec 21, 2026.
 - No account system. Translation/transcription are 2.0 ideas: don't build or advertise them.
 
 ## 4. Identity and accounts
@@ -108,9 +115,9 @@ project.yml          XcodeGen. Targets: OfflineVoices (iOS app), PocketNarratorM
                      AssetDownloader / AssetDownloaderMac (Background Assets extensions). .xcodeproj not committed.
 App/
   OfflineVoicesApp.swift   app entry, tab layout (VStack + AppTabBar)
-  Engine/   SpeechEngine protocol; KokoroEngine (sherpa-onnx), VoxCPM2Engine (MLX), PiperEngine (imports),
+  Engine/   SpeechEngine protocol; KokoroEngine (sherpa-onnx), Caramel2Engine and VoxCPM2Engine (MLX), PiperEngine (imports),
             Zonos3Engine (not compiled in 1.0); WordGuesser (misaki + BART), GenerationController (runs one engine
-            at a time, chunking, PauseShaper, queue), SpeechPlayer, AudioExporter (MP3/AAC/ALAC/WAV),
+            at a time, chunking, PauseShaper, queue), AudioExporter (MP3/AAC/ALAC/WAV),
             BackgroundJob, NowPlaying, VoiceRecording + RecordingTranscriber (your own voice)
   Stores/   ModelStore (asset packs: waitForPacks, refreshPacks, downloadPack, delete via AssetPackManager),
             DownloadManager (VoxCPM2/import downloads, SHA-256), ProStore (StoreKit 2), AdsManager (AdMob + UMP +
@@ -121,6 +128,7 @@ App/
             MyModelsView, VoicePickerSheet, OnboardingView, AcknowledgementsView, AppTabBar, StarfieldView,
             Components (StarryScreen, ProDiamondButton)
 Extensions/AssetDownloader/   StoreDownloaderExtension (shouldDownload = true) + entitlements
+Packages/CaramelTTS/  Caramel 2 in Swift (MLX). Also builds on Linux, where it can be tested without a Mac
 Packages/TTSCore/   Pure Swift logic with tests: Access (limits), ModelCatalog (models, precisions, asset packs),
                     MisakiG2P, PauseShaper, TextChunker, TextNormalizer, PiperWords, Imports, HubImport,
                     Library (records/index.json), RemoteFiles, AudioMath, DeviceCapability, SizeFormatter
@@ -169,7 +177,7 @@ Local checks without a Mac: `swift test` in `Packages/TTSCore` (Linux Swift 6.4.
 ### Repo visibility
 
 The repo was public for a while so macOS runners were free (GitHub billing had blocked paid macOS minutes). On
-Dec 21 the owner made it **private** again. Private repos pay for macOS minutes, so the TestFlight, simulator and
+Dec 21 the owner meant to make it **private** again (GitHub still showed it as public that evening: check). Private repos pay for macOS minutes, so the TestFlight, simulator and
 store-shots workflows may fail to start until GitHub billing works. If that happens, tell the owner in plain words:
 fix billing at github.com/settings/billing, or make the repo public again. The Ubuntu-only workflow
 (app-store-setup.yml) still works on free private minutes.
@@ -211,7 +219,7 @@ Agent's part:
    SKAdNetwork IDs to project.yml (only cstr6suwn9 is there now).
 2. After the phone is entered: re-run `setup_listing.py` so it fills review contact name, email and notes
    (it failed before because the phone is required).
-3. Final release build (build 21+), includes the Settings note fix ("Highest Quality sounds best. Compact uses
+3. Final release build (build 21+), made with the TestFlight workflow's **"Pro test switch" box OFF**; includes the Settings note fix ("Highest Quality sounds best. Compact uses
    less space and memory."). Attach it to version 1.0.0 via the API, check everything, then the **owner** presses
    Submit for Review (with the subscriptions added to the submission).
 4. Mac app release comes later (Mac builds already pass Apple's checks).
@@ -224,4 +232,12 @@ Agent's part:
   detail GET can return null data (POST it instead); contactPhone is required with a + country code.
 - The StoreDemo hooks are `#if DEBUG` only; release builds ignore them.
 - Old mockup screenshots in earlier sessions showed ZONOS3-Mini and "10,000" characters: never use them.
+- Private data (draft, queue, custom voices, recordings) lives in Application Support/Private, kept out of backups.
+- `PiperFileCheck` must run before sherpa-onnx opens an imported voice: sherpa calls `_Exit` on files it can't use.
+- Caramel 2 and VoxCPM2 must not use the GPU in the background (MLX throws where nothing can catch it): see `synthesizePart`.
+- `LibraryStore` never deletes audio without a `.making` marker. Don't bring back "remove everything not in the index".
+- After an MLX error inside `withError`, arrays are empty and reading one (`asArray`) crashes: call `errors.check()` first
+  (see CaramelModel).
+- The Pro page counts its voices from VoiceCatalog (10 now). `docs/store/review-pro.png` still says 33: remake it
+  (store-shots).
 - The owner's memory note about Pocket Narrator may still say an old free limit; the truth is 5,000 per reading.

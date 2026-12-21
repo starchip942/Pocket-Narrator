@@ -20,15 +20,17 @@ settings:
 packages:
   TTSCore:
     path: Packages/TTSCore
+  CaramelTTS:
+    path: Packages/CaramelTTS   # our Swift port of Caramel 2 (Pro). Uses the same mlx-swift 0.31.x as speech-swift
   speech-swift:
     url: https://github.com/soniqo/speech-swift   # Apache-2.0: Kokoro's word guesser and the VoxCPM2 (MLX) engine
     revision: e2fbb6d3de66ab5cb60440608ce1567e12778e87
   GoogleMobileAds:
     url: https://github.com/googleads/swift-package-manager-google-mobile-ads
-    from: "12.0.0"
+    exactVersion: "12.14.0"
   GoogleUserMessagingPlatform:
     url: https://github.com/googleads/swift-package-manager-google-user-messaging-platform
-    from: "3.0.0"
+    exactVersion: "3.1.0"
   # --- Pro model engines (docs/PRO-MODELS.md) ---
   # ZONOS3-Mini: OFF for now. Its Swift port (xocialize/mlx-zonos3-tts-swift) is macOS-only and needs a fork of
   # mlx-swift (>= 0.32.4), while speech-swift pins ml-explore/mlx-swift 0.31.x through mlx-swift-lm 3.31.4.
@@ -74,6 +76,7 @@ targets:
         product: KokoroTTS
       - package: speech-swift
         product: VoxCPM2TTS
+      - package: CaramelTTS
       - package: GoogleMobileAds
       - package: GoogleUserMessagingPlatform
       - target: AssetDownloader
@@ -101,7 +104,7 @@ targets:
           - $(PRODUCT_BUNDLE_IDENTIFIER).generation.*
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
-        # Kokoro's versions are Apple-hosted asset packs; FP32 installs with the app (scripts/make_asset_packs.py).
+        # Kokoro's versions are Apple-hosted asset packs; FP16 installs with the app (scripts/make_asset_packs.py).
         BAAppGroupID: group.com.metesahin.pocketnarrator
         BAHasManagedAssetPacks: true
         BAUsesAppleHosting: true
@@ -131,6 +134,8 @@ targets:
         ENABLE_PREVIEWS: YES
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: App/OfflineVoices.entitlements
+        # PN_FLAGS=TEST_UNLOCK (TestFlight workflow) adds the "Unlock Pro" test switch. Empty otherwise.
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) $(PN_FLAGS)
         DEVELOPMENT_TEAM: "C295W4CBW6"
 
   # Native Mac app: the same SwiftUI code (iOS-only bits are behind #if os(iOS)), a sidebar instead of the tab bar,
@@ -166,6 +171,7 @@ targets:
         product: KokoroTTS
       - package: speech-swift
         product: VoxCPM2TTS
+      - package: CaramelTTS
       - package: sherpa-onnx
         product: sherpa-onnx
       - package: LAME
@@ -184,7 +190,7 @@ targets:
         LSApplicationCategoryType: public.app-category.productivity
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
         ITSAppUsesNonExemptEncryption: false
-        # Kokoro's versions are Apple-hosted asset packs; FP32 installs with the app (scripts/make_asset_packs.py).
+        # Kokoro's versions are Apple-hosted asset packs; FP16 installs with the app (scripts/make_asset_packs.py).
         BAAppGroupID: group.com.metesahin.pocketnarrator
         BAHasManagedAssetPacks: true
         BAUsesAppleHosting: true
@@ -197,6 +203,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: App/PocketNarratorMac.entitlements
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) $(PN_FLAGS)
         ENABLE_HARDENED_RUNTIME: YES
         # Apple silicon only: MLX needs it, and Kokoro's code uses Float16, which Intel Macs can't compile.
         ARCHS: arm64

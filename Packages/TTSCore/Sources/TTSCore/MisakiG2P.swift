@@ -77,7 +77,9 @@ public final class MisakiG2P: @unchecked Sendable {
             if c.isWhitespace { i = text.index(after: i); continue }
             var j = text.index(after: i)
             var punct = false
-            if isWordChar(c) {
+            if let end = dottedInitials(in: text, from: i) {
+                j = end
+            } else if isWordChar(c) {
                 // Letters and digits, with apostrophes or hyphens inside ("don't", "well-known", "o'clock").
                 while j < text.endIndex {
                     let d = text[j]
@@ -102,6 +104,29 @@ public final class MisakiG2P: @unchecked Sendable {
             i = j
         }
         return tokens
+    }
+
+    /// "U.S.A.", "a.m.", "J.R.R.": one word to spell, not letters with full stops between them. The last dot is left
+    /// as a full stop when a sentence seems to end there. Nil when there are no initials at `start`.
+    static func dottedInitials(in text: String, from start: String.Index) -> String.Index? {
+        var i = start, letters = 0
+        var last: Character = " "
+        while i < text.endIndex, text[i].isLetter {
+            let dot = text.index(after: i)
+            last = text[i]
+            letters += 1
+            guard dot < text.endIndex, text[dot] == "." else {
+                // "U.S" without a last dot; anything longer after a dot ("e.com") isn't initials.
+                return letters >= 2 && (dot == text.endIndex || !(text[dot].isLetter || text[dot].isNumber)) ? dot : nil
+            }
+            i = text.index(after: dot)
+        }
+        guard letters >= 2, i == text.endIndex || !text[i].isNumber else { return nil }
+        let withoutDot = text.index(before: i)
+        // What follows decides: "p.m. Then" ends a sentence, "9 a.m. sharp" and "U.S. Army" don't.
+        guard let next = text[i...].first(where: { !$0.isWhitespace }), !text[i...].prefix(while: \.isWhitespace).contains(where: \.isNewline)
+        else { return withoutDot }
+        return last.isLowercase && next.isUppercase ? withoutDot : i
     }
 
     /// Kokoro sounds for `text`. `tags` gives a Penn tag per token from `tokenize` (or nil for none).
@@ -140,7 +165,13 @@ public final class MisakiG2P: @unchecked Sendable {
     static func join(_ range: Range<Int>, _ tokens: [Token], _ sounds: [String],
                      placed: ((Int, Int, Int) -> Void)? = nil) -> String {
         var out = ""
-        for index in range where !sounds[index].isEmpty || tokens[index].spaceAfter {
+        for index in range {
+            // A sign that isn't spoken ("and/or", "3–7") still separates the words around it.
+            if sounds[index].isEmpty, !tokens[index].spaceAfter {
+                if tokens[index].isPunctuation, index > range.lowerBound, !tokens[index - 1].isPunctuation,
+                   index + 1 < range.upperBound, !tokens[index + 1].isPunctuation, !out.isEmpty, out.last != " " { out += " " }
+                continue
+            }
             let start = out.count
             out += sounds[index]
             if !sounds[index].isEmpty { placed?(index, start, out.count) }

@@ -13,14 +13,20 @@ on:
           - setup_listing.py
           - upload_screenshots.py
 
+# These jobs only read the code.
+permissions:
+  contents: read
+
 jobs:
   setup:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Python tools
-        run: pip install --quiet pyjwt cryptography pillow
+        run: pip install --quiet pyjwt==2.15.1 cryptography==51.0.1 pillow==13.0.0
       - name: Run ${{ inputs.script }}
         env:
           ASC_KEY_ID: CQ3R5ZPBYV

@@ -113,8 +113,27 @@ enum AppPaths {
     /// The English lexicon Piper voices read with (downloaded once, with the first Piper import).
     static var sharedLexicon: URL { imports.appendingPathComponent("lexicon-en-us.txt") }
 
-    /// Custom voices made from recordings. Small, and not re-creatable without the recording: backed up.
-    static var customVoices: URL { applicationSupport.appendingPathComponent("CustomVoices.json") }
-    /// The recordings "Your voices" are made from (VoxCPM2 speaks from them). Backed up with the voices.
-    static var voiceRecordings: URL { applicationSupport.appendingPathComponent("VoiceRecordings", isDirectory: true) }
+    /// What the person typed or recorded: Application Support/Private/. The app and the privacy policy promise it stays
+    /// on this device, so it's kept out of iCloud and computer backups.
+    static let privateData: URL = {
+        let fm = FileManager.default
+        let url = applicationSupport.appendingPathComponent("Private", isDirectory: true)
+        try? fm.createDirectory(at: url, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var mutable = url
+        try? mutable.setResourceValues(values)
+        // Older versions kept these one level up, where backups include them.
+        for name in ["Draft.txt", "Queue.json", "CustomVoices.json", "VoiceRecordings"] {
+            let old = applicationSupport.appendingPathComponent(name), new = url.appendingPathComponent(name)
+            if fm.fileExists(atPath: old.path), !fm.fileExists(atPath: new.path) { try? fm.moveItem(at: old, to: new) }
+        }
+        return url
+    }()
+
+    static var draft: URL { privateData.appendingPathComponent("Draft.txt") }
+    static var queue: URL { privateData.appendingPathComponent("Queue.json") }
+    /// Custom voices made from recordings, and the recordings themselves (VoxCPM2 speaks from them).
+    static var customVoices: URL { privateData.appendingPathComponent("CustomVoices.json") }
+    static var voiceRecordings: URL { privateData.appendingPathComponent("VoiceRecordings", isDirectory: true) }
 }

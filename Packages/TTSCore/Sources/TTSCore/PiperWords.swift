@@ -47,6 +47,12 @@ public enum PiperWords {
         var i = text.startIndex
         while i < text.endIndex {
             guard text[i].isLetter else { out.append(text[i]); i = text.index(after: i); continue }
+            // "p.m." and "U.S.A." are letters to spell, not one-letter sentences.
+            if let end = MisakiG2P.dottedInitials(in: text, from: i) {
+                out += text[i..<end].filter(\.isLetter).map(String.init).joined(separator: " ")
+                i = end
+                continue
+            }
             var j = i
             while j < text.endIndex, text[j].isLetter || (text[j] == "'" && text.index(after: j) < text.endIndex
                                                            && text[text.index(after: j)].isLetter) {

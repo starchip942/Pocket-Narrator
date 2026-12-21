@@ -5,42 +5,248 @@ import Foundation
 /// before it's split into parts; the Library keeps the original text.
 public enum TextNormalizer {
     public static func normalize(_ text: String) -> String {
-        var s = text
+        var s = asciiDigits(text)
         s = replaceAbbreviations(s)
-        s = replace(s, #"([$£€])\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?!\d)(\s?(?:million|billion|trillion)\b)?"#) { m in
-            let symbol = m[1]!, whole = digits(m[2]!), cents = m[3], scale = m[4]?.trimmingCharacters(in: .whitespaces)
+        s = replaceAddresses(s)
+        s = replacePhoneNumbersAndDates(s)
+        s = replaceRangesAndFractions(s)
+        s = replaceMoney(s)
+        s = replace(s, #"(?<![\w.])-(?=\d|\.\d)"#) { _ in "minus " }
+        s = replaceTimes(s)
+        s = replaceUnits(s)
+        s = replace(s, #"\b(\d+)(st|nd|rd|th)\b"#) { m in
+            if let n = Int(m[1]!) { return ordinalWords(n) }
+            return digitWords(String(m[1]!.dropLast())) + " " + ordinalWords(Int(m[1]!.suffix(1)) ?? 0)
+        }
+        // "the 90s", "'80s" → "nineties", "eighties".
+        s = replace(s, #"(?<![\d.,:])(?:['’]|\b)([2-9]0)['’]?s\b"#) { m in pluralize(words(Int(m[1]!) ?? 0)) }
+        s = replace(s, #"(?<![\d.,])\b(1[1-9]\d{2}|20\d{2})(['’]?s)?\b(?![.,]\d)"#) { m in
+            guard let year = Int(m[1]!) else { return m[0]! }
+            let w = yearWords(year)
+            return m[2] == nil ? w : pluralize(w)
+        }
+        s = replace(s, #"\b911\b"#) { _ in "nine one one" }
+        // A digit against a letter ("MP3", "COVID19", "3D"): two words, or the number would never be read.
+        s = replace(s, #"(?<=[0-9])(?=[A-Za-z])|(?<=[A-Za-z])(?=[0-9])"#) { _ in " " }
+        s = replace(s, #"(?<![\w.])\.(\d+)\b"#) { m in "point " + digitWords(m[1]!) } // ".5"
+        s = replace(s, #"\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|\b\d+\.\d+\b|\b\d+\b"#) { m in numberWords(m[0]!) }
+        return replaceSymbols(s)
+    }
+
+    // MARK: Web and email addresses
+
+    private static func replaceAddresses(_ text: String) -> String {
+        func spoken(_ address: String) -> String {
+            var out = ""
+            for c in address {
+                switch c {
+                case ".": out += " dot "
+                case "@": out += " at "
+                case "/": out += " slash "
+                case "_": out += " underscore "
+                case "-": out += " dash "
+                case "?", "=", "&", "%", "#", "+", "~", ":": out += " "
+                default: out.append(c)
+                }
+            }
+            return out.split(separator: " ").joined(separator: " ")
+        }
+        var s = replace(text, #"\b[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b"#) { m in spoken(m[0]!) }
+        let domain = #"(?:[A-Za-z0-9-]+\.)+(?:com|org|net|edu|gov|io|co|app|dev|ai|tv|uk)\b"#
+        s = replace(s, #"(?<![\w@.])(?:https?://)(?:www\.)?([A-Za-z0-9][^\s<>"”)\]]*[A-Za-z0-9])/?"#) { m in spoken(m[1]!) }
+        s = replace(s, #"(?<![\w@.])(?:www\.)?("# + domain + #"(?:/[\w./?=&%#~+-]*[\w])?)/?(?![\w@])"#) { m in spoken(m[1]!) }
+        return s
+    }
+
+    // MARK: Phone numbers, dates and dotted numbers
+
+    private static let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
+                                 "October", "November", "December"]
+
+    private static func replacePhoneNumbersAndDates(_ text: String) -> String {
+        // Digit by digit, with a short pause between the groups.
+        func groups(_ parts: [String?]) -> String { parts.compactMap { $0 }.map(digitWords).joined(separator: ", ") }
+        var s = replace(text, #"(?<![\w+])\+(\d{1,3}(?:[ .-]?\(?\d{2,4}\)?){2,5})(?![\w-])"#) { m in
+            "plus " + groups(m[1]!.split(whereSeparator: { !$0.isNumber }).map(String.init))
+        }
+        s = replace(s, #"(?<![\w.,$£€-])(?:(\d)[-. ])?(?:\((\d{3})\)\s?|(\d{3})[-. ])(\d{3})[-. ](\d{4})(?![\w-]|[.,]\d)"#) { m in
+            groups([m[1], m[2] ?? m[3], m[4], m[5]])
+        }
+        s = replace(s, #"(?<![\w.,$£€/-])(\d{3})-(\d{4})(?![\w/-]|[.,]\d)"#) { m in
+            // "500-1000 words" is a range; "555-1234" is a phone number.
+            m[1]!.hasSuffix("0") && m[2]!.hasSuffix("0") ? m[0]! : groups([m[1], m[2]])
+        }
+        s = replace(s, #"(?<![\w.,-])(\d{4})-(\d{2})-(\d{2})(?![\w-])"#) { m in // 2026-01-15
+            guard let y = Int(m[1]!), let mo = Int(m[2]!), let d = Int(m[3]!), (1100...2099).contains(y),
+                  (1...12).contains(mo), (1...31).contains(d) else { return m[0]! }
+            return "\(months[mo - 1]) \(ordinalWords(d)), \(yearWords(y))"
+        }
+        s = replace(s, #"(?<![\d.,])(?<!\d )\b\d{1,3}(?: \d{3}){2,}\b(?! ?\d)"#) { m in m[0]!.replacingOccurrences(of: " ", with: "") } // 1 000 000
+        // Versions and network addresses ("2.0.1", "192.168.1.1").
+        s = replace(s, #"(?<![\d.])\d+(?:\.\d+){2,}(?!\d)"#) { m in
+            let parts = m[0]!.split(separator: ".").map(String.init)
+            // "1.000.000": dots between thousands.
+            if parts[0].count <= 3, parts.dropFirst().allSatisfy({ $0.count == 3 }), parts.last == "000" {
+                return numberWords(parts.joined())
+            }
+            if parts.count == 3, parts[2].count == 4, let d = Int(parts[0]), let mo = Int(parts[1]), let y = Int(parts[2]),
+               d <= 31, mo <= 31, (1100...2099).contains(y) { // 12.05.1999
+                return "\(words(d)) \(words(mo)) \(yearWords(y))"
+            }
+            return parts.map(numberWords).joined(separator: parts.count == 4 ? " dot " : " point ")
+        }
+        return s
+    }
+
+    // MARK: Ranges and fractions
+
+    private static let fractionCharacters: [Character: String] = [
+        "½": "1/2", "⅓": "1/3", "⅔": "2/3", "¼": "1/4", "¾": "3/4", "⅕": "1/5", "⅖": "2/5", "⅗": "3/5", "⅘": "4/5",
+        "⅙": "1/6", "⅚": "5/6", "⅛": "1/8", "⅜": "3/8", "⅝": "5/8", "⅞": "7/8",
+    ]
+
+    private static func replaceRangesAndFractions(_ text: String) -> String {
+        var s = text
+        if s.contains(where: { fractionCharacters[$0] != nil }) {
+            var out = ""
+            for c in s {
+                guard let f = fractionCharacters[c] else { out.append(c); continue }
+                if out.last?.isNumber == true { out.append(" ") }
+                out += f
+            }
+            s = out
+        }
+        s = replace(s, #"\b24/7\b"#) { _ in "twenty-four seven" }
+        // "1 1/2", "3/4", and scores out of 10 or 100. Not dates ("1/2/2026", "9/11").
+        s = replace(s, #"(?<![\w./,-])(?:(\d+)\s)?(\d{1,3})/(\d{1,3})(?![\w/]|[.,]\d)"#) { m in
+            guard let a = Int(m[2]!), let b = Int(m[3]!), a > 0 else { return m[0]! }
+            let whole = m[1].map { numberWords($0) + " and " } ?? ""
+            if a < b, let name = [2: ("half", "halves"), 3: ("third", "thirds"), 4: ("quarter", "quarters"), 5: ("fifth", "fifths"),
+                                  6: ("sixth", "sixths"), 8: ("eighth", "eighths"), 16: ("sixteenth", "sixteenths")][b] {
+                if !whole.isEmpty { return whole + (a == 1 ? (b == 8 ? "an " : "a ") + name.0 : words(a) + " " + name.1) }
+                return words(a) + " " + (a == 1 ? name.0 : name.1)
+            }
+            if a <= b, b == 10 || b == 100, m[1] == nil { return "\(words(a)) out of \(words(b))" }
+            return m[0]!
+        }
+        // "9am-5pm", "9:30–10:30", then plain numbers: "3–7", "10-15 minutes", "1990-2000". Not "1-2-3".
+        s = replace(s, #"(?<=\d0)(s)[-–—](?=\d)"#) { _ in "s to " } // "1920s-1930s"
+        s = replace(s, #"(?<=\d)(\s?(?:[AaPp]\.?[Mm]\.?|%))\s?[-–—]\s?(?=[$£€]?\d)"#) { m in m[1]! + " to " }
+        s = replace(s, #"(\b\d{1,2}:\d{2})\s?[-–—]\s?(?=\d{1,2}(?::\d{2}|\s?[AaPp]\.?[Mm]))"#) { m in m[1]! + " to " }
+        s = replace(s, #"(?<![\w/:–—-]|\d[.,])(\d+(?:[.,]\d+)*[KkMB]?)(?:-|\s?[–—]\s?)(?=[$£€]?\d+(?:[.,]\d+)*(?![\d/:]|[-–—]\d))"#) { m in
+            m[1]! + " to "
+        }
+        return s
+    }
+
+    // MARK: Money
+
+    private static let scaleNames = ["k": "thousand", "K": "thousand", "m": "million", "M": "million", "b": "billion",
+                                     "B": "billion", "bn": "billion", "Bn": "billion", "BN": "billion", "tn": "trillion", "T": "trillion"]
+
+    private static func replaceMoney(_ text: String) -> String {
+        // "50 €", "50€" → "€50".
+        var s = replace(text, #"(?<![\w.,$£€])(\d+(?:[.,]\d+)*)\s?([€£])(?!\s?\d)"#) { m in m[2]! + m[1]! }
+        s = replace(s, #"(?<![\w])(-)?([$£€])\s?(-)?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?:\s?(thousand|million|billion|trillion)\b|(bn|Bn|BN|tn|[kKmMbBT])\b)?"#) { m in
+            let minus = m[1] != nil || m[3] != nil ? "minus " : ""
+            let symbol = m[2]!, whole = digits(m[4]!), decimals = m[5]
+            // Too long for a number: read it digit by digit.
+            let wholeWords = whole.map(words) ?? digitWords(m[4]!)
             let unit: (String, String) = symbol == "£" ? ("pound", "pounds") : symbol == "€" ? ("euro", "euros") : ("dollar", "dollars")
-            if let scale {
-                // "$2.5 million" → "two point five million dollars"
-                let number = cents.map { "\(words(whole)) point \(digitWords($0))" } ?? words(whole)
-                return "\(number) \(scale) \(unit.1)"
+            if let scale = m[6] ?? m[7].flatMap({ scaleNames[$0] }) {
+                // "$2.5 million", "$2.5M" → "two point five million dollars"
+                return "\(minus)\(wholeWords)\(decimals.map { " point " + digitWords($0) } ?? "") \(scale) \(unit.1)"
             }
-            var out = "\(words(whole)) \(whole == 1 ? unit.0 : unit.1)"
-            if let cents, let c = Int(cents.count == 1 ? cents + "0" : cents), c > 0 {
-                out += " and \(words(c)) \(c == 1 ? "cent" : "cents")"
+            if let decimals, decimals.count > 2 { return "\(minus)\(wholeWords) point \(digitWords(decimals)) \(unit.1)" }
+            let cents = decimals.flatMap { Int($0.count == 1 ? $0 + "0" : $0) } ?? 0
+            let centWords = "\(words(cents)) \(symbol == "£" ? (cents == 1 ? "penny" : "pence") : (cents == 1 ? "cent" : "cents"))"
+            if whole == 0, cents > 0 { return minus + centWords }
+            return "\(minus)\(wholeWords) \(whole == 1 ? unit.0 : unit.1)" + (cents > 0 ? " and " + centWords : "")
+        }
+        return s
+    }
+
+    // MARK: Times
+
+    private static func replaceTimes(_ text: String) -> String {
+        // "9:05 pm", "6:30am", "5 p.m.", "5PM". The dots in "p.m." make the voices spell it instead of reading a word.
+        var s = replace(text, #"(?<![\w:.,])(\d{1,2})(?:[:.](\d{2}))?\s?([AaPp])(?:\.\s?[Mm]\b\.?|[Mm]\b)"#) { m in
+            guard let h = Int(m[1]!), let min = Int(m[2] ?? "0"), h < 24, min < 60, m[2] != nil || (1...12).contains(h) else {
+                return m[0]!
             }
-            return out
+            return "\(timeWords(h, min, oClock: false)) \(m[3]!.lowercased()).m."
         }
-        s = replace(s, #"(\d+(?:\.\d+)?)\s?%"#) { m in "\(numberWords(m[1]!)) percent" }
-        s = replace(s, #"\b(\d{1,2}):(\d{2})\s?([AaPp])\.?\s?[Mm]\.?(?=\W|$)"#) { m in
-            "\(timeWords(Int(m[1]!)!, Int(m[2]!)!, oClock: false)) \(m[3]!.lowercased() == "a" ? "a m" : "p m")"
+        // The full stop after "6:30am." is already there.
+        s = s.replacingOccurrences(of: ".m..", with: ".m.")
+        // "12:30:45", then plain clock times, then ratios ("16:9").
+        s = replace(s, #"(?<![\w:.,])(\d{1,2}):(\d{2}):(\d{2})\b(?![:.]?\d)"#) { m in
+            m[1...3].compactMap { Int($0 ?? "") }.map(words).joined(separator: " ")
         }
-        s = replace(s, #"\b(\d{1,2}):(\d{2})\b(?!:)"#) { m in
-            let h = Int(m[1]!)!, min = Int(m[2]!)!
-            guard h < 24, min < 60 else { return m[0]! }
+        s = replace(s, #"(?<![\w:.,])(\d{1,2}):(\d{2})\b(?![:.]?\d)"#) { m in
+            guard let h = Int(m[1]!), let min = Int(m[2]!), h < 24, min < 60 else { return m[0]! }
             return timeWords(h, min, oClock: true)
         }
-        s = replace(s, #"\b(\d+)(st|nd|rd|th)\b"#) { m in ordinalWords(Int(m[1]!) ?? 0) }
-        s = replace(s, #"(?<![\d.,])\b(1[1-9]\d{2}|20\d{2})s?\b(?![.,]\d)"#) { m in
-            let year = Int(m[1]!)!
-            let plural = m[0]!.hasSuffix("s")
-            let w = yearWords(year)
-            return plural ? pluralize(w) : w
+        return replace(s, #"(?<![\w:.,])(\d{1,3}):(\d{1,3})\b(?![:.]?\d)"#) { m in "\(m[1]!) to \(m[2]!)" }
+    }
+
+    // MARK: Units
+
+    /// Short form → (one, several). Read after a number, with or without a space.
+    private static let units: [String: (String, String)] = [
+        "km/h": ("kilometer per hour", "kilometers per hour"), "kph": ("kilometer per hour", "kilometers per hour"),
+        "mph": ("mile per hour", "miles per hour"), "km": ("kilometer", "kilometers"), "cm": ("centimeter", "centimeters"),
+        "mm": ("millimeter", "millimeters"), "kg": ("kilogram", "kilograms"), "mg": ("milligram", "milligrams"),
+        "ml": ("milliliter", "milliliters"), "mL": ("milliliter", "milliliters"), "lb": ("pound", "pounds"), "lbs": ("pound", "pounds"),
+        "oz": ("ounce", "ounces"), "ft": ("foot", "feet"), "kHz": ("kilohertz", "kilohertz"), "Hz": ("hertz", "hertz"),
+        "MHz": ("megahertz", "megahertz"), "GHz": ("gigahertz", "gigahertz"), "KB": ("kilobyte", "kilobytes"),
+        "MB": ("megabyte", "megabytes"), "GB": ("gigabyte", "gigabytes"), "TB": ("terabyte", "terabytes"),
+        "hr": ("hour", "hours"), "hrs": ("hour", "hours"), "min": ("minute", "minutes"), "mins": ("minute", "minutes"),
+        "sec": ("second", "seconds"), "secs": ("second", "seconds"), "kcal": ("kilocalorie", "kilocalories"),
+        "°C": ("degree Celsius", "degrees Celsius"), "°F": ("degree Fahrenheit", "degrees Fahrenheit"), "°": ("degree", "degrees"),
+    ]
+    /// These are also words or names when they stand alone, so only right against the number ("5m", not "5 m").
+    private static let attachedUnits: [String: (String, String)] = [
+        "m": ("meter", "meters"), "g": ("gram", "grams"), "h": ("hour", "hours"),
+        "k": ("thousand", "thousand"), "K": ("thousand", "thousand"), "M": ("million", "million"), "B": ("billion", "billion"),
+    ]
+
+    private static func replaceUnits(_ text: String) -> String {
+        let number = #"(?<![\w.,])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"#
+        func alternatives(_ d: [String: (String, String)]) -> String {
+            d.keys.sorted { ($0.count, $0) > ($1.count, $1) }.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|")
         }
-        s = replace(s, #"(?<![\w.])-(\d)"#) { m in "minus \(m[1]!)" }
-        s = replace(s, #"\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|\b\d+\.\d+\b|\b\d+\b"#) { m in numberWords(m[0]!) }
-        s = s.replacingOccurrences(of: " & ", with: " and ")
+        var s = replace(text, #"(?<![\w.])([3-8])['’]\s?(\d{1,2})(?:["”]|(?!\w))"#) { m in "\(m[1]!) foot \(m[2]!)" } // 5'10"
+        s = replace(s, #"(?<=\d)\s?[x×]\s?(?=\d)"#) { _ in " by " } // 1920x1080
+        s = replace(s, #"(?<=\d)x\b"#) { _ in " times" } // 3x faster
+        s = replace(s, number + #"\s?%"#) { m in "\(numberWords(m[1]!)) percent" }
+        s = replace(s, number + #"\s?("# + alternatives(units) + #")(?![\w/])"#) { m in
+            let unit = units[m[2]!]!
+            return "\(numberWords(m[1]!)) \(m[1]! == "1" ? unit.0 : unit.1)"
+        }
+        s = replace(s, number + "(" + alternatives(attachedUnits) + #")\b"#) { m in
+            if m[2] == "K", m[1] == "4" || m[1] == "8" { return "\(numberWords(m[1]!)) K" } // 4K video
+            let unit = attachedUnits[m[2]!]!
+            return "\(numberWords(m[1]!)) \(m[1]! == "1" ? unit.0 : unit.1)"
+        }
         return s
+    }
+
+    // MARK: Symbols
+
+    /// Signs the voices would silently skip. Runs of the same sign ("=====", "+++") are decoration and stay as they are.
+    private static func replaceSymbols(_ text: String) -> String {
+        var s = replace(text, #"\bAT&T\b"#) { _ in "A.T. and T" }
+        s = replace(s, #"(?<=\w)&(?=\w)|(?<=\s)&(?=\s)"#) { _ in " and " }
+        s = replace(s, #"(?<!\+)\+\+(?!\+)"#) { _ in " plus plus " }
+        s = replace(s, #"(?<!\+)\+(?!\+)"#) { _ in " plus " }
+        s = replace(s, #"(?<![=<>!])=(?!=)"#) { _ in " equals " }
+        s = replace(s, #"(?<!@)@(?!@)"#) { _ in " at " }
+        s = replace(s, "×") { _ in " times " }
+        s = replace(s, "÷") { _ in " divided by " }
+        s = replace(s, "°") { _ in " degrees " }
+        guard s != text else { return text }
+        s = replace(s, #"[ \t]{2,}"#) { _ in " " }
+        return replace(s, #" (?=[.,;:!?)])"#) { _ in "" }
     }
 
     // MARK: Short forms
@@ -50,7 +256,7 @@ public enum TextNormalizer {
         ("Jr", "Junior"), ("Sr", "Senior"), ("Mt", "Mount"), ("Capt", "Captain"), ("Gen", "General"),
     ]
     private static let phrases: [(String, String)] = [
-        (#"\be\.g\."#, "for example"), (#"\bi\.e\."#, "that is"), (#"\betc\."#, "et cetera"),
+        (#"\be\.g\."#, "for example"), (#"\bi\.e\."#, "that is"), (#"\b[Ee]tc\."#, "et cetera"),
         (#"\bvs\.?(?=\s)"#, "versus"), (#"\bapprox\."#, "approximately"),
     ]
 
@@ -59,15 +265,25 @@ public enum TextNormalizer {
         for (short, long) in titles {
             s = replace(s, #"\b\#(short)\.(?=\s)"#) { _ in long }
         }
-        // "St. Louis" → Saint, "Main St." → Street
+        // "Main St. We moved." → Street, with its full stop. "St. Louis", "in St. Louis", "Mount St. Helens" → Saint.
+        s = replace(s, #"(?<=[a-z0-9,] )([A-Z][a-z]+) St\.(?=\s+[A-Z])"#) { m in
+            saintPlaces.contains(m[1]!) ? m[0]! : m[1]! + " Street."
+        }
         s = replace(s, #"\bSt\.(?=\s+[A-Z])"#) { _ in "Saint" }
-        s = replace(s, #"\bSt\.(?=\s|$)"#) { _ in "Street" }
-        s = replace(s, #"\bNo\.\s?(?=\d)"#) { _ in "number " }
+        s = replace(s, #"\bSt\.(\s*$|\s*\n)?"#) { m in m[1].map { "Street." + $0 } ?? "Street" }
+        s = replace(s, #"\bNo\.\s?(?=\d)|(?<![\w&])#(?=\d)"#) { _ in "number " }
+        s = replace(s, #"(?<![\w~])~\s?(?=[$£€]?\d)"#) { _ in "about " }
         for (pattern, long) in phrases {
-            s = replace(s, pattern, options: [.caseInsensitive]) { _ in long }
+            // A short form that ends the sentence keeps the full stop.
+            s = replace(s, pattern + #"(?=(\s+[A-Z]|\s*$)?)"#, options: long == "et cetera" ? [] : [.caseInsensitive]) { m in
+                long == "et cetera" && m[1] != nil ? long + "." : long
+            }
         }
         return s
     }
+
+    private static let saintPlaces: Set<String> = ["In", "At", "To", "From", "Of", "And", "The", "Mount", "Port", "Fort", "East", "West",
+                                                   "North", "South", "Saint", "Lake", "Visit", "Near", "Cape"]
 
     // MARK: Numbers to words
 
@@ -143,7 +359,21 @@ public enum TextNormalizer {
         return words(hour) + " " + words(minute)
     }
 
-    private static func digits(_ s: String) -> Int { Int(s.replacingOccurrences(of: ",", with: "")) ?? 0 }
+    private static func digits(_ s: String) -> Int? { Int(s.replacingOccurrences(of: ",", with: "")) }
+
+    /// Digits from other scripts ("١٢:٣٠", "１２") become 0-9. Patterns below match them, but Swift's `Int` doesn't
+    /// read them, and neither do the voices.
+    static func asciiDigits(_ text: String) -> String {
+        func digit(_ s: Unicode.Scalar) -> Unicode.Scalar? {
+            guard !s.isASCII, s.properties.generalCategory == .decimalNumber, let v = s.properties.numericValue,
+                  (0...9).contains(v) else { return nil }
+            return Unicode.Scalar(UInt8(48 + Int(v)))
+        }
+        guard text.unicodeScalars.contains(where: { digit($0) != nil }) else { return text }
+        var out = String.UnicodeScalarView()
+        for s in text.unicodeScalars { out.append(digit(s) ?? s) }
+        return String(out)
+    }
 
     // MARK: Regex helper
 

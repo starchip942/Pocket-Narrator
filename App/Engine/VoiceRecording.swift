@@ -49,7 +49,9 @@ enum AudioLoader {
 final class VoiceRecorder {
     static let maxSeconds: TimeInterval = CustomVoice.maxSeconds
 
-    private(set) var isRecording = false
+    private(set) var isRecording = false { didSet { Self.isActive = isRecording } }
+    /// True while any recording is running: nothing may play over it.
+    private(set) static var isActive = false
     private(set) var elapsed: TimeInterval = 0
     /// Length of the finished recording.
     private(set) var recordedSeconds: TimeInterval = 0
@@ -59,8 +61,12 @@ final class VoiceRecorder {
 
     private var recorder: AVAudioRecorder?
     private var timer: Timer?
+    private var starting = false
 
     func start() async {
+        guard !isRecording, !starting else { return } // a second tap while iOS asks for the microphone
+        starting = true
+        defer { starting = false }
         message = nil
         guard await AVAudioApplication.requestRecordPermission() else {
             message = "Microphone access is off. Turn it on in Settings > Privacy & Security > Microphone."

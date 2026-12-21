@@ -5,7 +5,7 @@ import TTSCore
 import LAME
 #endif
 
-/// Converts a lossless generation (.caf, float32) into the user's export format (spec §6).
+/// Converts a lossless generation (.caf) into the user's export format (spec §6).
 /// Streams in one-second blocks, so even hours of audio use little memory.
 enum AudioExporter {
     /// Formats this build can write. MP3 needs the LAME library (in the full app; not in the Playgrounds copy).

@@ -11,26 +11,70 @@ final class LibraryStore {
 
     private var indexURL: URL { AppPaths.generations.appendingPathComponent("index.json") }
 
-    init() {
-        if let data = try? Data(contentsOf: indexURL), let loaded = try? LibraryIndex.decode(data) {
-            // Drop entries whose audio file is gone.
-            index = LibraryIndex(records: loaded.records.filter {
-                FileManager.default.fileExists(atPath: fileURL(for: $0).path)
-            })
-        }
-        removeOrphans()
-    }
+    /// False while the saved list exists but can't be read yet (a locked device). Nothing is deleted or replaced then.
+    private var loaded = false
 
-    /// Audio left by a reading that never finished saving (the app was closed mid-way): not in the Library,
-    /// so nobody could see or delete it. Nothing is being written at launch, so it's safe to remove.
-    private func removeOrphans() {
-        let known = Set(index.records.map(\.fileName))
-        let files = (try? FileManager.default.contentsOfDirectory(atPath: AppPaths.generations.path)) ?? []
-        for name in files where name.hasSuffix(".caf") && !known.contains(name) {
-            try? FileManager.default.removeItem(at: AppPaths.generations.appendingPathComponent(name))
-        }
+    init() {
+        load()
+        if loaded { tidyUp() }
         // Exported copies from last time (already shared or saved; the originals stay in the Library).
         try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appendingPathComponent("Exports"))
+    }
+
+    private func load() {
+        guard FileManager.default.fileExists(atPath: indexURL.path) else { loaded = true; return }
+        guard let data = try? Data(contentsOf: indexURL) else { return }
+        if let saved = try? LibraryIndex.decode(data) {
+            // Drop entries whose audio file is gone; keep anything made since the app opened.
+            let made = Set(index.records.map(\.id))
+            index.records += saved.records.filter {
+                !made.contains($0.id) && FileManager.default.fileExists(atPath: fileURL(for: $0).path)
+            }
+        } else {
+            // Damaged: keep a copy. tidyUp puts the recordings back in the list.
+            let copy = indexURL.appendingPathExtension("unreadable")
+            try? FileManager.default.removeItem(at: copy)
+            try? FileManager.default.copyItem(at: indexURL, to: copy)
+        }
+        loaded = true
+    }
+
+    /// Audio files that aren't in the list. One that was still being made when the app closed is removed (its marker
+    /// is there, see `begin`). Any other is a finished recording whose entry was lost, so it goes back in the Library.
+    private func tidyUp() {
+        let fm = FileManager.default
+        let known = Set(index.records.map(\.fileName))
+        let names = (try? fm.contentsOfDirectory(atPath: AppPaths.generations.path)) ?? []
+        var recovered = false
+        for name in names where name.hasSuffix(".caf") && !known.contains(name) {
+            let url = AppPaths.generations.appendingPathComponent(name)
+            if fm.fileExists(atPath: marker(name).path) {
+                try? fm.removeItem(at: url)
+            } else if let audio = try? AVAudioFile(forReading: url), audio.length > 0 {
+                let made = (try? fm.attributesOfItem(atPath: url.path))?[.creationDate] as? Date
+                index.upsert(GenerationRecord(createdAt: made ?? Date(), model: .kokoro, voice: "Unknown voice", precision: .fp32,
+                                              fileName: name, characterCount: 0,
+                                              durationSeconds: Double(audio.length) / audio.processingFormat.sampleRate,
+                                              title: "Recovered recording", isComplete: true))
+                recovered = true
+            }
+        }
+        for name in names where name.hasSuffix(Self.markerSuffix) { try? fm.removeItem(at: AppPaths.generations.appendingPathComponent(name)) }
+        if recovered { persist() }
+    }
+
+    private static let markerSuffix = ".making"
+    private func marker(_ fileName: String) -> URL { AppPaths.generations.appendingPathComponent(fileName + Self.markerSuffix) }
+
+    /// Call before writing a new recording: marks the file as unfinished until `save` or `discard`.
+    func begin(_ fileName: String) {
+        FileManager.default.createFile(atPath: marker(fileName).path, contents: nil)
+    }
+
+    /// Nothing was made.
+    func discard(_ fileName: String) {
+        try? FileManager.default.removeItem(at: AppPaths.generations.appendingPathComponent(fileName))
+        try? FileManager.default.removeItem(at: marker(fileName))
     }
 
     var records: [GenerationRecord] { index.sorted }
@@ -40,8 +84,11 @@ final class LibraryStore {
     }
 
     func save(_ record: GenerationRecord) {
+        if !loaded { load() }
         index.upsert(record)
         persist()
+        // Without its marker the audio is safe even if the list couldn't be written (full disk): see tidyUp.
+        try? FileManager.default.removeItem(at: marker(record.fileName))
     }
 
     func delete(_ record: GenerationRecord) {
@@ -58,6 +105,7 @@ final class LibraryStore {
     }
 
     private func persist() {
+        guard loaded else { return } // don't replace a list that couldn't be read
         if let data = try? index.encoded() {
             try? data.write(to: indexURL, options: .atomic)
         }
@@ -73,6 +121,49 @@ final class ClipPlayer: NSObject, AVAudioPlayerDelegate {
     private(set) var isPaused = false
     private var player: AVAudioPlayer?
     @ObservationIgnored private var lockScreen: (title: String, artist: String)?
+    /// True while a voice recording needs the audio session.
+    @ObservationIgnored var sessionInUse: () -> Bool = { false }
+    /// Paused by a phone call or another app, not by the person.
+    @ObservationIgnored private var interrupted = false
+
+    override init() {
+        super.init()
+        #if os(iOS)
+        let center = NotificationCenter.default
+        center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            Task { @MainActor in self?.interruption(began: type == AVAudioSession.InterruptionType.began.rawValue, options: options) }
+        }
+        // Headphones unplugged or switched off: pause, don't carry on through the speaker.
+        center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            guard reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }
+            Task { @MainActor in
+                guard let self, self.player != nil, !self.isPaused else { return }
+                self.togglePause()
+            }
+        }
+        #endif
+    }
+
+    #if os(iOS)
+    private func interruption(began: Bool, options: UInt) {
+        guard let player else { return }
+        if began {
+            guard !isPaused else { return }
+            interrupted = true
+            player.pause()
+            isPaused = true
+        } else if interrupted {
+            interrupted = false
+            guard AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume) else { return }
+            try? AVAudioSession.sharedInstance().setActive(true)
+            isPaused = !player.play()
+        }
+        updateLockScreen()
+    }
+    #endif
 
     /// `title`/`artist`: show it on the lock screen (Library recordings). Samples pass nothing.
     func toggle(_ url: URL, title: String? = nil, artist: String? = nil) {
@@ -85,7 +176,7 @@ final class ClipPlayer: NSObject, AVAudioPlayerDelegate {
             #endif
             let p = try AVAudioPlayer(contentsOf: url)
             p.delegate = self
-            p.play()
+            guard p.play() else { return }
             player = p
             playingURL = url
             isPaused = false
@@ -98,17 +189,35 @@ final class ClipPlayer: NSObject, AVAudioPlayerDelegate {
 
     func togglePause() {
         guard let player else { return }
-        if player.isPlaying { player.pause(); isPaused = true } else { player.play(); isPaused = false }
+        interrupted = false
+        if isPaused {
+            #if os(iOS)
+            try? AVAudioSession.sharedInstance().setActive(true)
+            #endif
+            isPaused = !player.play() // can't during a phone call
+        } else {
+            player.pause()
+            isPaused = true
+        }
         updateLockScreen()
     }
 
+    /// Stops a voice sample; a Library recording or a finished reading plays on.
+    func stopSample() { if lockScreen == nil { stop() } }
+
     func stop() {
+        guard player != nil else { return }
         player?.stop()
         player = nil
+        interrupted = false
         playingURL = nil
         isPaused = false
         lockScreen = nil
         NowPlaying.shared.clear(owner: self)
+        #if os(iOS)
+        // Hands the audio back, so music that was interrupted can carry on.
+        if !sessionInUse() { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+        #endif
     }
 
     private func updateLockScreen() {

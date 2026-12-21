@@ -23,6 +23,8 @@ final class ModelStore {
     private var packCheck: Task<Void, Never>?
     /// Lets Cancel stop an asset-pack download.
     private var packProgress: [String: Progress] = [:]
+    /// The latest download try per variant, so a cancelled one that ends late doesn't touch the next one.
+    private var attempts: [String: UUID] = [:]
 
     private let settings: AppSettings
 
@@ -62,9 +64,9 @@ final class ModelStore {
             found[variant.id] = url.deletingLastPathComponent()
         }
         // Screenshots in the simulator, which has no asset packs: show Kokoro as installed.
-        if StoreDemo.isOn, found.isEmpty, let fp32 = ModelCatalog.variant(.kokoro, .fp32),
+        if StoreDemo.isOn, found.isEmpty, let kokoro = ModelCatalog.variant(.kokoro, ModelCatalog.defaultPrecision(for: .kokoro)),
            let bundled = AppPaths.bundledModelDirectory(folderName: "Kokoro") {
-            found[fp32.id] = bundled
+            found[kokoro.id] = bundled
         }
         guard found != packDirectories else { return }
         packDirectories = found
@@ -161,7 +163,8 @@ final class ModelStore {
     /// Asks the system for an Apple-hosted asset pack (it downloads from Apple, also in the background).
     private func downloadPack(_ pack: String, _ variant: ModelVariant) {
         guard !isInstalled(variant), tasks[variant.id] == nil else { return }
-        let id = variant.id, total = variant.downloadBytes
+        let id = variant.id, total = variant.downloadBytes, attempt = UUID()
+        attempts[id] = attempt
         downloads[id] = .downloading(DownloadProgress(totalBytes: total))
         tasks[id] = Task {
             let watcher = Task {
@@ -169,6 +172,7 @@ final class ModelStore {
                     if case .downloading(_, let progress) = update {
                         let done = Int64(Double(total) * min(1, max(0, progress.fractionCompleted)))
                         await MainActor.run {
+                            guard self.attempts[id] == attempt else { return }
                             self.packProgress[id] = progress
                             if case .downloading = self.downloads[id] {
                                 self.downloads[id] = .downloading(DownloadProgress(totalBytes: total, completedBytes: done))
@@ -177,18 +181,16 @@ final class ModelStore {
                     }
                 }
             }
+            var problem: String?
             do {
                 let assetPack = try await AssetPackManager.shared.assetPack(withID: pack)
                 try await AssetPackManager.shared.ensureLocalAvailability(of: assetPack)
-                downloads[id] = nil
             } catch {
-                if Task.isCancelled || (error as NSError).code == NSUserCancelledError {
-                    downloads[id] = nil
-                } else {
-                    downloads[id] = .failed(error.localizedDescription)
-                }
+                if !Task.isCancelled, (error as NSError).code != NSUserCancelledError { problem = error.localizedDescription }
             }
             watcher.cancel()
+            guard attempts[id] == attempt else { refresh(); return }
+            downloads[id] = problem.map { DownloadState.failed($0) }
             packProgress[id] = nil
             tasks[id] = nil
             refresh()
@@ -196,6 +198,7 @@ final class ModelStore {
     }
 
     func cancelDownload(_ variant: ModelVariant) {
+        attempts[variant.id] = nil
         packProgress[variant.id]?.cancel()
         packProgress[variant.id] = nil
         tasks[variant.id]?.cancel()

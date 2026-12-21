@@ -73,6 +73,12 @@ public struct RemoteSource: Equatable, Sendable {
     public static func forVariant(_ variant: ModelVariant) -> RemoteSource? {
         switch (variant.model, variant.precision) {
         // Kokoro's versions are Apple-hosted asset packs (VariantSource.appleHosted), not downloaded from here.
+        case (.caramel2, .fp16):
+            // NOTICE and LICENSE come along: Caramel 2's licence asks for them to stay with the model.
+            return RemoteSource(
+                repo: "naklecha/caramel-2", revision: "c9d3330b16626cbbf49339387c67386326aed792",
+                patterns: ["config.json", "tokenizer.json", "model.safetensors", "vocoder.safetensors", "voices.safetensors",
+                           "NOTICE", "LICENSE"])
         case (.zonos3Mini, .int8):
             return RemoteSource(
                 repo: "HydroLabs/ZONOS3-Mini-swift-q8", revision: "353539df494a6f37ad55a07d143861689697faf2",

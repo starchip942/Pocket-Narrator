@@ -10,6 +10,7 @@ import Zonos3Core
 final class Zonos3Engine: SpeechEngine, @unchecked Sendable {
     let model: ModelID = .zonos3Mini
     let sampleRate = 44_100
+    let usesGPU = true
     /// The port has no text normalization and a 2000-frame cap (~133 s) per call; keep calls short.
     let maxChunkCharacters = 280
     private(set) var defaultVoiceID = "savannah"

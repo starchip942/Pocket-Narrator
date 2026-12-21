@@ -8,8 +8,14 @@ enum VoiceCatalog {
         switch model {
         case .kokoro: return kokoro
         case .zonos3Mini: return zonos
+        case .caramel2: return caramel
         case .voxcpm2: return voxcpm2
         }
+    }
+
+    /// Different speakers: Caramel 2's tones are one voice speaking in different ways.
+    static func speakerCount(for model: ModelID) -> Int {
+        model == .caramel2 ? CaramelVoice.Speaker.allCases.count : voices(for: model).count
     }
 
     /// Voices grouped for display: English first, then other accents alphabetically.
@@ -28,7 +34,27 @@ enum VoiceCatalog {
         switch model {
         case .kokoro: return "am_adam"
         case .zonos3Mini: return "savannah"
+        case .caramel2: return CaramelVoice.id(.female, .normal)
         case .voxcpm2: return "arthur"
+        }
+    }
+
+    // MARK: Caramel 2: two speakers, each in six tones (TTSCore/CaramelText.swift)
+
+    static let caramel: [VoiceOption] = CaramelVoice.Speaker.allCases.flatMap { speaker in
+        CaramelVoice.Tone.allCases.map { tone in
+            let name = speaker == .female ? "Female" : "Male"
+            let detail: String
+            switch tone {
+            case .normal: detail = "Natural"
+            case .happy: detail = "Happy"
+            case .excited: detail = "Excited"
+            case .thinking: detail = "Thoughtful"
+            case .serious: detail = "Serious"
+            case .shout: detail = "Shouting"
+            }
+            return VoiceOption(id: CaramelVoice.id(speaker, tone), name: tone == .normal ? name : "\(name), \(detail)",
+                               detail: detail, group: name)
         }
     }
 

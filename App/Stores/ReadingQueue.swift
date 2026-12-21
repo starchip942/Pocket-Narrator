@@ -30,10 +30,10 @@ final class ReadingQueue {
     /// Stopping a reading pauses the queue; adding a text or tapping Resume starts it again.
     var isPaused = false
 
-    private var url: URL { AppPaths.applicationSupport.appendingPathComponent("Queue.json") }
+    private var url: URL { AppPaths.queue }
 
     init() {
-        if let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode([Item].self, from: data) {
+        if let data = try? Data(contentsOf: url), let saved = (try? JSONDecoder().decode([Lossy<Item>].self, from: data))?.compactMap(\.value) {
             items = saved
             isPaused = !saved.isEmpty // don't start reading the moment the app opens
         }
@@ -63,7 +63,10 @@ final class ReadingQueue {
         return item
     }
 
-    /// The running item is done (finished, stopped or failed).
+    /// The running item couldn't be read: it waits at its place in the queue again.
+    func putBack() { runningID = nil }
+
+    /// The running item is done (finished, or stopped by the person).
     func finishRunning() {
         guard let id = runningID else { return }
         runningID = nil
@@ -72,6 +75,7 @@ final class ReadingQueue {
     }
 
     private func save() {
+        SafeFile.keepIfUnreadable(url, as: [Lossy<Item>].self)
         if let data = try? JSONEncoder().encode(items) { try? data.write(to: url, options: .atomic) }
     }
 }

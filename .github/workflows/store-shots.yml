@@ -4,35 +4,41 @@ name: Store screenshots
 on:
   workflow_dispatch:
 
+# These jobs only read the code.
+permissions:
+  contents: read
+
 jobs:
   shots:
     runs-on: macos-26
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Cache bundled Kokoro files
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: BundledModels
           key: kokoro-bundle-${{ hashFiles('scripts/fetch_kokoro.py') }}
       - name: Fetch Kokoro voices and word guesser
         run: python3 scripts/fetch_kokoro.py
       - name: Cache Swift packages
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: build/SourcePackages
           key: spm-${{ hashFiles('project.yml') }}
       - name: Generate Xcode project
         run: |
-          brew install xcodegen
-          xcodegen generate
+          scripts/install_xcodegen.sh
+          build/tools/xcodegen/bin/xcodegen generate
       - name: List simulators
         run: xcrun simctl list devices available | grep -E "iPhone|iPad" | head -40
       - name: Take the screenshots
         run: scripts/ci_store_shots.sh
       - name: Upload
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: store-shots
           path: |

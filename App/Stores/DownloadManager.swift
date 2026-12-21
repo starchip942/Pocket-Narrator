@@ -60,7 +60,11 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate, @unchecked Se
                   progress: @escaping @Sendable (DownloadProgress) -> Void) async throws {
         let total = files.reduce(Int64(0)) { $0 + $1.size }
         var done: Int64 = 0
-        let missing = files.filter { !Self.isComplete($0, in: directory) }
+        var missing: [RemoteFile] = []
+        for file in files {
+            let ready = try await isReady(file, in: directory)
+            if !ready { missing.append(file) }
+        }
         for file in files where !missing.contains(file) { done += file.size }
 
         let needed = missing.reduce(Int64(0)) { $0 + $1.size }
@@ -77,10 +81,11 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate, @unchecked Se
             try await downloadOne(file, to: destination, wifiOnly: wifiOnly) { written in
                 progress(DownloadProgress(totalBytes: total, completedBytes: base + written))
             }
-            if let expected = file.sha256, try Self.sha256(of: destination) != expected.lowercased() {
+            guard try await Self.matches(file, at: destination) else {
                 try? FileManager.default.removeItem(at: destination)
                 throw DownloadError.checksumMismatch(file.path)
             }
+            try? FileManager.default.removeItem(at: Self.uncheckedMarker(for: destination))
             done += file.size
             progress(DownloadProgress(totalBytes: total, completedBytes: done))
         }
@@ -90,6 +95,26 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate, @unchecked Se
         let url = directory.appendingPathComponent(file.path)
         guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int64 else { return false }
         return size == file.size
+    }
+
+    /// On disk in full. A file that finished while the app was closed hasn't been checked yet: do it now.
+    private func isReady(_ file: RemoteFile, in directory: URL) async throws -> Bool {
+        guard Self.isComplete(file, in: directory) else { return false }
+        let url = directory.appendingPathComponent(file.path)
+        let marker = Self.uncheckedMarker(for: url)
+        guard FileManager.default.fileExists(atPath: marker.path) else { return true }
+        let good = try await Self.matches(file, at: url)
+        if !good { try? FileManager.default.removeItem(at: url) }
+        try? FileManager.default.removeItem(at: marker)
+        return good
+    }
+
+    private static func uncheckedMarker(for url: URL) -> URL { url.appendingPathExtension("unchecked") }
+
+    /// True when the file has the published SHA-256 (or none was published).
+    private static func matches(_ file: RemoteFile, at url: URL) async throws -> Bool {
+        guard let expected = file.sha256?.lowercased() else { return true }
+        return try await Task.detached(priority: .utility) { try sha256(of: url) }.value == expected
     }
 
     /// Streaming SHA-256 (1 MB blocks), so multi-GB files don't load into memory.
@@ -103,21 +128,46 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate, @unchecked Se
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    static func resumeDataURL(for destination: URL) -> URL {
-        destination.appendingPathExtension("resume")
+    /// The system resumes with the network rule the download started with, so each rule has its own file. After the
+    /// Wi-Fi setting changes, a half-done file starts again rather than using mobile data (or waiting for Wi-Fi forever).
+    static func resumeDataURL(for destination: URL, wifiOnly: Bool) -> URL {
+        destination.appendingPathExtension(wifiOnly ? "resume" : "resume-any")
     }
 
     /// Keeps what the system needs to carry on with this file later.
-    static func saveResumeData(_ data: Data?, for destination: URL) {
+    static func saveResumeData(_ data: Data?, for destination: URL, from task: URLSessionTask) {
         guard let data, !data.isEmpty else { return }
-        try? data.write(to: resumeDataURL(for: destination), options: .atomic)
+        let wifiOnly = task.originalRequest?.allowsCellularAccess == false
+        try? data.write(to: resumeDataURL(for: destination, wifiOnly: wifiOnly), options: .atomic)
+    }
+
+    /// Where a task's file goes. After an app update the app's folder has a new path, so the part after
+    /// Application Support is put on the current one.
+    static func destination(of task: URLSessionTask) -> URL? {
+        guard let path = task.taskDescription else { return nil }
+        guard let folder = path.range(of: "/Application Support/") else { return URL(fileURLWithPath: path) }
+        return AppPaths.applicationSupport.appendingPathComponent(String(path[folder.upperBound...]))
+    }
+
+    /// The system carries on with a download after the app was closed. Take that one over instead of fetching the same
+    /// gigabytes twice.
+    private func stopLeftover(for destination: URL) async {
+        for case let task as URLSessionDownloadTask in await session.allTasks
+        where lock.withLock({ pending[task.taskIdentifier] == nil }) && Self.destination(of: task)?.path == destination.path {
+            let data: Data? = await withCheckedContinuation { done in task.cancel { done.resume(returning: $0) } }
+            Self.saveResumeData(data, for: destination, from: task)
+        }
     }
 
     private func downloadOne(_ file: RemoteFile, to destination: URL, wifiOnly: Bool,
                              onBytes: @escaping @Sendable (Int64) -> Void) async throws {
         var request = URLRequest(url: file.url)
         request.allowsCellularAccess = !wifiOnly
-        let resumeURL = Self.resumeDataURL(for: destination)
+        request.allowsExpensiveNetworkAccess = !wifiOnly // a phone's hotspot is mobile data too
+        await stopLeftover(for: destination)
+        try Task.checkCancellation()
+        let resumeURL = Self.resumeDataURL(for: destination, wifiOnly: wifiOnly)
+        try? FileManager.default.removeItem(at: Self.resumeDataURL(for: destination, wifiOnly: !wifiOnly))
         let task: URLSessionDownloadTask
         if let resumeData = try? Data(contentsOf: resumeURL) {
             try? FileManager.default.removeItem(at: resumeURL)
@@ -134,7 +184,7 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate, @unchecked Se
                 task.resume()
             }
         } onCancel: {
-            task.cancel { data in Self.saveResumeData(data, for: destination) }
+            task.cancel { data in Self.saveResumeData(data, for: destination, from: task) }
         }
     }
 
@@ -149,13 +199,15 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate, @unchecked Se
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         lock.lock(); let entry = pending[downloadTask.taskIdentifier]; lock.unlock()
         // After a relaunch `pending` is empty; the destination travels in taskDescription.
-        guard let destination = entry?.destination ?? downloadTask.taskDescription.map({ URL(fileURLWithPath: $0) })
+        guard let destination = entry?.destination ?? Self.destination(of: downloadTask)
         else { return }
         // 206 is a resumed download.
         if let http = downloadTask.response as? HTTPURLResponse, ![200, 206].contains(http.statusCode) { return }
         // The temp file disappears when this method returns: move it now.
         try? FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? FileManager.default.removeItem(at: destination)
+        // Finished while the app was closed: nobody is waiting to check it, so note that it still has to be done.
+        if entry == nil { FileManager.default.createFile(atPath: Self.uncheckedMarker(for: destination).path, contents: nil) }
         if (try? FileManager.default.moveItem(at: location, to: destination)) != nil, entry != nil {
             lock.lock(); movedOK.insert(downloadTask.taskIdentifier); lock.unlock()
         }
@@ -166,9 +218,9 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate, @unchecked Se
         let entry = pending.removeValue(forKey: task.taskIdentifier)
         let moved = movedOK.remove(task.taskIdentifier) != nil
         lock.unlock()
-        if let error, let path = task.taskDescription {
+        if let error, let destination = Self.destination(of: task) {
             let resumeData = (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data
-            Self.saveResumeData(resumeData, for: URL(fileURLWithPath: path))
+            Self.saveResumeData(resumeData, for: destination, from: task)
         }
         guard let entry else { return }
         if let error {
@@ -184,8 +236,9 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate, @unchecked Se
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
         DispatchQueue.main.async {
-            self.backgroundCompletionHandler?()
+            let handler = self.backgroundCompletionHandler
             self.backgroundCompletionHandler = nil
+            handler?()
         }
     }
 }

@@ -16,7 +16,7 @@ struct SettingsView: View {
             List {
                 Section {
                     NavigationLink { ProView() } label: {
-                        LabeledContent("Pro", value: pro.ownsPro ? "Active" : pro.pricePerPeriod)
+                        LabeledContent("Pro", value: pro.ownsPro ? "Active" : (pro.hasPrices ? pro.pricePerPeriod : ""))
                     }
                     Button("Restore Purchases") { Task { await pro.restore() } }
                 } footer: {
@@ -24,7 +24,7 @@ struct SettingsView: View {
                 }
                 .skyRow()
 
-                if AppConfig.isTestBuild {
+                if pro.canTestUnlock {
                     Section {
                         Toggle("Unlock Pro for testing", isOn: $pro.testUnlock)
                     } header: {
@@ -44,20 +44,13 @@ struct SettingsView: View {
                 } header: {
                     Text("Voice quality")
                 } footer: {
-                    Text("Highest Quality sounds best. Compact uses less space and memory.")
+                    Text("High Quality is right for almost everyone. Compact uses less space and memory.")
                 }
                 .skyRow()
 
                 Section("Audio") {
                     Picker("Export format", selection: $settings.exportFormat) {
                         ForEach(AudioExporter.supportedFormats) { Text($0.label).tag($0) }
-                    }
-                    Toggle(isOn: $settings.playWhileGenerating) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Play while it's being made")
-                            Text("Starts sooner, but may pause between parts on slower devices.")
-                                .font(.caption).foregroundStyle(Theme.secondaryText)
-                        }
                     }
                 }
                 .skyRow()
@@ -148,7 +141,7 @@ struct PrecisionView: View {
     private func sizeLine(_ variant: ModelVariant) -> String {
         let size = SizeFormatter.string(fromBytes: variant.downloadBytes)
         let ram = SizeFormatter.string(fromBytes: variant.ramBytes)
-        if variant.isBundled || variant.comesWithApp { return "\(size), included · about \(ram) of memory" }
+        if variant.isBundled || (variant.comesWithApp && models.isInstalled(variant)) { return "\(size), included · about \(ram) of memory" }
         if models.isInstalled(variant) { return "\(size), downloaded · about \(ram) of memory" }
         return "\(size) download · about \(ram) of memory"
     }

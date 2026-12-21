@@ -14,7 +14,8 @@ final class CatalogAndDeviceTests: XCTestCase {
     }
 
     func testEveryModelHasFP16AndFP8() {
-        for model in ModelID.allCases {
+        XCTAssertEqual(ModelCatalog.supportedPrecisions(for: .caramel2), [.fp16]) // published in BF16 only
+        for model in ModelID.allCases where model != .caramel2 {
             XCTAssertNotNil(ModelCatalog.variant(model, .fp16), "\(model)")
             XCTAssertNotNil(ModelCatalog.variant(model, .int8), "\(model)")
         }
@@ -26,15 +27,15 @@ final class CatalogAndDeviceTests: XCTestCase {
         XCTAssertEqual(ModelID.voxcpm2.tier, .pro)
         let bundled = ModelCatalog.all.filter(\.isBundled)
         XCTAssertEqual(bundled.map(\.id), [])
-        XCTAssertEqual(ModelCatalog.all.filter(\.comesWithApp).map(\.id), ["kokoro-fp32"])
-        XCTAssertEqual(ModelCatalog.defaultPrecision(for: .kokoro), .fp32)
+        XCTAssertEqual(ModelCatalog.all.filter(\.comesWithApp).map(\.id), ["kokoro-fp16"])
+        XCTAssertEqual(ModelCatalog.defaultPrecision(for: .kokoro), .fp16)
     }
 
     func testNativeSampleRates() {
-        XCTAssertEqual(ModelID.kokoro.sampleRate, 24_000)
+        XCTAssertEqual(ModelID.kokoro.sampleRate, 48_000)
         XCTAssertEqual(ModelID.zonos3Mini.sampleRate, 44_100)
         XCTAssertEqual(ModelID.voxcpm2.sampleRate, 48_000)
-        XCTAssertEqual(ModelID.kokoro.sampleRateLabel, "24 kHz")
+        XCTAssertEqual(ModelID.kokoro.sampleRateLabel, "48 kHz")
         XCTAssertEqual(ModelID.zonos3Mini.sampleRateLabel, "44.1 kHz")
         XCTAssertEqual(ModelID.voxcpm2.sampleRateLabel, "48 kHz")
     }
@@ -51,10 +52,11 @@ final class CatalogAndDeviceTests: XCTestCase {
 
     func testIPhone11RunsBundledKokoro() {
         let iPhone11 = DeviceCapability(physicalMemoryBytes: 4 * gb, availableMemoryBytes: 2 * gb, freeDiskBytes: 10 * gb)
-        let kokoro = ModelCatalog.variant(.kokoro, .fp32)!
+        let kokoro = ModelCatalog.variant(.kokoro, .fp16)!
         XCTAssertEqual(iPhone11.verdict(for: kokoro, alreadyInstalled: true), .ok)
+        XCTAssertEqual(iPhone11.effectivePrecision(for: .kokoro, preferred: .fp16, installed: ["kokoro-fp16"]), .fp16)
         XCTAssertEqual(iPhone11.effectivePrecision(for: .kokoro, preferred: .fp32, installed: ["kokoro-fp32"]), .fp32)
-        // FP16 chosen but not downloaded: FP32 (installed with the app) runs.
+        // Installed before FP16 became the default: the FP32 that came with the app then still runs.
         XCTAssertEqual(iPhone11.effectivePrecision(for: .kokoro, preferred: .fp16, installed: ["kokoro-fp32"]), .fp32)
         // FP32 deleted, FP16 downloaded.
         XCTAssertEqual(iPhone11.effectivePrecision(for: .kokoro, preferred: .fp32, installed: ["kokoro-fp16"]), .fp16)
@@ -106,6 +108,22 @@ final class CatalogAndDeviceTests: XCTestCase {
         XCTAssertTrue(iPhone8GB.verdict(for: ModelCatalog.variant(.voxcpm2, .int8)!, alreadyInstalled: true).isOK)
     }
 
+    func testCaramel2IsTheFirstProModelAndFitsAn8GBDevice() throws {
+        XCTAssertEqual(ModelID.allCases.first { $0.tier == .pro }, .caramel2)
+        XCTAssertEqual(ModelID.proDefault, .caramel2)
+        let caramel = ModelCatalog.variant(.caramel2, .fp16)!
+        func device(_ size: Int64) -> DeviceCapability {
+            DeviceCapability(physicalMemoryBytes: size * gb, availableMemoryBytes: 0, freeDiskBytes: 50 * gb)
+        }
+        XCTAssertEqual(device(6).memoryFit(for: caramel), .tooLarge)
+        XCTAssertEqual(device(8).memoryFit(for: caramel), .tight)
+        XCTAssertEqual(device(12).memoryFit(for: caramel), .comfortable)
+        let source = try XCTUnwrap(RemoteSource.forVariant(caramel))
+        XCTAssertEqual(source.revision.count, 40)
+        let listing = #"{"siblings": [{"rfilename": "caramel.py"}, {"rfilename": "config.json"}, {"rfilename": "NOTICE"}, {"rfilename": "model.safetensors"}, {"rfilename": "cover.png"}]}"#
+        XCTAssertEqual(try source.files(fromListing: Data(listing.utf8)).map(\.path), ["NOTICE", "config.json", "model.safetensors"])
+    }
+
     func testStorageCheckIncludesSafetyMargin() {
         let device = DeviceCapability(physicalMemoryBytes: 8 * gb, availableMemoryBytes: 4 * gb, freeDiskBytes: 400_000_000)
         let int8 = ModelCatalog.variant(.kokoro, .int8)!
@@ -127,5 +145,15 @@ final class CatalogAndDeviceTests: XCTestCase {
         XCTAssertEqual(device.effectivePrecision(for: .kokoro, preferred: .int8, installed: ["kokoro-int8"]), .int8)
         // Pro models aren't installed at all → nothing to run.
         XCTAssertNil(device.effectivePrecision(for: .zonos3Mini, preferred: .fp16, installed: []))
+    }
+
+    func testMemoryCheckBeforeLoadingOnlyStopsSureFailures() {
+        let vox = ModelCatalog.variant(.voxcpm2, .int8)!
+        func free(_ bytes: Int64) -> Bool {
+            DeviceCapability(physicalMemoryBytes: 8_000_000_000, availableMemoryBytes: bytes, freeDiskBytes: 0).hasMemoryToLoadNow(vox)
+        }
+        XCTAssertFalse(free(1_000_000_000))
+        XCTAssertTrue(free(3_500_000_000))
+        XCTAssertTrue(free(0), "unknown")
     }
 }

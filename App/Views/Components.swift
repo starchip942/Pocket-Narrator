@@ -33,6 +33,19 @@ struct ProBadge: View {
     }
 }
 
+/// Next to a model that just arrived.
+struct NewBadge: View {
+    var body: some View {
+        Text("NEW")
+            .font(.caption2.weight(.semibold))
+            .tracking(0.6)
+            .foregroundStyle(Theme.onAccent)
+            .padding(.horizontal, 5).padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 4).fill(Theme.gold))
+            .accessibilityLabel("New")
+    }
+}
+
 /// Plays a bundled sample clip; hidden when the voice has none.
 struct SampleButton: View {
     let model: ModelID
@@ -65,19 +78,22 @@ struct BlockerSheet: View {
     @Environment(ProStore.self) private var pro
     @Environment(AdsManager.self) private var ads
     @Environment(AppSettings.self) private var settings
+    @Environment(ModelStore.self) private var models
     /// Subscribing always happens on the Pro page, where the price, renewal terms and links are shown.
     @State private var showingPro = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.title2.bold())
-            Text(message).foregroundStyle(Theme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
-            actions
+        ScrollView { // large text sizes don't fit otherwise
+            VStack(alignment: .leading, spacing: 12) {
+                Text(title).font(.title2.bold())
+                Text(message).foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom) { actions.padding(.horizontal, 24).padding(.bottom, 24) }
         .background(Theme.surface)
         .sheet(isPresented: $showingPro) {
             NavigationStack { ProView(showsDone: true) }
@@ -87,6 +103,11 @@ struct BlockerSheet: View {
         .onChange(of: pro.ownsPro) { _, owns in
             if owns { dismiss() }
         }
+    }
+
+    /// An ad is offered only when the try can be used right after it.
+    private func canTry(_ model: ModelID) -> Bool {
+        AdsManager.isAvailable && models.variantToRun(model) != nil && !settings.hasAllTries(for: model)
     }
 
     private var title: String {
@@ -105,8 +126,8 @@ struct BlockerSheet: View {
 
     private var message: String {
         switch blocker {
-        case .needsPro:
-            let ad = AdsManager.isAvailable
+        case .needsPro(let model):
+            let ad = canTry(model)
                 ? " You can also watch an ad to try it on up to \(AccessPolicy.trialCharacterLimit.formatted()) characters." : ""
             return "Pro includes \(ModelID.proModelNames) with no length limit. \(pro.offerSummary).\(ad)"
         case .trialTextTooLong(let limit):
@@ -135,12 +156,12 @@ struct BlockerSheet: View {
             VStack(spacing: 12) {
                 Button(pro.seeProTitle) { showingPro = true }
                     .buttonStyle(.primary)
-                if AdsManager.isAvailable {
+                if canTry(model) {
                     Button("Watch an ad to try once") {
                         Task {
                             await ads.startIfNeeded()
                             ads.show {
-                                settings.trialCredits[model, default: 0] += 1
+                                settings.addTry(for: model)
                                 dismiss()
                             }
                         }

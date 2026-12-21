@@ -4,6 +4,11 @@ name: TestFlight
 # Needs one repository secret: ASC_KEY_P8, the full text of the App Store Connect API key (.p8 file).
 on:
   workflow_dispatch:
+    inputs:
+      pro_test_switch:
+        description: Pro test switch (unlocks Pro without paying). Turn OFF for the build you submit to Apple
+        type: boolean
+        default: true
 
 # match keeps the signing certificates on this repo's "certificates" branch, so it needs to write there.
 permissions:
@@ -14,7 +19,9 @@ jobs:
     runs-on: macos-26   # Xcode 26, iOS 26 SDK. Pinned so a new default image can't change the build
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Check the API key secret
         env:
@@ -26,7 +33,7 @@ jobs:
           fi
 
       - name: Cache bundled Kokoro model
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: BundledModels
           key: kokoro-bundle-${{ hashFiles('scripts/fetch_kokoro.py') }}
@@ -34,10 +41,13 @@ jobs:
       - name: Fetch Kokoro voices and word guesser (bundled in the app)
         run: python3 scripts/fetch_kokoro.py
 
+      - name: Check that LavaSR is in the app
+        run: test "$(wc -c < BundledModels/Kokoro/lavasr.safetensors)" -gt 28000000
+
       - name: Generate Xcode project
         run: |
-          brew install xcodegen
-          xcodegen generate
+          scripts/install_xcodegen.sh
+          build/tools/xcodegen/bin/xcodegen generate
 
       # Download the Swift packages first. Otherwise fastlane's first look at the project waits on it and times out.
       - name: Resolve Swift packages
@@ -45,7 +55,7 @@ jobs:
           xcodebuild -resolvePackageDependencies -project OfflineVoices.xcodeproj -scheme OfflineVoices \
             -skipPackagePluginValidation -skipMacroValidation
 
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
         with:
           ruby-version: "3.3"
           bundler-cache: true
@@ -59,6 +69,7 @@ jobs:
           APPLE_TEAM_ID: C295W4CBW6
           APP_IDENTIFIER: com.metesahin.pocketnarrator
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PRO_TEST_SWITCH: ${{ inputs.pro_test_switch }}
           FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: "180"
           FASTLANE_XCODEBUILD_SETTINGS_RETRIES: "4"
         run: bundle exec fastlane ios beta
@@ -72,6 +83,7 @@ jobs:
           APPLE_TEAM_ID: C295W4CBW6
           APP_IDENTIFIER: com.metesahin.pocketnarrator
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PRO_TEST_SWITCH: ${{ inputs.pro_test_switch }}
           FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: "180"
           FASTLANE_XCODEBUILD_SETTINGS_RETRIES: "4"
         run: bundle exec fastlane mac beta

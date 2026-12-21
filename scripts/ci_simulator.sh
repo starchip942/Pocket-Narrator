@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 mkdir -p build/screenshots
+rm -f build/screenshots/app-status.txt
 
 # Pick the first available iPhone simulator (names change with every Xcode release).
 UDID=$(xcrun simctl list devices available -j | python3 -c '
@@ -67,3 +68,7 @@ xcrun simctl spawn "$UDID" log show --last 6m --style compact \
   > build/screenshots/app-errors.log 2>&1 || true
 cp build/xcodebuild.log build/screenshots/ || true
 echo "Screenshots saved to build/screenshots"
+if grep -q "NOT RUNNING" build/screenshots/app-status.txt; then
+  echo "::error::The app crashed or closed by itself (see app-status.txt and the crash reports)"
+  exit 1
+fi

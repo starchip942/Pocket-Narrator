@@ -4,12 +4,18 @@ name: Crash reports
 on:
   workflow_dispatch:
 
+# These jobs only read the code.
+permissions:
+  contents: read
+
 jobs:
   crashes:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - run: pip install pyjwt cryptography
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: pip install --quiet pyjwt==2.15.1 cryptography==51.0.1
       - name: Fetch crash reports
         env:
           ASC_KEY_ID: CQ3R5ZPBYV
@@ -17,9 +23,10 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           APP_IDENTIFIER: com.metesahin.pocketnarrator
         run: python3 scripts/fetch_crashes.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: crashes
           path: crashes
+          retention-days: 7   # testers' reports: anyone who can see the repo can download them
           if-no-files-found: warn

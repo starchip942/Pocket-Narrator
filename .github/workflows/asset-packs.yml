@@ -1,19 +1,25 @@
 name: Asset packs
 
-# Manual only. Builds Kokoro's three Apple-hosted asset packs (FP32 installs with the app; FP16 and 8-bit on
+# Manual only. Builds Kokoro's three Apple-hosted asset packs (FP16 installs with the app; FP32 and 8-bit on
 # demand) and uploads them to App Store Connect. Run it once, and again only when a model file changes.
 on:
   workflow_dispatch:
+
+# These jobs only read the code.
+permissions:
+  contents: read
 
 jobs:
   asset-packs:
     runs-on: macos-26
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Cache model files
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: build/asset-packs/src
           key: asset-packs-${{ hashFiles('scripts/make_asset_packs.py') }}
@@ -21,7 +27,7 @@ jobs:
       - name: Python tools
         run: |
           python3 -m venv /tmp/packs-venv
-          /tmp/packs-venv/bin/pip install --quiet onnx numpy pyjwt cryptography
+          /tmp/packs-venv/bin/pip install --quiet onnx==1.24.0 numpy==2.5.5 pyjwt==2.15.1 cryptography==51.0.1
 
       - name: Build the asset packs
         run: /tmp/packs-venv/bin/python scripts/make_asset_packs.py

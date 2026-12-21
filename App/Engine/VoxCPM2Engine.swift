@@ -12,6 +12,7 @@ import VoxCPM2TTS
 final class VoxCPM2Engine: SpeechEngine, @unchecked Sendable {
     let model: ModelID = .voxcpm2
     let sampleRate = 48_000
+    let usesGPU = true
     /// Shorter chunks start playing sooner; the model itself takes much longer text.
     let maxChunkCharacters = 300
     let defaultVoiceID = VoiceCatalog.defaultVoice(for: .voxcpm2)

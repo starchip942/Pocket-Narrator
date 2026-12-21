@@ -6,7 +6,7 @@ import UIKit
 #endif
 
 /// Runs a speech job: checks access, loads the right engine (one at a time), splits the text,
-/// generates chunk by chunk, plays each chunk as soon as it's ready and saves everything to the Library (spec §5).
+/// generates chunk by chunk, saves everything to the Library and then plays it (spec §5).
 @MainActor
 @Observable
 final class GenerationController {
@@ -35,7 +35,6 @@ final class GenerationController {
     }
 
     private(set) var phase: Phase = .idle
-    private(set) var isPlaying = false { didSet { syncNowPlaying() } }
     var blocker: Blocker?
 
     private let settings: AppSettings
@@ -43,18 +42,27 @@ final class GenerationController {
     private let pro: ProStore
     private let library: LibraryStore
     private let imports: ImportStore
-    /// Plays the finished reading when "play while it's being made" is off.
+    /// Plays the finished reading.
     private let clips: ClipPlayer
-    private let player = SpeechPlayer()
     private var engine: SpeechEngine?
     private var job: Task<Void, Never>?
+    /// iOS warned about memory: the next reading is made in smaller parts.
     private var lowMemory = false
+    /// Loads and passes running right now. A stopped reading still finishes its pass, so the engine can't be let go
+    /// just because nothing seems to be going on.
+    private var engineUses = 0
+    @ObservationIgnored private var inBackground = false
+    /// Stops the GPU pass that's running and waits for it (set while there is one).
+    @ObservationIgnored private var stopGPUPass: (() -> Void)?
+    @ObservationIgnored private var passWasInterrupted = false
+    /// The system, not the person, stopped the queued text being read: it stays in the queue.
+    private var keepStoppedItem = false
+
+    /// How a job ended, for the queue.
+    private enum Ended { case done, stopped, notRun }
     #if os(iOS)
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
     #endif
-
-    /// How many chunks may wait in the speaker queue before generation pauses (keeps RAM flat while playing).
-    private let maxQueuedChunks = 8
 
     init(settings: AppSettings, models: ModelStore, pro: ProStore, library: LibraryStore, imports: ImportStore,
          clips: ClipPlayer) {
@@ -64,8 +72,16 @@ final class GenerationController {
         self.pro = pro
         self.library = library
         self.imports = imports
-        player.onInterruption = { [weak self] paused in self?.isPaused = paused }
+        clips.sessionInUse = { VoiceRecorder.isActive }
         #if os(iOS)
+        // iOS ends an app that uses the GPU in the background without permission, so a GPU voice stops before that.
+        // Posted on the main thread; handled right there, before the app is put away.
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.enteredBackground() } }
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.inBackground = false } }
         NotificationCenter.default.addObserver(
             forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -77,18 +93,14 @@ final class GenerationController {
     var isBusy: Bool {
         switch phase {
         case .loadingModel, .generating: return true
-        default: return isPlaying
+        default: return false
         }
     }
 
-    private(set) var isPaused = false { didSet { syncNowPlaying() } }
-    /// What the lock screen shows for the current reading.
-    @ObservationIgnored private var nowPlayingTitle = ""
-    @ObservationIgnored private var nowPlayingVoice = ""
-    /// Long "save only" readings that continue after the app is left (iOS 26+).
+    /// Long readings that continue after the app is left (iOS 26+).
     @ObservationIgnored private let backgroundJob = BackgroundJob()
-    /// True while the current job is a save-only one running without a system background job (older iOS):
-    /// the Speak screen asks the person to keep the app open.
+    /// True while the current job runs without a system background job: the Speak screen asks the person to keep
+    /// the app open.
     private(set) var needsAppOpen = false
     /// Set once, after the 3rd finished reading; the Speak screen then asks for an App Store rating.
     var wantsReview = false
@@ -96,16 +108,6 @@ final class GenerationController {
     let queue = ReadingQueue()
     /// The queued text being read right now, if any.
     private(set) var runningQueueItem: ReadingQueue.Item?
-
-    private func syncNowPlaying() {
-        if isPlaying {
-            NowPlaying.shared.show(owner: self, title: nowPlayingTitle, artist: nowPlayingVoice, isPlaying: !isPaused,
-                                   toggle: { [weak self] in self?.togglePause() },
-                                   stop: { [weak self] in self?.stop() })
-        } else {
-            NowPlaying.shared.clear(owner: self)
-        }
-    }
 
     func estimate(for text: String, model: ModelID) -> String? {
         guard !text.isEmpty else { return nil }
@@ -162,6 +164,12 @@ final class GenerationController {
     private func prepareImported(_ item: ImportedModel) async -> Bool {
         let variant = Self.variant(for: item)
         if let engine, engine.loadedVariant == variant, engine.isLoaded { return true }
+        if item.kind == .piper, item.lexiconFile == nil {
+            do { try await imports.ensureLexicon() } catch {
+                if !Task.isCancelled { phase = .failed(message: "Couldn't get the English word list this voice reads with. Check your connection and try again.") }
+                return false
+            }
+        }
         let engineID = item.kind == .piper ? "piper" : ModelID.zonos3Mini.rawValue
         return await load(variant, from: imports.directory(for: item), engineID: engineID, name: item.name,
                           showProgress: true) { EngineRegistry.makeEngine(for: item.kind) }
@@ -180,30 +188,90 @@ final class GenerationController {
         }
         engine = next
         let label = "Loading \(name)…"
-        if showProgress { phase = .loadingModel(progress: 0, status: label) }
+        if showProgress, !Task.isCancelled { phase = .loadingModel(progress: 0, status: label) }
         do {
+            if next.usesGPU { await waitForForeground() }
+            #if os(iOS)
+            // Without room for the weights iOS would close the app halfway. The old model's memory may take a moment to free.
+            if variant.model.tier == .pro, !DeviceInfo.current().hasMemoryToLoadNow(variant) {
+                try await Task.sleep(for: .seconds(1))
+                if !DeviceInfo.current().hasMemoryToLoadNow(variant) { throw EngineError.notEnoughMemory }
+            }
+            #endif
+            engineUses += 1
+            defer { engineUses -= 1 }
             // The engines' own status strings are technical; show one plain label instead.
             try await next.load(variant, from: directory) { fraction, _ in
                 Task { @MainActor in
-                    guard case .loadingModel = self.phase else { return }
+                    guard showProgress, case .loadingModel = self.phase else { return }
                     self.phase = .loadingModel(progress: fraction, status: label)
                 }
             }
-            if showProgress { phase = .idle }
             return true
         } catch {
             next.unload()
-            if showProgress { phase = .failed(message: "Couldn't load \(name): \(error.localizedDescription)") }
+            if showProgress, !Task.isCancelled { phase = .failed(message: "Couldn't load \(name): \(error.localizedDescription)") }
             return false
         }
     }
 
     private func handleMemoryWarning() {
         lowMemory = true
-        // If nothing is running, free the model now; it reloads on the next Speak.
-        if !isBusy {
-            engine?.unload()
-            engine = nil
+        freeEngineIfIdle()
+    }
+
+    /// If nothing is running, free the model; it reloads on the next Speak.
+    private func freeEngineIfIdle() {
+        guard !isBusy, engineUses == 0, warmUpTask == nil else { return }
+        engine?.unload()
+        engine = nil
+    }
+
+    // MARK: - Leaving the app during a GPU reading
+
+    private func enteredBackground() {
+        inBackground = true
+        guard !backgroundJob.hasGPU, let stopGPUPass else { return }
+        passWasInterrupted = true
+        stopGPUPass()
+    }
+
+    /// A GPU voice waits here while the app is in the background, unless the system granted it the GPU.
+    private func waitForForeground() async {
+        while inBackground, !backgroundJob.hasGPU, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+    }
+
+    /// One part of a reading. A GPU pass cut short because the app was left is made again on return.
+    private func synthesizePart(_ text: String, engine: SpeechEngine, voice: String, speed: Float) async -> Result<[Float], Error> {
+        while true {
+            if engine.usesGPU { await waitForForeground() }
+            if Task.isCancelled { return .failure(CancellationError()) }
+            passWasInterrupted = false
+            let finished = DispatchSemaphore(value: 0)
+            let work = Task.detached(priority: .userInitiated) { () -> Result<[Float], Error> in
+                defer { finished.signal() }
+                do {
+                    return .success(try await Self.synthesizeWithRetry(engine: engine, text: text, voice: voice, speed: speed))
+                } catch {
+                    return .failure(error)
+                }
+            }
+            if engine.usesGPU {
+                // The engine checks for a cancel at every step, so this takes a fraction of a second.
+                stopGPUPass = {
+                    work.cancel()
+                    _ = finished.wait(timeout: .now() + 3)
+                }
+            }
+            engineUses += 1
+            let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            engineUses -= 1
+            stopGPUPass = nil
+            if lowMemory { freeEngineIfIdle() } // asked for while a stopped reading was finishing its pass
+            if passWasInterrupted, !Task.isCancelled, case .failure = result { continue }
+            return result
         }
     }
 
@@ -218,7 +286,7 @@ final class GenerationController {
         let item: ReadingQueue.Item
         if let imported = imports.item(id: settings.selectedImportID) {
             item = ReadingQueue.Item(text: trimmed, title: GenerationRecord.makeTitle(from: trimmed), model: .kokoro,
-                                     voice: nil, importID: imported.id, voiceLabel: imported.name)
+                                     voice: settings.importVoice(for: imported.id), importID: imported.id, voiceLabel: imported.name)
         } else {
             let model = settings.selectedModel
             if let reason = blockerFor(text: trimmed, model: model) { blocker = reason; return false }
@@ -238,9 +306,6 @@ final class GenerationController {
         guard runningQueueItem != nil else { return }
         runningQueueItem = nil
         job?.cancel()
-        player.stop()
-        isPlaying = false
-        isPaused = false
         if case .generating = phase { phase = .idle }
         if case .loadingModel = phase { phase = .idle }
         endBackgroundTask()
@@ -248,35 +313,51 @@ final class GenerationController {
     }
 
     func resumeQueue() {
+        guard pro.ownsPro else { blocker = .queueNeedsPro; return }
         queue.isPaused = false
         startNextQueuedIfIdle()
     }
 
     /// Starts the next queued text once nothing else is running (called when a reading or playback ends).
     func startNextQueuedIfIdle() {
-        guard !queue.isPaused, !isBusy, pro.ownsPro, let item = queue.startNext() else { return }
+        guard !queue.isPaused, !isBusy, !queue.waiting.isEmpty else { return }
+        guard pro.ownsPro else { queue.isPaused = true; return } // Pro ended: Resume explains it
+        guard let item = queue.startNext() else { return }
         runningQueueItem = item
+        keepStoppedItem = false
+        phase = .loadingModel(progress: 0, status: Self.gettingReady)
         let previous = job
         job = Task { [weak self] in
             await previous?.value
             guard let self else { return }
-            if let importID = item.importID {
-                if let imported = self.imports.item(id: importID), EngineRegistry.canRunImports(of: imported.kind) {
-                    await self.runImported(text: item.text, item: imported, play: false, playWhenDone: false)
+            var ended = Ended.stopped
+            if !Task.isCancelled {
+                if let importID = item.importID {
+                    if let imported = self.imports.item(id: importID) {
+                        ended = await self.runImported(text: item.text, item: imported, voiceOverride: item.voice,
+                                                       playWhenDone: false)
+                    } else {
+                        self.phase = .failed(message: "The voice for \u{201C}\(item.title)\u{201D} was deleted. Remove it from the queue, or add the voice again.")
+                        ended = .notRun
+                    }
+                } else {
+                    ended = await self.run(text: item.text, model: item.model, voiceOverride: item.voice, playWhenDone: false)
                 }
-            } else {
-                await self.run(text: item.text, model: item.model, voiceOverride: item.voice, play: false,
-                               playWhenDone: false)
             }
-            self.queuedJobEnded()
+            self.settle()
+            self.queuedJobEnded(Task.isCancelled ? .stopped : ended)
         }
     }
 
-    private func queuedJobEnded() {
-        let failed: Bool = { if case .failed = phase { return true }; return false }()
+    private func queuedJobEnded(_ ended: Ended) {
         runningQueueItem = nil
-        queue.finishRunning()
-        if failed { queue.isPaused = true } // let the person see what went wrong
+        if ended == .notRun || (ended == .stopped && keepStoppedItem) {
+            // Its text isn't lost: it goes first when the queue is resumed.
+            queue.putBack()
+            queue.isPaused = true
+        } else {
+            queue.finishRunning()
+        }
         startNextQueuedIfIdle()
     }
 
@@ -293,25 +374,35 @@ final class GenerationController {
     // MARK: - Speak
 
     /// Checks everything that could stop a job before starting it. Returns the blocker, if any.
-    func blockerFor(text: String, model: ModelID) -> Blocker? {
+    func blockerFor(text: String, model: ModelID, voice: String? = nil) -> Blocker? {
         guard EngineRegistry.isIncluded(model) else { return .notInThisBuild(model) }
+        if let locked = ownVoiceBlocker(voice ?? settings.voice(for: model), model: model) { return locked }
         switch accessPolicy().decision(for: model, characterCount: text.count) {
         case .locked: return .needsPro(model)
         case .trialTextTooLong(let limit): return .trialTextTooLong(limit: limit)
         case .freeTextTooLong(let limit): return .freeTextTooLong(limit: limit)
         case .allowed, .trial: break
         }
-        if models.variantToRun(model) == nil {
-            let anyRunnable = ModelCatalog.variants(for: model).contains { models.device.verdict(for: $0, alreadyInstalled: true).isOK }
-            return anyRunnable ? .needsDownload(model) : .notSupportedOnDevice(model)
-        }
-        return nil
+        return models.variantToRun(model) == nil ? missingModelBlocker(model) : nil
+    }
+
+    private func missingModelBlocker(_ model: ModelID) -> Blocker {
+        let anyRunnable = ModelCatalog.variants(for: model).contains { models.device.verdict(for: $0, alreadyInstalled: true).isOK }
+        return anyRunnable ? .needsDownload(model) : .notSupportedOnDevice(model)
+    }
+
+    /// Your own voices are part of Pro: an ad try doesn't open them.
+    private func ownVoiceBlocker(_ voice: String?, model: ModelID) -> Blocker? {
+        guard let voice, voice.hasPrefix(CustomVoice.idPrefix), !pro.ownsPro else { return nil }
+        return .importNeedsPro(Self.voiceName(voice, model: model))
     }
 
     func speak(_ text: String) {
         guard !isBusy else { return }
         if let item = imports.item(id: settings.selectedImportID) {
-            speakImported(text, item: item)
+            guard pro.ownsPro else { blocker = .importNeedsPro(item.name); return }
+            guard EngineRegistry.canRunImports(of: item.kind) else { blocker = .importUnavailable(item.name); return }
+            begin { await $0.runImported(text: text, item: item) }
             return
         }
         let model = settings.selectedModel
@@ -319,40 +410,48 @@ final class GenerationController {
             blocker = reason
             return
         }
-        isPaused = false
+        begin { await $0.run(text: text, model: model) }
+    }
+
+    private static let gettingReady = "Getting ready…"
+
+    /// Starts a job. Busy from the tap on, so a second tap while a model is still loading can't start another one.
+    private func begin(_ work: @escaping @MainActor (GenerationController) async -> Ended) {
+        phase = .loadingModel(progress: 0, status: Self.gettingReady)
         // A stopped job may still be inside a blocking engine call; engines aren't thread-safe,
         // so the new job waits for the old one to return before touching the engine.
         let previous = job
         job = Task { [weak self] in
             await previous?.value
-            await self?.run(text: text, model: model)
-            self?.startNextQueuedIfIdle()
+            guard let self else { return }
+            if !Task.isCancelled { _ = await work(self) }
+            self.settle()
+            self.startNextQueuedIfIdle()
         }
     }
 
-    private func speakImported(_ text: String, item: ImportedModel) {
-        guard pro.ownsPro else { blocker = .importNeedsPro(item.name); return }
-        guard EngineRegistry.canRunImports(of: item.kind) else { blocker = .importUnavailable(item.name); return }
-        isPaused = false
-        let previous = job
-        job = Task { [weak self] in
-            await previous?.value
-            await self?.runImported(text: text, item: item)
-        }
+    /// A job that ended without a result (something blocked it) leaves the progress line behind: clear it.
+    /// A stopped job doesn't touch it, because the line may already belong to the next one.
+    private func settle() {
+        if !Task.isCancelled, case .loadingModel = phase { phase = .idle }
     }
 
-    private func runImported(text: String, item: ImportedModel, play: Bool? = nil, playWhenDone: Bool = true) async {
+    private func runImported(text: String, item: ImportedModel, voiceOverride: String? = nil,
+                             playWhenDone: Bool = true) async -> Ended {
         await pro.refreshEntitlement()
-        guard pro.ownsPro else { blocker = .importNeedsPro(item.name); return }
+        guard pro.ownsPro else { blocker = .importNeedsPro(item.name); return .notRun }
+        guard EngineRegistry.canRunImports(of: item.kind) else { blocker = .importUnavailable(item.name); return .notRun }
         _ = await warmUpTask?.value
-        guard await prepareImported(item), let engine = self.engine, !Task.isCancelled else { return }
+        guard !Task.isCancelled else { return .stopped }
+        guard await prepareImported(item), let engine = self.engine else { return .notRun }
+        guard !Task.isCancelled else { return .stopped }
         // Piper voices borrow Kokoro's word guesser for words their word list lacks.
         WordGuesser.shared.setKokoroDirectory(KokoroEngine.wordGuesserDirectory(models: models))
-        let voice = settings.importVoice(for: item.id) ?? engine.defaultVoiceID
+        let voice = voiceOverride ?? settings.importVoice(for: item.id) ?? engine.defaultVoiceID
         let label = engine.voices.first { $0.id == voice }?.name ?? item.name
-        await generate(text: text, engine: engine, voice: voice, voiceLabel: label,
-                       variant: Self.variant(for: item), importedName: item.name, speedKey: nil, play: play,
-                       playWhenDone: playWhenDone)
+        return await generate(text: text, engine: engine, voice: voice, voiceLabel: label,
+                              variant: Self.variant(for: item), importedName: item.name, speedKey: nil,
+                              playWhenDone: playWhenDone)
     }
 
     /// ZONOS3-Mini is downloaded and in this build, so a voice print can be made now.
@@ -382,6 +481,7 @@ final class GenerationController {
         let work = Task { () async throws -> [Float] in
             await previous?.value
             _ = await self.warmUpTask?.value
+            defer { self.settle() }
             guard await self.prepare(variant) else { throw VoicePrintError.couldNotLoad }
             #if canImport(Zonos3Core)
             guard let zonos = self.engine as? Zonos3Engine else { throw VoicePrintError.couldNotLoad }
@@ -409,45 +509,41 @@ final class GenerationController {
         }
     }
 
-    func stop() {
+    /// `keepQueued`: the system stopped it, so a queued text stays in the queue for later.
+    func stop(keepQueued: Bool = false) {
+        keepStoppedItem = keepQueued
         if !queue.waiting.isEmpty || runningQueueItem != nil { queue.isPaused = true }
         runningQueueItem = nil
         job?.cancel() // keep the handle: the next job waits for it to finish
-        player.stop()
-        isPlaying = false
-        isPaused = false
         if case .generating = phase { phase = .idle }
         if case .loadingModel = phase { phase = .idle }
         endBackgroundTask()
     }
 
-    func togglePause() {
-        if isPaused { player.resume() } else { player.pause() }
-        isPaused.toggle()
-    }
-
-    private func run(text: String, model: ModelID, voiceOverride: String? = nil, play: Bool? = nil,
-                     playWhenDone: Bool = true) async {
-        guard let variant = models.variantToRun(model) else { return }
-
+    private func run(text: String, model: ModelID, voiceOverride: String? = nil,
+                     playWhenDone: Bool = true) async -> Ended {
         // Pro access is re-checked right before loading (spec §7: never trust a local flag alone).
         if model.tier == .pro {
             await pro.refreshEntitlement()
+            if let locked = ownVoiceBlocker(voiceOverride ?? settings.voice(for: model), model: model) { blocker = locked; return .notRun }
             switch accessPolicy().decision(for: model, characterCount: text.count) {
             case .allowed, .trial: break
-            case .locked: blocker = .needsPro(model); return
-            case .trialTextTooLong(let limit): blocker = .trialTextTooLong(limit: limit); return
-            case .freeTextTooLong(let limit): blocker = .freeTextTooLong(limit: limit); return
+            case .locked: blocker = .needsPro(model); return .notRun
+            case .trialTextTooLong(let limit): blocker = .trialTextTooLong(limit: limit); return .notRun
+            case .freeTextTooLong(let limit): blocker = .freeTextTooLong(limit: limit); return .notRun
             }
         }
 
         _ = await warmUpTask?.value // never load the same model twice at once
-        guard await prepare(variant), let engine = self.engine, !Task.isCancelled else { return }
+        guard !Task.isCancelled else { return .stopped }
+        guard let variant = models.variantToRun(model) else { blocker = missingModelBlocker(model); return .notRun }
+        guard await prepare(variant), let engine = self.engine else { return .notRun }
+        guard !Task.isCancelled else { return .stopped }
 
         // An ad try is used only once the model has actually loaded (a failed load doesn't waste it).
         if model.tier == .pro, !pro.ownsPro {
             var policy = accessPolicy()
-            guard policy.consumeCredit(for: model) else { blocker = .needsPro(model); return }
+            guard policy.consumeCredit(for: model) else { blocker = .needsPro(model); return .notRun }
             settings.trialCredits = policy.trialCredits
         }
 
@@ -459,28 +555,29 @@ final class GenerationController {
         settings.noteUsed(model, voice)
         let label = VoiceCatalog.voices(for: model).first { $0.id == voice }?.name
             ?? engine.voices.first { $0.id == voice }?.name ?? voice
-        await generate(text: text, engine: engine, voice: voice, voiceLabel: label, variant: variant,
-                       importedName: nil, speedKey: model, play: play, playWhenDone: playWhenDone)
+        return await generate(text: text, engine: engine, voice: voice, voiceLabel: label, variant: variant,
+                              importedName: nil, speedKey: model, playWhenDone: playWhenDone)
     }
 
-    /// Splits the text, generates chunk by chunk, plays and saves. Shared by built-in and imported models.
+    /// Splits the text, generates chunk by chunk, saves, then plays. Shared by built-in and imported models.
     /// `voiceLabel` is what the Library shows for the voice. `speedKey`: where to record the measured speed.
     private func generate(text: String, engine: SpeechEngine, voice: String, voiceLabel: String,
-                          variant: ModelVariant, importedName: String?, speedKey: ModelID?, play: Bool? = nil,
-                          playWhenDone: Bool = true) async {
+                          variant: ModelVariant, importedName: String?, speedKey: ModelID?,
+                          playWhenDone: Bool = true) async -> Ended {
         let model = variant.model
         let maxChars = lowMemory ? max(60, engine.maxChunkCharacters / 2) : engine.maxChunkCharacters
+        lowMemory = false // only this reading; another warning sets it again
         // Numbers, money, times and short forms become words first ("$5" → "five dollars"); the Library keeps the original.
         // Busy from here on, so a second tap can't start another job while the text is prepared
         // (Piper voices may learn new words first, which takes a moment).
-        phase = .loadingModel(progress: 1, status: "Getting ready…")
+        phase = .loadingModel(progress: 1, status: Self.gettingReady)
         let prepared = await engine.prepareText(TextNormalizer.normalize(text))
         let chunks = TextChunker(maxCharacters: maxChars).chunks(for: prepared)
-        guard !chunks.isEmpty, !Task.isCancelled else { phase = .idle; return }
+        guard !Task.isCancelled else { return .stopped }
+        guard !chunks.isEmpty else { phase = .idle; return .done }
 
         let sampleRate = engine.sampleRate
         let speed = Float(settings.speed)
-        let playing = play ?? settings.playWhileGenerating
         let fileName = "\(UUID().uuidString).caf"
         let fileURL = AppPaths.generations.appendingPathComponent(fileName)
         // Built-in voices are stored by ID (the Library looks up their names); others by name.
@@ -490,28 +587,20 @@ final class GenerationController {
                                       title: GenerationRecord.makeTitle(from: text), isComplete: false,
                                       importedName: importedName)
 
-        nowPlayingTitle = record.title
-        nowPlayingVoice = voiceLabel
         let writer: GenerationFileWriter
+        library.begin(fileName)
         do {
             writer = try GenerationFileWriter(url: fileURL, sampleRate: sampleRate)
-            if playing {
-                try player.start(sampleRate: sampleRate) { [weak self] in
-                    self?.isPlaying = false
-                    self?.endBackgroundTask()
-                    self?.startNextQueuedIfIdle()
-                }
-                isPlaying = true
-            }
         } catch {
-            phase = .failed(message: "Couldn't start audio: \(error.localizedDescription)")
-            return
+            library.discard(fileName)
+            phase = .failed(message: "Couldn't save audio: \(error.localizedDescription)")
+            return .notRun
         }
-        isPaused = false
-        if !playing, backgroundJob.start(title: record.title, totalParts: chunks.count, onExpire: { [weak self] in self?.stop() }) {
+        if backgroundJob.start(title: record.title, totalParts: chunks.count, needsGPU: engine.usesGPU,
+                                         onExpire: { [weak self] in self?.stop(keepQueued: true) }) {
             needsAppOpen = false
         } else {
-            needsAppOpen = !playing && !Platform.isMac
+            needsAppOpen = !Platform.isMac
             beginBackgroundTask()
         }
         phase = .generating(done: 0, total: chunks.count)
@@ -522,28 +611,17 @@ final class GenerationController {
         func saveRecord(complete: Bool) {
             record.durationSeconds = AudioMath.durationSeconds(sampleCount: writer.framesWritten, sampleRate: sampleRate)
             record.isComplete = complete
-            if writer.framesWritten > 0 { library.save(record) }
+            if writer.framesWritten > 0 { library.save(record) } else { library.discard(fileName) }
         }
 
         for chunk in chunks {
-            if Task.isCancelled { saveRecord(complete: false); return }
+            if Task.isCancelled { saveRecord(complete: false); return .stopped }
 
-            // Back-pressure while playing: don't let unplayed audio pile up in memory.
-            while playing, player.queuedBufferCount >= maxQueuedChunks {
-                if Task.isCancelled { saveRecord(complete: false); return }
-                try? await Task.sleep(for: .milliseconds(150))
-            }
             if DeviceInfo.isOverheating { try? await Task.sleep(for: .milliseconds(300)) }
 
             let started = Date()
-            let result: Result<[Float], Error> = await Task.detached(priority: .userInitiated) {
-                do {
-                    return .success(try await Self.synthesizeWithRetry(engine: engine, text: chunk.text, voice: voice, speed: speed))
-                } catch {
-                    return .failure(error)
-                }
-            }.value
-            if Task.isCancelled { saveRecord(complete: false); return } // Stop tapped mid-chunk
+            let result = await synthesizePart(chunk.text, engine: engine, voice: voice, speed: speed)
+            if Task.isCancelled { saveRecord(complete: false); return .stopped } // Stop tapped mid-chunk
             generationSeconds += Date().timeIntervalSince(started)
             generatedCharacters += chunk.text.count
 
@@ -552,18 +630,17 @@ final class GenerationController {
                 var samples = AudioMath.peakNormalized(raw)
                 samples = AudioMath.withEdgeFades(samples, sampleRate: sampleRate)
                 samples += AudioMath.pause(sampleRate: sampleRate, endsParagraph: chunk.endsParagraph)
-                if playing { player.enqueue(samples) }
                 do { try writer.append(samples) } catch {
                     phase = .failed(message: "Couldn't save audio: \(error.localizedDescription)")
-                    player.stop(); isPlaying = false; isPaused = false; endBackgroundTask()
+                    endBackgroundTask()
                     saveRecord(complete: false)
-                    return
+                    return .notRun
                 }
             case .failure(let error):
                 phase = .failed(message: "Generation failed: \(error.localizedDescription)")
-                player.stop(); isPlaying = false; isPaused = false; endBackgroundTask()
+                endBackgroundTask()
                 saveRecord(complete: false)
-                return
+                return .notRun
             }
             phase = .generating(done: chunk.index + 1, total: chunks.count)
             backgroundJob.update(done: chunk.index + 1, total: chunks.count)
@@ -574,13 +651,15 @@ final class GenerationController {
         }
         saveRecord(complete: true)
         phase = .finished(record)
-        if !playing, playWhenDone, !Task.isCancelled {
+        // Not over a voice recording being made: the microphone would pick it up.
+        if playWhenDone, !Task.isCancelled, !VoiceRecorder.isActive {
             clips.toggle(library.fileURL(for: record), title: record.title, artist: voiceLabel)
         }
         settings.completedReadings += 1
         if settings.completedReadings == 3 { wantsReview = true }
         backgroundJob.finish(success: true)
-        if playing { player.finishScheduling() } else { endBackgroundTask() }
+        endBackgroundTask()
+        return .done
     }
 
     /// If a chunk fails (e.g. memory pressure), retry it once in smaller pieces before giving up.
@@ -590,6 +669,7 @@ final class GenerationController {
         do {
             return try await engine.synthesize(text, voice: voice, speed: speed)
         } catch {
+            if error is CancellationError || Task.isCancelled { throw error }
             let smaller = TextChunker(maxCharacters: max(40, text.count / 2)).chunks(for: text)
             guard smaller.count > 1 else { throw error }
             var all: [Float] = []
@@ -600,7 +680,7 @@ final class GenerationController {
         }
     }
 
-    // MARK: - Background time for "save only" jobs
+    // MARK: - Background time
 
     /// iPhone/iPad only: a Mac app keeps running when it's in the background.
     private func beginBackgroundTask() {

@@ -5,15 +5,17 @@ Shown in the app's Acknowledgements screen (step 7). Keep this list in sync with
 | Component | Used for | License | Source |
 |---|---|---|---|
 | Kokoro-82M (hexgrad) | Free voice model | Apache-2.0 | https://huggingface.co/hexgrad/Kokoro-82M |
-| Kokoro-82M ONNX (sherpa-onnx, csukuangfj) | Kokoro model files: FP32 and 8-bit downloads; the bundled FP16 copy is made from the FP32 file | Apache-2.0 | https://huggingface.co/csukuangfj/kokoro-multi-lang-v1_0 |
+| Kokoro-82M ONNX (sherpa-onnx, csukuangfj) | Kokoro model files: FP32 and 8-bit downloads; the FP16 copy that installs with the app is made from the FP32 file | Apache-2.0 | https://huggingface.co/csukuangfj/kokoro-multi-lang-v1_0 |
 | Kokoro-82M Core ML (aufklarer) | Kokoro's word guesser (dictionaries + small G2P model) only | Apache-2.0 | https://huggingface.co/aufklarer/Kokoro-82M-CoreML |
+| LavaSR v2 (Yatharth Sharma) | Adds the high sounds Kokoro lacks (24 to 48 kHz). Its Python code was ported to Swift in `TTSCore/VoiceUpscaler.swift` (changed: the new part ends at 17.5 kHz and follows the voice's own loudness); weights stored as FP16 | Apache-2.0 | https://github.com/ysharma3501/LavaSR |
 | speech-swift (soniqo) | Kokoro's phonemizer; VoxCPM2 engine | Apache-2.0 | https://github.com/soniqo/speech-swift |
 | swift-transformers (Hugging Face) | Model download helper (via speech-swift) | Apache-2.0 | https://github.com/huggingface/swift-transformers |
 | ZONOS3-Mini (Zyphra) | Pro voice model (step 6) | Apache-2.0 | https://huggingface.co/Zyphra/ZONOS3-Mini |
+| Caramel-2 (Cloudy, https://cloudy.so) | Best Pro voice model. Copyright 2026 Cloudy Softwares Inc.; distilled from VoxCPM2. Its Python code was ported to Swift in `Packages/CaramelTTS` (changed: no Opus pass, faster candidate scoring). LICENSE and NOTICE are kept there and download with the weights | Apache-2.0 | https://huggingface.co/naklecha/caramel-2 |
 | VoxCPM2 (OpenBMB) | Pro voice model (step 6) | Apache-2.0 | https://huggingface.co/openbmb/VoxCPM2 |
 | mlx-zonos3-tts-swift (Xocialize) | ZONOS3-Mini engine | MIT | https://github.com/xocialize/mlx-zonos3-tts-swift |
 | VoxCPM2 MLX conversion (aufklarer) | VoxCPM2 weights, 8-bit and FP16 | Apache-2.0 | https://huggingface.co/aufklarer/VoxCPM2-MLX-int8 |
-| MLX Swift (Apple, ml-explore) | Runs ZONOS3-Mini and VoxCPM2 | MIT | https://github.com/ml-explore/mlx-swift |
+| MLX Swift (Apple, ml-explore) | Runs Caramel 2 and VoxCPM2 | MIT | https://github.com/ml-explore/mlx-swift |
 | sherpa-onnx (k2-fsa) | Runs Kokoro and imported Piper voices | Apache-2.0 | https://github.com/k2-fsa/sherpa-onnx |
 | ONNX Runtime (Microsoft, via sherpa-onnx) | Runs Kokoro and imported Piper voices | MIT | https://github.com/microsoft/onnxruntime |
 | Piper voices (Rhasspy) | Not shipped; users import them. Each voice has its own licence (see its MODEL_CARD) | varies | https://huggingface.co/rhasspy/piper-voices |

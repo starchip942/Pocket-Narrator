@@ -15,6 +15,8 @@ final class AdsManager {
     private(set) var isReady = false
     private(set) var isLoading = false
     private(set) var isStarted = false
+    /// Consent is being asked for: a second tap waits instead of asking twice.
+    private var isStarting = false
     var message: String?
 
     /// True when the ads SDK is in this build.
@@ -35,7 +37,9 @@ final class AdsManager {
     /// Called the first time the user taps "Watch an ad", not at launch.
     func startIfNeeded() async {
         #if canImport(GoogleMobileAds)
-        guard Self.isAvailable, !isStarted else { return }
+        guard Self.isAvailable, !isStarted, !isStarting else { return }
+        isStarting = true
+        defer { isStarting = false }
         do {
             try await ConsentInformation.shared.requestConsentInfoUpdate(with: RequestParameters())
             try await ConsentForm.loadAndPresentIfRequired(from: nil)
@@ -57,7 +61,8 @@ final class AdsManager {
 
     func load() async {
         #if canImport(GoogleMobileAds)
-        guard !isLoading, ad == nil else { return }
+        // Never before consent: `startIfNeeded` sets isStarted only once ads may be requested.
+        guard isStarted, !isLoading, ad == nil else { return }
         isLoading = true
         defer { isLoading = false }
         do {
@@ -74,6 +79,7 @@ final class AdsManager {
     /// Show the ad; `onReward` runs only if the user watched it to the reward point.
     func show(onReward: @escaping @MainActor () -> Void) {
         #if canImport(GoogleMobileAds)
+        guard isStarted else { return } // startIfNeeded has said why
         guard let ad else {
             Task { await load() }
             message = "The ad is still loading. Try again in a few seconds."

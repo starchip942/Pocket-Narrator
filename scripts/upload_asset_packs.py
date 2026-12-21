@@ -98,12 +98,13 @@ def upload(app_id, pack):
 
     for _ in range(120):  # up to an hour
         state = call("GET", f"/v1/backgroundAssetVersions/{version_id}")["data"]["attributes"]
-        status = state.get("state") or state.get("processingState") or json.dumps(state)
-        if any(s in str(status).upper() for s in ("COMPLETE", "READY", "VALID", "PROCESSED")):
+        status = str(state.get("state") or state.get("processingState") or json.dumps(state)).upper()
+        # Failures first: "INVALID" also contains "VALID".
+        if any(s in status for s in ("FAIL", "INVALID", "ERROR", "REJECT")):
+            sys.exit(f"  processing failed: {json.dumps(state)}")
+        if any(s in status for s in ("COMPLETE", "READY", "VALID", "PROCESSED")) and "NOT_READY" not in status and "INCOMPLETE" not in status:
             print(f"  processed: {status}")
             return
-        if "FAIL" in str(status).upper() or "INVALID" in str(status).upper():
-            sys.exit(f"  processing failed: {json.dumps(state)}")
         time.sleep(30)
     print("  still processing after an hour; it will finish on its own")
 

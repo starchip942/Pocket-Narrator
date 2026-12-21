@@ -13,11 +13,17 @@ import TTSCore
 /// (misaki dictionaries, then a small neural model for the rest; WordGuesser), and sherpa-onnx gets those
 /// sounds directly, so no word is ever skipped.
 ///
-/// Each version (FP32, FP16, 8-bit) is an Apple-hosted asset pack; FP32 installs with the app. It replaced a Core ML
+/// Kokoro itself makes 24 kHz audio; VoiceUpscaler (LavaSR) then adds the high sounds it lacks, so readings are 48 kHz.
+///
+/// Each version (FP32, FP16, 8-bit) is an Apple-hosted asset pack; FP16 installs with the app. It replaced a Core ML
 /// build that only took 5 seconds of speech per pass and sounded choppy.
 final class KokoroEngine: SpeechEngine, @unchecked Sendable {
     let model: ModelID = .kokoro
-    private(set) var sampleRate = 24_000
+    /// What comes out: 48 kHz with the upscaler, Kokoro's own 24 kHz without it.
+    var sampleRate: Int { upscaler == nil ? modelRate : VoiceUpscaler.outputRate }
+    /// What the model makes.
+    private var modelRate = VoiceUpscaler.inputRate
+    private var upscaler: VoiceUpscaler?
     let maxChunkCharacters = 300
     let defaultVoiceID = "am_adam"
 
@@ -101,17 +107,28 @@ final class KokoroEngine: SpeechEngine, @unchecked Sendable {
         let wrapper = SherpaOnnxOfflineTtsWrapper(config: &config)
         guard wrapper.tts != nil else { throw EngineError.missingFiles }
         tts = wrapper
-        sampleRate = Int(wrapper.sampleRate)
+        modelRate = Int(wrapper.sampleRate)
+        // A nicety: without its file Kokoro still reads, just as before.
+        if modelRate == VoiceUpscaler.inputRate, let file = shared?.appendingPathComponent("lavasr.safetensors") {
+            upscaler = try? VoiceUpscaler(file: file)
+        }
         loadedVariant = variant
         progress(1, "Ready")
     }
 
     func unload() {
         tts = nil
+        upscaler = nil
         loadedVariant = nil
     }
 
     func synthesize(_ text: String, voice: String, speed: Float) throws -> [Float] {
+        let samples = try speech(text, voice: voice, speed: speed)
+        return upscaler?.process(samples) ?? samples
+    }
+
+    /// Kokoro's own sound, at `modelRate`.
+    private func speech(_ text: String, voice: String, speed: Float) throws -> [Float] {
         guard let tts else { throw EngineError.notLoaded }
         let speaker = Self.speakers.firstIndex(of: voice) ?? Self.speakers.firstIndex(of: defaultVoiceID) ?? 0
         let safeSpeaker = min(speaker, max(0, Int(tts.numSpeakers) - 1))
@@ -147,10 +164,10 @@ final class KokoroEngine: SpeechEngine, @unchecked Sendable {
             var config = SherpaOnnxGenerationConfigSwift(speed: speed, sid: safeSpeaker)
             config.phonemeCodepoints = [pass.unicodeScalars.map { Int32($0.value) }]
             let raw = Self.trimSilence(tts.generateWithConfig(text: "", config: config, callback: nil, arg: nil).samples,
-                                       sampleRate: sampleRate)
-            out += PauseShaper.shape(raw, sampleRate: sampleRate, sounds: pass, emphasized: local, speed: speed)
+                                       sampleRate: modelRate)
+            out += PauseShaper.shape(raw, sampleRate: modelRate, sounds: pass, emphasized: local, speed: speed)
             let pause = PauseShaper.trailingPause(for: pass) / Double(max(0.5, speed))
-            out += [Float](repeating: 0, count: Int(Double(sampleRate) * pause))
+            out += [Float](repeating: 0, count: Int(Double(modelRate) * pause))
         }
         if out.isEmpty, text.contains(where: \.isLetter) { throw EngineError.generationFailed }
         return out

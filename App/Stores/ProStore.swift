@@ -3,7 +3,7 @@ import Observation
 import StoreKit
 
 /// Pro is an auto-renewable subscription, monthly ($4.99) or yearly ($29.99), both in one subscription group and
-/// both free for 7 days for new subscribers (Apple's introductory offer). It unlocks ZONOS3-Mini, VoxCPM2, imports and your own voices while it's active (spec §7).
+/// both free for 7 days for new subscribers (Apple's introductory offer). It unlocks the Pro models, imports and your own voices while it's active (spec §7).
 /// Access comes only from StoreKit's verified current entitlements, checked on launch, on every transaction
 /// update and before every Pro model load. A lapsed, cancelled-and-expired or refunded subscription drops out
 /// automatically. Downloaded models stay on the device but lock again.
@@ -33,8 +33,10 @@ final class ProStore {
 
     private var updates: Task<Void, Never>?
 
-    /// Test builds only: unlocks Pro without a purchase (AppConfig.isTestBuild).
-    var testUnlock: Bool = AppConfig.isTestBuild && UserDefaults.standard.bool(forKey: "testUnlockPro") {
+    /// Whether this copy may unlock Pro without a purchase: test copies, and TestFlight builds made with the switch.
+    /// Never a copy from the App Store, whatever was compiled in.
+    private(set) var canTestUnlock = AppConfig.isTestBuild
+    var testUnlock: Bool = (AppConfig.isTestBuild || AppConfig.hasTestUnlock) && UserDefaults.standard.bool(forKey: "testUnlockPro") {
         didSet {
             UserDefaults.standard.set(testUnlock, forKey: "testUnlockPro")
             Task { await refreshEntitlement() }
@@ -49,9 +51,21 @@ final class ProStore {
             }
         }
         Task { [weak self] in
-            await self?.loadProduct()
+            // What's owned first: it needs no network, and a subscriber shouldn't wait for the prices.
             await self?.refreshEntitlement()
+            await self?.loadProduct()
+            await self?.refreshEntitlement() // the status line uses the prices
         }
+    }
+
+    /// The App Store has answered, so the prices and the trial on screen are real.
+    var hasPrices: Bool { products[.monthly] != nil && products[.yearly] != nil || StoreDemo.isOn }
+
+    /// Called when the Pro page opens: tries again if the app started offline.
+    func loadPricesIfNeeded() async {
+        guard !hasPrices else { return }
+        await loadProduct()
+        await refreshEntitlement()
     }
 
     // MARK: Wording (all built from the App Store's own data, with fallbacks until it loads)
@@ -96,7 +110,8 @@ final class ProStore {
 
     /// "Free for 7 days, then $4.99 a month" or "$4.99 a month".
     var offerSummary: String {
-        offersTrial ? "Free for \(trialLength), then \(pricePerPeriod)" : pricePerPeriod
+        guard hasPrices else { return "Prices load when you're online" }
+        return offersTrial ? "Free for \(trialLength), then \(pricePerPeriod)" : pricePerPeriod
     }
 
     /// The purchase button on the Pro page.
@@ -106,7 +121,7 @@ final class ProStore {
 
     /// Buttons elsewhere that open the Pro page.
     var seeProTitle: String {
-        offersTrial ? "Try Pro Free for \(trialLength.capitalized)" : "See Pro"
+        hasPrices && offersTrial ? "Try Pro Free for \(trialLength.capitalized)" : "See Pro"
     }
 
     /// Apple requires the price, length and renewal terms next to the purchase button (guideline 3.1.2).
@@ -128,7 +143,7 @@ final class ProStore {
             }
             products = byPlan
         } catch {
-            products = [:]
+            // Keep what's there: a failed second try doesn't take the prices away.
         }
         // Both plans share one subscription group, so eligibility is the same for either.
         if let subscription = products.values.first?.subscription {
@@ -151,13 +166,16 @@ final class ProStore {
         if let t = active, await Self.ranOutBeforeTrustedNow(t, trustedNow: max(Date(), newestSigned)) {
             active = nil
         }
-        ownsPro = active != nil || (AppConfig.isTestBuild && testUnlock)
+        if AppConfig.hasTestUnlock, !canTestUnlock, case .verified(let app)? = try? await AppTransaction.shared {
+            canTestUnlock = app.environment != .production
+        }
+        ownsPro = active != nil || (canTestUnlock && testUnlock)
         await refreshStatus(active)
     }
 
     private func refreshStatus(_ transaction: Transaction?) async {
         guard let transaction, let expires = transaction.expirationDate else {
-            statusLine = (AppConfig.isTestBuild && testUnlock) ? "Unlocked for testing." : nil
+            statusLine = (canTestUnlock && testUnlock) ? "Unlocked for testing." : nil
             return
         }
         var willRenew = true

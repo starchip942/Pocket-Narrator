@@ -8,6 +8,8 @@ struct WelcomeSheet: View {
     var body: some View {
         ZStack {
             StarfieldView()
+            GeometryReader { page in
+            ScrollView { // with large text sizes it's longer than a small iPhone's screen
             VStack(alignment: .leading, spacing: 0) {
                 Spacer(minLength: 40)
                 Text(AppConfig.appName)
@@ -27,14 +29,22 @@ struct WelcomeSheet: View {
                 }
                 .padding(.top, 44)
 
-                Spacer()
-
-                Button("Continue") { settings.hasSeenOnboarding = true }
-                    .buttonStyle(.primary)
-                    .padding(.bottom, 24)
+                Spacer(minLength: 24)
             }
             .padding(.horizontal, 32)
-            .frame(maxWidth: 560)
+            .frame(maxWidth: 560, minHeight: page.size.height)
+            .frame(maxWidth: .infinity)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            }
+            // Always on screen: this sheet can't be closed any other way.
+            .safeAreaInset(edge: .bottom) {
+                Button("Continue") { settings.hasSeenOnboarding = true }
+                    .buttonStyle(.primary)
+                    .padding(.horizontal, 32)
+                    .padding(.bottom, 24)
+                    .frame(maxWidth: 560)
+            }
         }
     }
 
