@@ -73,7 +73,7 @@ final class VoxCPM2Engine: SpeechEngine, @unchecked Sendable {
                 seed: Self.seed(for: voice)
             )
             guard !audio.isEmpty else { throw EngineError.generationFailed }
-            return audio
+            return VoiceMastering.master(audio)
         }
         let voiceID = VoiceCatalog.voxcpm2.contains { $0.id == voice } ? voice : defaultVoiceID
         let reference = try reference(for: voiceID)
@@ -86,7 +86,8 @@ final class VoxCPM2Engine: SpeechEngine, @unchecked Sendable {
             seed: Self.seed(for: voiceID)
         )
         guard !audio.isEmpty else { throw EngineError.generationFailed }
-        return audio
+        // The model speaks very quietly, and these voices have sharp s sounds.
+        return VoiceMastering.master(audio, treble: -6)
     }
 
     /// A recording from "Your voices" (16 kHz) and what was said in it. Nil when the voice is gone.

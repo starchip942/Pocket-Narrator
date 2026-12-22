@@ -262,7 +262,7 @@ public final class MisakiG2P: @unchecked Sendable {
     }
 
     /// A word from the extra list, also with "'s", "s'" or a plural "s" ("Kevin's", "iPhones").
-    func extraWord(_ word: String) -> String? {
+    public func extraWord(_ word: String) -> String? {
         let w = word.lowercased()
         if let ps = extras[w] { return ps }
         if w.hasSuffix("'s") || w.hasSuffix("s'") { return plural(extras[String(w.dropLast(2))]) }
