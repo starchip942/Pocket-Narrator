@@ -63,16 +63,19 @@ voice, get a reading saved to the Library and exportable.
    proper nouns, hyphen stress, curly quotes. Word classes come from Apple's NLTagger mapped to Penn tags
    (`WordGuesser.tags(for:)`). Unknown words go to speech-swift's small BART guesser. Matches real misaki on
    39 of 40 test sentences with the same tags (34 of 40 with NLTagger's tags).
-2. The sounds go straight to sherpa-onnx (`SherpaOnnxGenerationConfigSwift.phonemeCodepoints`), **one pass per
-   text part** (up to about 500 sounds). Do not split into short clauses: it made the audio muffled. The owner
-   approved the current sound ("v3", "tamam güzel").
-3. `TTSCore/PauseShaper.swift`: Kokoro barely pauses inside a pass, so this finds the model's own short gaps and
-   stretches them to targets (comma 0.24 s, ; and : 0.32, dash 0.30, . ! ? 0.48, … 0.55). It also lifts ALL-CAPS
-   dictionary words (not acronyms) by up to about +3 dB with a soft limiter. The pause after a part depends on its
-   last mark.
+   Names and words misaki lacks (Kevin, Microsoft, iPhone; 29,000 of them) come from `Resources/Words/extra_words.json`,
+   made by `scripts/make_extra_words.py`. `TTSCore/Homographs.swift` picks the right reading of "read", "live", "lead",
+   "used to" and the like from the words around them.
+2. Before that, `TTSCore/TextNormalizer.swift` and `SpokenForms.swift` write out numbers, dates, times, prices, short
+   forms, Roman numerals and model numbers, and clean up pasted Markdown and HTML. Every model uses this.
+3. The sounds go straight to sherpa-onnx (`SherpaOnnxGenerationConfigSwift.phonemeCodepoints`), **a few whole sentences
+   per pass** (`TTSCore/KokoroPhrasing.swift`). Don't split into clauses or tiny sentences: it sounds muffled.
+4. **Never touch the audio inside a pass, and keep `silenceScale: 1`.** sherpa-onnx's default (0.2) deletes most of each
+   natural pause. An older `PauseShaper` then guessed where pauses belonged, and 4 in 10 landed inside a word
+   ("twel...ve p.m."). See docs/KOKORO-QUALITY.md.
 
 Files: `App/Engine/KokoroEngine.swift`, `App/Engine/WordGuesser.swift`, `TTSCore/MisakiG2P.swift`,
-`TTSCore/PauseShaper.swift`, tests in `MisakiG2PTests.swift`.
+`TTSCore/{Homographs,KokoroPhrasing,TextNormalizer,SpokenForms}.swift`, each with tests.
 
 ## 3. Owner's design and copy rules (keep these)
 
@@ -116,7 +119,7 @@ App/
   OfflineVoicesApp.swift   app entry, tab layout (VStack + AppTabBar)
   Engine/   SpeechEngine protocol; KokoroEngine (sherpa-onnx), Caramel2Engine and VoxCPM2Engine (MLX), PiperEngine (imports),
             Zonos3Engine (not compiled in 1.0); WordGuesser (misaki + BART), GenerationController (runs one engine
-            at a time, chunking, PauseShaper, queue), AudioExporter (MP3/AAC/ALAC/WAV),
+            at a time, chunking, queue), AudioExporter (MP3/AAC/ALAC/WAV),
             BackgroundJob, NowPlaying, VoiceRecording + RecordingTranscriber (your own voice)
   Stores/   ModelStore (asset packs: waitForPacks, refreshPacks, downloadPack, delete via AssetPackManager),
             DownloadManager (VoxCPM2/import downloads, SHA-256), ProStore (StoreKit 2), AdsManager (AdMob + UMP +
@@ -129,7 +132,7 @@ App/
 Extensions/AssetDownloader/   StoreDownloaderExtension (shouldDownload = true) + entitlements
 Packages/CaramelTTS/  Caramel 2 in Swift (MLX). Also builds on Linux, where it can be tested without a Mac
 Packages/TTSCore/   Pure Swift logic with tests: Access (limits), ModelCatalog (models, precisions, asset packs),
-                    MisakiG2P, PauseShaper, TextChunker, TextNormalizer, PiperWords, Imports, HubImport,
+                    MisakiG2P, Homographs, KokoroPhrasing, TextChunker, TextNormalizer, SpokenForms, PiperWords, Imports, HubImport,
                     Library (records/index.json), RemoteFiles, AudioMath, DeviceCapability, SizeFormatter
 Resources/          sample clips, icons, privacy manifest
 StoreKit/           Products.storekit for simulator testing

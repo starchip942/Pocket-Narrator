@@ -83,7 +83,7 @@ final class TextNormalizerTests: XCTestCase {
     func testMoreEverydayNumbers() {
         XCTAssertEqual(n("-10°C to 5°C"), "minus ten degrees Celsius to five degrees Celsius")
         XCTAssertEqual(n("the 1920s-1930s at 8.30 am"), "the nineteen twenties to nineteen thirties at eight thirty a.m.")
-        XCTAssertEqual(n("He is 5'10\", 3x faster, 1920x1080"), "He is five foot ten, three times faster, nineteen twenty by one thousand eighty")
+        XCTAssertEqual(n("He is 5'10\", 3x faster, 1920x1080"), "He is five foot ten, three times faster, nineteen twenty by ten eighty")
         XCTAssertEqual(n("12.05.1999, 1 000 000"), "twelve five nineteen ninety-nine, one million")
         XCTAssertEqual(n("Don't change a-b, x/y or word—word (this)."), "Don't change a-b, x/y or word—word (this).")
     }
@@ -93,7 +93,7 @@ final class TextNormalizerTests: XCTestCase {
         XCTAssertEqual(n("C++ and R&D"), "C plus plus and R and D")
         XCTAssertEqual(n("Write to john@x.com."), "Write to john at x dot com.")
         XCTAssertEqual(n("See https://www.example.com/a_b."), "See example dot com slash a underscore b.")
-        XCTAssertEqual(n("=====\n+++"), "=====\n+++")
+        XCTAssertEqual(n("=====\n+++"), "\n+++") // a ruled line isn't read
     }
 
     func testShortFormsThatEndASentenceKeepTheFullStop() {

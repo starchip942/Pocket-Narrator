@@ -2,6 +2,21 @@ import XCTest
 @testable import TTSCore
 
 final class CaramelTests: XCTestCase {
+    func testStuckVersionsAreNoticed() {
+        let text = String(repeating: "word ", count: 20)
+        XCTAssertTrue(CaramelVoice.isNormalPace(text, seconds: 6))
+        XCTAssertFalse(CaramelVoice.isNormalPace(text, seconds: 14))
+        XCTAssertFalse(CaramelVoice.isNormalPace(text, seconds: 2))
+        XCTAssertTrue(CaramelVoice.isNormalPace("Hello.", seconds: 2))
+        XCTAssertEqual(CaramelVoice.mostSteps(for: text), 108) // 17 seconds
+    }
+
+    func testTheModelAlwaysGetsAnEnding() {
+        XCTAssertEqual(CaramelVoice.prompt("Chapter one", tone: .normal), "Chapter one.")
+        XCTAssertEqual(CaramelVoice.prompt("Ready?", tone: .normal), "Ready?")
+        XCTAssertEqual(CaramelVoice.prompt("He said \"go.\"", tone: .normal), "He said \"go.\"")
+    }
+
     func testVoiceIDs() {
         XCTAssertEqual(CaramelVoice.id(.female, .normal), "female")
         XCTAssertEqual(CaramelVoice.id(.male, .happy), "male-happy")
@@ -21,7 +36,7 @@ final class CaramelTests: XCTestCase {
         XCTAssertEqual(CaramelVoice.prompt("Hello.", tone: .happy), "(warm, smiling, cheerful tone)Hello.")
         XCTAssertEqual(CaramelVoice.prompt("(Quietly) he left.", tone: .normal), "Quietly, he left.")
         XCTAssertEqual(CaramelVoice.prompt("(See page 4).", tone: .normal), "See page 4.")
-        XCTAssertEqual(CaramelVoice.prompt("(never closed", tone: .normal), "never closed")
+        XCTAssertEqual(CaramelVoice.prompt("(never closed", tone: .normal), "never closed.")
         XCTAssertEqual(CaramelVoice.prompt("He left (quietly).", tone: .normal), "He left (quietly).")
     }
 

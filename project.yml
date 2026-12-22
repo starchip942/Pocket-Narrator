@@ -70,6 +70,10 @@ targets:
       - path: Resources/VoiceRefs
         type: folder
         buildPhase: resources
+      # Kokoro sounds for everyday names and words its own dictionaries lack (scripts/make_extra_words.py).
+      - path: Resources/Words
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: TTSCore
       - package: speech-swift
@@ -161,6 +165,10 @@ targets:
         type: folder
         buildPhase: resources
       - path: Resources/VoiceRefs
+        type: folder
+        buildPhase: resources
+      # Kokoro sounds for everyday names and words its own dictionaries lack (scripts/make_extra_words.py).
+      - path: Resources/Words
         type: folder
         buildPhase: resources
     dependencies:

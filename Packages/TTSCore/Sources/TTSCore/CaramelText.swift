@@ -46,8 +46,20 @@ public enum CaramelVoice {
                 text = text[..<close] + joiner + rest
             }
         }
+        // Without a mark at the end the model may go on talking.
+        if let last = text.last(where: { !"\"”’')".contains($0) }), last.isLetter || last.isNumber { text += "." }
         return tone.instruction.isEmpty ? text : "(\(tone.instruction))\(text)"
     }
+
+    /// People speak at 12 to 20 characters a second. A version far outside that got stuck or skipped words. Very short
+    /// texts vary too much to tell.
+    public static func isNormalPace(_ text: String, seconds: Double) -> Bool {
+        guard text.count >= 30, seconds > 0 else { return true }
+        return (9...26).contains(Double(text.count) / seconds)
+    }
+
+    /// The most 160 ms steps a text can sensibly take (under 7 characters a second), so a stuck version ends soon.
+    public static func mostSteps(for text: String) -> Int { Int((Double(text.count) / 7 + 3) / 0.16) }
 }
 
 /// The byte-pair tokenizer Caramel 2 uses (tokenizer.json: "▁" for spaces, bytes for unknown characters).

@@ -20,7 +20,7 @@ public struct TextChunker: Sendable {
     static let abbreviations: Set<String> = [
         "mr", "mrs", "ms", "dr", "prof", "sr", "jr", "st", "vs", "etc", "e.g", "i.e",
         "no", "fig", "mt", "inc", "ltd", "co", "jan", "feb", "mar", "apr", "jun", "jul",
-        "aug", "sep", "sept", "oct", "nov", "dec", "u.s", "u.k", "approx", "dept", "est",
+        "aug", "sep", "sept", "oct", "nov", "dec", "u.s", "u.k", "approx", "dept", "est", "gen", "sgt", "lt", "col", "capt", "rev", "sen", "rep", "gov", "ave", "blvd", "corp", "vol", "pp",
     ]
 
     public func chunks(for text: String) -> [Chunk] {
@@ -136,7 +136,8 @@ public struct TextChunker: Sendable {
         if letters.count > 1, letters.allSatisfy({ $0.count == 1 && $0.first!.isLetter }) {
             var next = dotIndex + 1
             while next < chars.count, chars[next] == " " { next += 1 }
-            return next < chars.count && !chars[next].isUppercase
+            guard next < chars.count else { return false }
+            return !chars[next].isUppercase || MisakiG2P.goesOn(Substring(String(chars[next..<min(chars.count, next + 12)])))
         }
         return false
     }

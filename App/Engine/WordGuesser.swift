@@ -44,7 +44,10 @@ final class WordGuesser: @unchecked Sendable {
         defer { lock.unlock() }
         guard let phonemizer = loadIfNeeded() else { return [:] }
         var out: [String: String] = [:]
+        let misaki = loadMisaki()
         for word in words {
+            // Everyday names have a checked entry; the rest are guessed.
+            if let sounds = misaki?.extraWord(word) { out[word] = sounds; continue }
             // IDs back to symbols; 0 is the start/end marker, " " separates words.
             let sounds = phonemizer.tokenize(word).compactMap { symbols[$0] }.joined()
                 .trimmingCharacters(in: .whitespaces)
@@ -59,32 +62,26 @@ final class WordGuesser: @unchecked Sendable {
     /// Kokoro's sounds for a whole passage, punctuation included ("həlˈO, wˈɜɹld."), or nil when the guesser
     /// can't load. Kokoro reads these directly, so its dictionary and neural guesser decide every word.
     func phonemes(for text: String) -> String? {
-        marked(for: text)?.sounds
-    }
-
-    /// Kokoro's sounds for a passage, and where the words written in capitals are (MisakiG2P.marked).
-    /// Nil when the guesser can't load.
-    func marked(for text: String) -> (sounds: String, emphasized: [Range<Int>])? {
         #if canImport(KokoroTTS)
         lock.lock()
         defer { lock.unlock() }
         guard let phonemizer = loadIfNeeded() else { return nil }
-        if misaki == nil, let dir = directory,
-           let gold = try? Data(contentsOf: dir.appendingPathComponent("us_gold.json")),
-           let silver = try? Data(contentsOf: dir.appendingPathComponent("us_silver.json")) {
-            misaki = try? MisakiG2P(goldJSON: gold, silverJSON: silver)
-        }
-        guard let misaki else { return nil }
+        guard let misaki = loadMisaki() else { return nil }
         let symbols = self.symbols
-        let result = misaki.marked(text, tags: Self.tags(for: text)) { word in
+        let sounds = misaki.phonemize(text, tags: Self.tags(for: text)) { word in
             // Words the dictionaries can't build: the small neural guesser.
             let s = phonemizer.tokenize(word).compactMap { symbols[$0] }.joined().trimmingCharacters(in: .whitespaces)
             return s.isEmpty ? nil : s
         }
-        return result.sounds.isEmpty ? nil : result
+        return sounds.isEmpty ? nil : sounds
         #else
         return nil
         #endif
+    }
+
+    /// Everyday names and words Kokoro's dictionaries lack (scripts/make_extra_words.py).
+    static func extraWords() -> Data? {
+        Bundle.main.url(forResource: "extra_words", withExtension: "json", subdirectory: "Words").flatMap { try? Data(contentsOf: $0) }
     }
 
     /// Penn-style word classes for MisakiG2P's tokens, from Apple's tagger ("Noun" → NN, "Pronoun" → PRP...).
@@ -132,6 +129,16 @@ final class WordGuesser: @unchecked Sendable {
         #else
         return false
         #endif
+    }
+
+    /// Call with the lock held.
+    private func loadMisaki() -> MisakiG2P? {
+        if misaki == nil, let dir = directory,
+           let gold = try? Data(contentsOf: dir.appendingPathComponent("us_gold.json")),
+           let silver = try? Data(contentsOf: dir.appendingPathComponent("us_silver.json")) {
+            misaki = try? MisakiG2P(goldJSON: gold, silverJSON: silver, extrasJSON: Self.extraWords())
+        }
+        return misaki
     }
 
     #if canImport(KokoroTTS)
