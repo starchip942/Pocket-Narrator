@@ -6,7 +6,7 @@ name: OfflineVoices
 options:
   bundleIdPrefix: com.metesahin
   deploymentTarget:
-    iOS: "26.0"     # Kokoro comes in Apple-hosted asset packs (Background Assets, iOS 26)
+    iOS: "26.0"     # Kokoro's optional versions come in Apple-hosted asset packs (Background Assets, iOS 26)
   createIntermediateGroups: true
 
 settings:
@@ -54,7 +54,7 @@ targets:
       # Apple's privacy manifest (required-reason APIs), always copied into the app.
       - path: App/PrivacyInfo.xcprivacy
         buildPhase: resources
-      # Kokoro's voices and word guesser (the model is in asset packs), copied in as-is (run scripts/fetch_kokoro.py first).
+      # Kokoro (FP16), its voices and word guesser, copied in as-is (run scripts/fetch_kokoro.py first).
       - path: BundledModels
         type: folder
         optional: true
@@ -105,7 +105,7 @@ targets:
           - $(PRODUCT_BUNDLE_IDENTIFIER).generation.*
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
-        # Kokoro's versions are Apple-hosted asset packs; FP16 installs with the app (scripts/make_asset_packs.py).
+        # Kokoro's FP32 and 8-bit versions are Apple-hosted asset packs (scripts/make_asset_packs.py). FP16 is in the app.
         BAAppGroupID: group.com.metesahin.pocketnarrator
         BAHasManagedAssetPacks: true
         BAUsesAppleHosting: true
@@ -139,7 +139,7 @@ targets:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) $(PN_FLAGS)
         DEVELOPMENT_TEAM: "C295W4CBW6"
 
-  # Downloads Kokoro's asset packs in the background (Background Assets, Apple-hosted).
+  # Downloads the asset packs for Kokoro's FP32 and 8-bit versions in the background (Background Assets, Apple-hosted).
   AssetDownloader:
     type: extensionkit-extension
     platform: iOS

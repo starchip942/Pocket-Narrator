@@ -15,7 +15,7 @@ import TTSCore
 ///
 /// Kokoro itself makes 24 kHz audio; VoiceUpscaler (LavaSR) then adds the high sounds it lacks, so readings are 48 kHz.
 ///
-/// Each version (FP32, FP16, 8-bit) is an Apple-hosted asset pack; FP16 installs with the app. It replaced a Core ML
+/// FP16 is inside the app; FP32 and 8-bit are Apple-hosted asset packs. This model replaced a Core ML
 /// build that only took 5 seconds of speech per pass and sounded choppy.
 final class KokoroEngine: SpeechEngine, @unchecked Sendable {
     let model: ModelID = .kokoro
@@ -55,7 +55,7 @@ final class KokoroEngine: SpeechEngine, @unchecked Sendable {
         return known + Self.speakers.prefix(count).filter { !knownIDs.contains($0) }.map(Self.option(for:))
     }
 
-    /// The folder with Kokoro's word guesser: always the bundled copy (the asset packs hold only the model).
+    /// The folder with Kokoro's word guesser: always the bundled copy (the asset packs for FP32 and 8-bit hold only the model).
     @MainActor static func wordGuesserDirectory(models: ModelStore) -> URL? {
         AppPaths.bundledModelDirectory(folderName: "Kokoro")
             ?? models.variantToRun(.kokoro).flatMap { models.directory(for: $0) }
@@ -68,7 +68,7 @@ final class KokoroEngine: SpeechEngine, @unchecked Sendable {
         let files = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
         let modelName = ["model.onnx", "model.int8.onnx", "model.fp16.onnx"].first(where: files.contains)
             ?? files.sorted().first { $0.hasSuffix(".onnx") }
-        // Voices and the sound list are bundled (BundledModels/Kokoro); the model file is in its asset pack.
+        // Voices and the sound list are bundled (BundledModels/Kokoro), like FP16. FP32 and 8-bit are in asset packs.
         let shared = AppPaths.bundledModelDirectory(folderName: "Kokoro")
         func find(_ name: String) -> URL {
             let own = directory.appendingPathComponent(name)

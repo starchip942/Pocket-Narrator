@@ -109,7 +109,10 @@ struct RootView: View {
             BlockerSheet(blocker: blocker)
                 .presentationDetents([.medium])
         }
-        .task { await controller.warmUpIfNeeded() }
+        .task {
+            await controller.warmUpIfNeeded()
+            if let text = StoreDemo.textToRead { controller.speak(text) }
+        }
         .onChange(of: pro.ownsPro && models.variantToRun(.proDefault) != nil, initial: true) { _, ready in
             // Pro's best model becomes the voice once, the first time it's ready, unless another Pro voice is in use.
             guard ready, !settings.startedWithProDefault else { return }

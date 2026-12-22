@@ -1,19 +1,15 @@
 #!/usr/bin/env python3
-"""Build Kokoro's three Apple-hosted asset packs (Background Assets, iOS 26).
+"""Build the Apple-hosted asset packs for Kokoro's two optional versions (Background Assets, iOS 26).
 
     python3 scripts/make_asset_packs.py            # -> build/asset-packs/*.aar  (macOS with Xcode 26: needs ba-package)
     python3 scripts/make_asset_packs.py --no-pack  # only the folders and manifests (any OS)
 
-Needs `onnx` and `numpy` for the FP16 copy (pip install onnx numpy).
-
 Packs (IDs and paths must match ModelCatalog in TTSCore):
-  KokoroFP16  essential: installs with the app (first install only)  KokoroFP16/model.fp16.onnx  163 MB
-  KokoroFP32  on demand                                               KokoroFP32/model.onnx       326 MB
-  KokoroINT8  on demand                                               KokoroINT8/model.int8.onnx  114 MB
+  KokoroFP32  on demand  KokoroFP32/model.onnx       326 MB
+  KokoroINT8  on demand  KokoroINT8/model.int8.onnx  114 MB
 
-FP32 and 8-bit are sherpa-onnx's files (csukuangfj, Apache-2.0), pinned. FP16 is made here from FP32: the big
-weights are stored as FP16 and a Cast turns each back into FP32 when the model loads, so it sounds the same at half
-the size. Voices and the word guesser are bundled in the app instead (scripts/fetch_kokoro.py).
+Both are sherpa-onnx's files (csukuangfj, Apache-2.0), pinned. The default version, FP16, is inside the app with the
+voices and the word guesser (scripts/fetch_kokoro.py). Until build 21 it was a pack too, KokoroFP16.
 """
 import hashlib
 import json
@@ -34,7 +30,6 @@ INT8_REPO = ("csukuangfj/kokoro-int8-multi-lang-v1_0", "57adb37fc0e8d4bd430cfc1b
 
 PACKS = [
     ("KokoroFP32", "KokoroFP32/model.onnx", {"onDemand": {}}),
-    ("KokoroFP16", "KokoroFP16/model.fp16.onnx", {"essential": {"installationEventTypes": ["firstInstallation"]}}),
     ("KokoroINT8", "KokoroINT8/model.int8.onnx", {"onDemand": {}}),
 ]
 
@@ -61,49 +56,12 @@ def fetch(repo, revision, name, size, expected, dest):
     print(f"  {repo}/{name} ({size / 1e6:.0f} MB)")
 
 
-def weights_to_fp16(src, dst):
-    """Store float32 weights with 1024+ values as float16, each followed by a Cast back to float32."""
-    try:
-        import numpy as np
-        import onnx
-        from onnx import TensorProto, helper, numpy_helper
-    except ImportError:
-        raise SystemExit("error: the FP16 step needs: pip install onnx numpy")
-    model = onnx.load(src)
-    graph = model.graph
-    inits, casts = [], []
-    for init in graph.initializer:
-        if init.data_type == TensorProto.FLOAT and int(np.prod(init.dims)) >= 1024:
-            values = numpy_helper.to_array(init)
-            if np.abs(values).max() < 65000:  # fits FP16
-                half = numpy_helper.from_array(values.astype(np.float16), init.name + "_fp16")
-                inits.append(half)
-                casts.append(helper.make_node("Cast", [half.name], [init.name], to=TensorProto.FLOAT,
-                                              name=init.name + "_cast"))
-                continue
-        inits.append(init)
-    del graph.initializer[:]
-    graph.initializer.extend(inits)
-    nodes = list(graph.node)
-    del graph.node[:]
-    graph.node.extend(casts + nodes)
-    onnx.checker.check_model(model)
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
-    tmp = dst + ".part"
-    onnx.save(model, tmp)
-    os.replace(tmp, dst)
-    print(f"  KokoroFP16/model.fp16.onnx ({os.path.getsize(dst) / 1e6:.0f} MB, {len(casts)} weights as FP16)")
-
-
 def main() -> int:
     pack = "--no-pack" not in sys.argv
     fp32 = os.path.join(SRC, "KokoroFP32", "model.onnx")
-    fp16 = os.path.join(SRC, "KokoroFP16", "model.fp16.onnx")
     int8 = os.path.join(SRC, "KokoroINT8", "model.int8.onnx")
     fetch(*FP32_REPO, fp32)
     fetch(*INT8_REPO, int8)
-    if not os.path.exists(fp16):
-        weights_to_fp16(fp32, fp16)
     for pack_id, path, policy in PACKS:
         manifest = {"assetPackID": pack_id, "downloadPolicy": policy, "fileSelectors": [{"file": path}],
                     "platforms": ["iOS"]}

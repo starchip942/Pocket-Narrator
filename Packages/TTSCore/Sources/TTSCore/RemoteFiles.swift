@@ -72,7 +72,7 @@ public struct RemoteSource: Equatable, Sendable {
     /// Where each downloadable variant's files live (spec §8). Swap these for our own host later.
     public static func forVariant(_ variant: ModelVariant) -> RemoteSource? {
         switch (variant.model, variant.precision) {
-        // Kokoro's versions are Apple-hosted asset packs (VariantSource.appleHosted), not downloaded from here.
+        // Kokoro is in the app, and its other versions are Apple-hosted asset packs, so none download from here.
         case (.caramel2, .fp16):
             // NOTICE and LICENSE come along: Caramel 2's licence asks for them to stay with the model.
             return RemoteSource(

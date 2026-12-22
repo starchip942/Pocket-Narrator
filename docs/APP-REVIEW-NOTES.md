@@ -17,7 +17,7 @@ Pocket Narrator is an English text-to-speech app. All speech is generated on the
 
 5. Device support: Pro models need enough device memory. On devices that cannot run them, the model is greyed out with the reason shown. The app includes the Increased Memory Limit entitlement for the large Pro models.
 
-6. Your voices (Pro): Voices > Your Voices and Models > New voice from a recording. The user reads a short script aloud for 20 to 30 seconds (Record, then Stop; or picks an audio file) The first 30 seconds of the recording are kept on the device; Apple's on-device speech recognition (requiresOnDeviceRecognition) writes down its words; VoxCPM2 speaks in the voice on the device. Nothing is uploaded. The microphone and speech recognition are used only on this screen. Deleting the voice deletes the recording.
+6. Your voices (Pro): Voices > Your Voices > New voice from a recording. The user reads a short script aloud for 20 to 30 seconds (Record, then Stop; or picks an audio file) The first 30 seconds of the recording are kept on the device; Apple's on-device speech recognition (requiresOnDeviceRecognition) writes down its words; VoxCPM2 speaks in the voice on the device. Nothing is uploaded. The microphone and speech recognition are used only on this screen. Deleting the voice deletes the recording.
 
 7. Imported models (Pro): Users can import English Piper voices (.onnx + .onnx.json) from Files or a Hugging Face link. These are model weights and data files only. They are read by code compiled into the app (sherpa-onnx). No code is downloaded or executed (guideline 2.5.2). A sample link to try: https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/amy/medium
 ```

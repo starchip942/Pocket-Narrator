@@ -5,7 +5,7 @@ Shown in the app's Acknowledgements screen (step 7). Keep this list in sync with
 | Component | Used for | License | Source |
 |---|---|---|---|
 | Kokoro-82M (hexgrad) | Free voice model | Apache-2.0 | https://huggingface.co/hexgrad/Kokoro-82M |
-| Kokoro-82M ONNX (sherpa-onnx, csukuangfj) | Kokoro model files: FP32 and 8-bit downloads; the FP16 copy that installs with the app is made from the FP32 file | Apache-2.0 | https://huggingface.co/csukuangfj/kokoro-multi-lang-v1_0 |
+| Kokoro-82M ONNX (sherpa-onnx, csukuangfj) | Kokoro model files: FP32 and 8-bit downloads; the FP16 copy inside the app is made from the FP32 file | Apache-2.0 | https://huggingface.co/csukuangfj/kokoro-multi-lang-v1_0 |
 | Kokoro-82M Core ML (aufklarer) | Kokoro's word guesser (dictionaries + small G2P model) only | Apache-2.0 | https://huggingface.co/aufklarer/Kokoro-82M-CoreML |
 | LavaSR v2 (Yatharth Sharma) | Adds the high sounds Kokoro lacks (24 to 48 kHz). Its Python code was ported to Swift in `TTSCore/VoiceUpscaler.swift` (changed: the new part ends at 17.5 kHz and follows the voice's own loudness); weights stored as FP16 | Apache-2.0 | https://github.com/ysharma3501/LavaSR |
 | CMU Pronouncing Dictionary (Carnegie Mellon University) | Sounds for 29,000 names and words, converted to Kokoro's symbols (`Resources/Words/extra_words.json`) | BSD-2-Clause, Copyright (C) 1993-2015 Carnegie Mellon University | https://github.com/cmusphinx/cmudict |

@@ -1,14 +1,17 @@
 import Foundation
 
 /// App Store screenshots made in CI (scripts/ci_store_shots.sh) launch Debug builds with `-StoreDemo YES`:
-/// the simulator has no Apple-hosted asset packs, so Kokoro is shown as installed, and its section is open.
-/// `-ShowPro YES` opens the Pro page. Release builds ignore both.
+/// prices are shown without the App Store, and Kokoro's section is open. `-ShowPro YES` opens the Pro page.
+/// `-ReadAtLaunch "text"` reads the text once the app is open (scripts/ci_simulator.sh checks that Kokoro works
+/// without any download). Release builds ignore all of them.
 enum StoreDemo {
     #if DEBUG
     static let isOn = UserDefaults.standard.bool(forKey: "StoreDemo")
     static let showsPro = UserDefaults.standard.bool(forKey: "ShowPro")
+    static let textToRead = UserDefaults.standard.string(forKey: "ReadAtLaunch")
     #else
     static let isOn = false
     static let showsPro = false
+    static let textToRead: String? = nil
     #endif
 }
