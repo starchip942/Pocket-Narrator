@@ -4,9 +4,7 @@ import TTSCore
 
 @main
 struct OfflineVoicesApp: App {
-    #if os(iOS)
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    #endif
 
     @State private var settings: AppSettings
     @State private var models: ModelStore
@@ -40,14 +38,7 @@ struct OfflineVoicesApp: App {
     }
 
     var body: some Scene {
-        #if os(macOS)
-        // One main window, like most Mac apps (every window would share the same reading and queue anyway).
-        Window(AppConfig.appName, id: "main") { root }
-            .defaultSize(width: 1000, height: 720)
-            .windowResizability(.contentMinSize)
-        #else
         WindowGroup { root }
-        #endif
     }
 
     private var root: some View {
@@ -63,13 +54,9 @@ struct OfflineVoicesApp: App {
                 .environment(customVoices)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
-                #if os(macOS)
-                .frame(minWidth: 760, minHeight: 560)
-                #endif
     }
 }
 
-#if os(iOS)
 /// Lets iOS hand back finished background model downloads (spec §8).
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
@@ -82,11 +69,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
     }
 }
-#endif
 
 /// iPhone and iPad: four tabs with a fixed bar along the bottom (AppTabBar), instead of the system TabView,
-/// which floats on iOS 26 and sits at the top on iPad. Mac: the same four sections in a sidebar, like other Mac
-/// apps. Every section stays alive, so switching keeps its place.
+/// which floats on iOS 26 and sits at the top on iPad. Every section stays alive, so switching keeps its place.
 struct RootView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(GenerationController.self) private var controller
@@ -119,12 +104,10 @@ struct RootView: View {
         )) {
             WelcomeSheet()
                 .interactiveDismissDisabled()
-                .macSheetSize(width: 520, height: 560)
         }
         .sheet(item: $controller.blocker) { blocker in
             BlockerSheet(blocker: blocker)
                 .presentationDetents([.medium])
-                .macSheetSize(width: 440, height: 320)
         }
         .task { await controller.warmUpIfNeeded() }
         .onChange(of: pro.ownsPro && models.variantToRun(.proDefault) != nil, initial: true) { _, ready in
@@ -137,26 +120,6 @@ struct RootView: View {
         }
     }
 
-    #if os(macOS)
-    private var layout: some View {
-        NavigationSplitView {
-            List(selection: Binding(get: { Optional(selection) }, set: { if let new = $0 { selection = new } })) {
-                ForEach(AppTab.allCases) { tab in
-                    Label(tab.title, systemImage: tab.symbol)
-                        .tag(tab)
-                }
-            }
-            .navigationSplitViewColumnWidth(min: 170, ideal: 190)
-        } detail: {
-            // Only the open section is shown on Mac. With all four kept alive (as on iPhone), their toolbars and
-            // titles merged into the one window toolbar: four Pro buttons and "Create" as every title.
-            // Typed text survives switching anyway (Draft).
-            content(for: selection)
-                .environment(\.starfieldActive, true)
-                .id(selection)
-        }
-    }
-    #else
     private var layout: some View {
         // The bar sits below the content, not over it: with safeAreaInset the lists didn't learn about the bar
         // (NavigationStack doesn't pass it on), so their last rows stayed under it and bounced back when scrolled to.
@@ -176,7 +139,6 @@ struct RootView: View {
                 keyboardShown = false
             }
     }
-    #endif
 }
 
 extension RootView {

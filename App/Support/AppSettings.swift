@@ -42,17 +42,12 @@ final class AppSettings {
     }
 
     /// Ad tries live in the Keychain, not UserDefaults, so they can't be added by editing a settings file.
-    /// The Mac app has no ads, so it never has any.
     private static func loadCredits() -> [ModelID: Int] {
-        #if os(iOS)
         guard let data = SecureStore.data(for: Keys.credits),
               let decoded = try? JSONDecoder().decode([String: Int].self, from: data) else { return [:] }
         var credits: [ModelID: Int] = [:]
         for (k, v) in decoded { if let m = ModelID(rawValue: k), m.tier == .pro { credits[m] = clampCredits(v) } }
         return credits
-        #else
-        return [:]
-        #endif
     }
 
     /// Unused tries per model are capped, so a long run of ads can't be stored up.
@@ -153,10 +148,8 @@ final class AppSettings {
     /// Unused ad credits per Pro model (spec §7). Stored locally, per model.
     var trialCredits: [ModelID: Int] {
         didSet {
-            #if os(iOS)
             let raw = Dictionary(uniqueKeysWithValues: trialCredits.map { ($0.key.rawValue, Self.clampCredits($0.value)) })
             SecureStore.set(try? JSONEncoder().encode(raw), for: Keys.credits)
-            #endif
         }
     }
 

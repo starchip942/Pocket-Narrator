@@ -102,7 +102,7 @@ public enum VariantSource: Equatable, Codable, Sendable {
     case bundled(folderName: String)
     /// Downloaded on request from a Hugging Face repo.
     case huggingFace(repo: String)
-    /// An Apple-hosted asset pack (Background Assets, iOS/macOS 26). `file` is the model file's path inside the
+    /// An Apple-hosted asset pack (Background Assets, iOS 26). `file` is the model file's path inside the
     /// packs' shared folder. `essential` packs install with the app; the others download when asked. Either can be
     /// deleted from the device and downloaded again.
     case appleHosted(pack: String, file: String, essential: Bool)
@@ -185,7 +185,7 @@ public enum ModelCatalog {
 
         // VoxCPM2 on MLX (soniqo/speech-swift). No FP32 (spec §3). RAM is measured-in-spirit estimates: the 8-bit
         // build keeps non-quantized layers in FP32 at runtime (~3.6 GB), plus working memory. The 55% budget in
-        // DeviceCapability makes 8-bit need an 8 GB device and FP16 a 12 GB one (or a Mac).
+        // DeviceCapability makes 8-bit need an 8 GB device and FP16 a 12 GB one.
         ModelVariant(model: .voxcpm2, precision: .fp16, downloadBytes: 4_960 * mb, ramBytes: 6_200 * mb,
                      source: .huggingFace(repo: "aufklarer/VoxCPM2-MLX-bf16")),
         ModelVariant(model: .voxcpm2, precision: .int8, downloadBytes: 2_955 * mb, ramBytes: 4_300 * mb,

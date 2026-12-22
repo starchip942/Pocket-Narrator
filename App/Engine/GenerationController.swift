@@ -1,9 +1,7 @@
 import Foundation
 import Observation
 import TTSCore
-#if os(iOS)
 import UIKit
-#endif
 
 /// Runs a speech job: checks access, loads the right engine (one at a time), splits the text,
 /// generates chunk by chunk, saves everything to the Library and then plays it (spec §5).
@@ -60,9 +58,7 @@ final class GenerationController {
 
     /// How a job ended, for the queue.
     private enum Ended { case done, stopped, notRun }
-    #if os(iOS)
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
-    #endif
 
     init(settings: AppSettings, models: ModelStore, pro: ProStore, library: LibraryStore, imports: ImportStore,
          clips: ClipPlayer) {
@@ -73,7 +69,6 @@ final class GenerationController {
         self.library = library
         self.imports = imports
         clips.sessionInUse = { VoiceRecorder.isActive }
-        #if os(iOS)
         // iOS ends an app that uses the GPU in the background without permission, so a GPU voice stops before that.
         // Posted on the main thread; handled right there, before the app is put away.
         NotificationCenter.default.addObserver(
@@ -87,7 +82,6 @@ final class GenerationController {
         ) { [weak self] _ in
             Task { @MainActor in self?.handleMemoryWarning() }
         }
-        #endif
     }
 
     var isBusy: Bool {
@@ -117,13 +111,9 @@ final class GenerationController {
     }
 
     func accessPolicy() -> AccessPolicy {
-        #if os(iOS)
         // Capped here too, so the count in memory can never be more than what could be stored.
         AccessPolicy(ownsPro: pro.ownsPro,
                      trialCredits: settings.trialCredits.mapValues { min(max($0, 0), AppSettings.maxStoredCredits) })
-        #else
-        AccessPolicy(ownsPro: pro.ownsPro) // no ads on Mac, so no ad tries
-        #endif
     }
 
     // MARK: - Engine
@@ -191,13 +181,11 @@ final class GenerationController {
         if showProgress, !Task.isCancelled { phase = .loadingModel(progress: 0, status: label) }
         do {
             if next.usesGPU { await waitForForeground() }
-            #if os(iOS)
             // Without room for the weights iOS would close the app halfway. The old model's memory may take a moment to free.
             if variant.model.tier == .pro, !DeviceInfo.current().hasMemoryToLoadNow(variant) {
                 try await Task.sleep(for: .seconds(1))
                 if !DeviceInfo.current().hasMemoryToLoadNow(variant) { throw EngineError.notEnoughMemory }
             }
-            #endif
             engineUses += 1
             defer { engineUses -= 1 }
             // The engines' own status strings are technical; show one plain label instead.
@@ -600,7 +588,7 @@ final class GenerationController {
                                          onExpire: { [weak self] in self?.stop(keepQueued: true) }) {
             needsAppOpen = false
         } else {
-            needsAppOpen = !Platform.isMac
+            needsAppOpen = true
             beginBackgroundTask()
         }
         phase = .generating(done: 0, total: chunks.count)
@@ -682,23 +670,18 @@ final class GenerationController {
 
     // MARK: - Background time
 
-    /// iPhone/iPad only: a Mac app keeps running when it's in the background.
     private func beginBackgroundTask() {
-        #if os(iOS)
         guard backgroundTask == .invalid else { return }
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "speech-generation") { [weak self] in
             Task { @MainActor in self?.endBackgroundTask() }
         }
-        #endif
     }
 
     private func endBackgroundTask() {
         needsAppOpen = false
         backgroundJob.finish(success: false) // no-op if the job already finished successfully
-        #if os(iOS)
         guard backgroundTask != .invalid else { return }
         UIApplication.shared.endBackgroundTask(backgroundTask)
         backgroundTask = .invalid
-        #endif
     }
 }

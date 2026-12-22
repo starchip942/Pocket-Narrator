@@ -18,26 +18,9 @@ enum DeviceInfo {
         return values?.volumeAvailableCapacityForImportantUsage ?? 0
     }
 
-    /// True on a Mac (the native Mac app, or the iPad app on a Mac).
-    static var isMac: Bool { Platform.isMac }
-
-    /// Memory this app can still use now. iOS reports it directly; a Mac has no per-app limit, so count the
-    /// memory that's free or can be freed (inactive and purgeable pages).
+    /// Memory this app can still use now.
     static func availableMemoryBytes() -> Int64 {
-        #if os(iOS)
-        return Int64(os_proc_available_memory())
-        #else
-        var stats = vm_statistics64()
-        var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
-        let result = withUnsafeMutablePointer(to: &stats) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
-            }
-        }
-        guard result == KERN_SUCCESS else { return Int64(ProcessInfo.processInfo.physicalMemory / 2) }
-        let page = Int64(vm_kernel_page_size)
-        return (Int64(stats.free_count) + Int64(stats.inactive_count) + Int64(stats.purgeable_count)) * page
-        #endif
+        Int64(os_proc_available_memory())
     }
 
     /// Phones get hot on long jobs; we slow down rather than stop.

@@ -49,6 +49,10 @@ extension MisakiG2P {
         }
         let p1 = near(-1), p2 = near(-2), n1 = near(1), n2 = near(2)
         let raw = tokens[index].text
+        // "let me read", "it helps them read", "please carefully read", "can easily read": the plain verb.
+        let helped = ["me", "him", "her", "them", "us", "people", "kids", "children"].contains(p1)
+            && ["let", "lets", "letting", "help", "helps", "helped", "helping", "make", "makes", "made", "watch", "hear", "heard"].contains(p2)
+        let plainVerb = helped || (p1.hasSuffix("ly") && Self.modals.contains(p2))
         switch word {
         case "a":
             // "Q and A", "vitamin A", "plan A": the letter.
@@ -76,6 +80,7 @@ extension MisakiG2P {
         case "who":
             return raw == "WHO" && p1 == "the" ? nnp("WHO") : nil
         case "read":
+            if plainVerb || (p1.hasSuffix("ly") && p2.isEmpty) { return "ɹˈid" }
             if Self.modals.contains(p1) || ["and", "a", "good", "quick", "great", "long", "easy", "must"].contains(p1) && !Self.have.contains(p2) {
                 // "sat down and read it" is past; "come and read it" isn't.
                 return p1 == "and" && hasPast(before: index, in: tokens) ? "ɹˈɛd" : "ɹˈid"
@@ -106,6 +111,7 @@ extension MisakiG2P {
             return nil
         case "close":
             if n1 == "to" { return "klˈOs" }
+            if plainVerb { return "klˈOz" }
             if Self.modals.contains(p1) || Self.subjects.contains(p1) || ["not", "never", "and", "then", "shops", "stores", "banks", "eyes", "doors", "markets"].contains(p1) && n1 != "to" { return "klˈOz" }
             if p1.isEmpty, ["the", "your", "this", "that", "all", "it", "any", "my", "both", "a", "an"].contains(n1) { return "klˈOz" }
             return p1.isEmpty ? nil : "klˈOs"
