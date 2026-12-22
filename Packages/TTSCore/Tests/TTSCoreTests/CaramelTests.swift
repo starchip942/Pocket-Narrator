@@ -25,32 +25,26 @@ final class CaramelTests: XCTestCase {
     }
 
     func testTheModelAlwaysGetsAnEnding() {
-        XCTAssertEqual(CaramelVoice.prompt("Chapter one", tone: .normal), "Chapter one.")
-        XCTAssertEqual(CaramelVoice.prompt("Ready?", tone: .normal), "Ready?")
-        XCTAssertEqual(CaramelVoice.prompt("He said \"go.\"", tone: .normal), "He said \"go.\"")
+        XCTAssertEqual(CaramelVoice.prompt("Chapter one"), "Chapter one.")
+        XCTAssertEqual(CaramelVoice.prompt("Ready?"), "Ready?")
+        XCTAssertEqual(CaramelVoice.prompt("He said \"go.\""), "He said \"go.\"")
     }
 
     func testVoiceIDs() {
-        XCTAssertEqual(CaramelVoice.id(.female, .normal), "female")
-        XCTAssertEqual(CaramelVoice.id(.male, .happy), "male-happy")
-        for speaker in CaramelVoice.Speaker.allCases {
-            for tone in CaramelVoice.Tone.allCases {
-                let parsed = CaramelVoice.parse(CaramelVoice.id(speaker, tone))
-                XCTAssertEqual(parsed.speaker, speaker)
-                XCTAssertEqual(parsed.tone, tone)
-            }
-        }
-        XCTAssertEqual(CaramelVoice.parse("gone").speaker, .female)
-        XCTAssertEqual(CaramelVoice.parse("male-gone").tone, .normal)
+        XCTAssertEqual(CaramelVoice.speaker("female"), .female)
+        XCTAssertEqual(CaramelVoice.speaker("male"), .male)
+        XCTAssertEqual(CaramelVoice.speaker("gone"), .female)
+        // Saved by a version that still had tones.
+        XCTAssertEqual(CaramelVoice.speaker("male-happy"), .male)
+        XCTAssertEqual(CaramelVoice.speaker("female-shout"), .female)
     }
 
     func testBracketsAtTheStartAreReadNotTakenAsAnInstruction() {
-        XCTAssertEqual(CaramelVoice.prompt("Hello.", tone: .normal), "Hello.")
-        XCTAssertEqual(CaramelVoice.prompt("Hello.", tone: .happy), "(happy, speaking clearly)Hello.")
-        XCTAssertEqual(CaramelVoice.prompt("(Quietly) he left.", tone: .normal), "Quietly, he left.")
-        XCTAssertEqual(CaramelVoice.prompt("(See page 4).", tone: .normal), "See page 4.")
-        XCTAssertEqual(CaramelVoice.prompt("(never closed", tone: .normal), "never closed.")
-        XCTAssertEqual(CaramelVoice.prompt("He left (quietly).", tone: .normal), "He left (quietly).")
+        XCTAssertEqual(CaramelVoice.prompt("Hello."), "Hello.")
+        XCTAssertEqual(CaramelVoice.prompt("(Quietly) he left."), "Quietly, he left.")
+        XCTAssertEqual(CaramelVoice.prompt("(See page 4)."), "See page 4.")
+        XCTAssertEqual(CaramelVoice.prompt("(never closed"), "never closed.")
+        XCTAssertEqual(CaramelVoice.prompt("He left (quietly)."), "He left (quietly).")
     }
 
     private func tokenizer(_ words: [String], merges: [String]) throws -> CaramelTokenizer {

@@ -329,7 +329,8 @@ final class GenerationController {
                         ended = .notRun
                     }
                 } else {
-                    ended = await self.run(text: item.text, model: item.model, voiceOverride: item.voice, playWhenDone: false)
+                    ended = await self.run(text: item.text, model: item.model,
+                                           voiceOverride: item.voice.map { VoiceCatalog.current($0, for: item.model) }, playWhenDone: false)
                 }
             }
             self.settle()

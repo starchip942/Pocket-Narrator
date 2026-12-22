@@ -91,7 +91,7 @@ struct ModelSection: View {
 
     /// One row: hear the default voice, or open the sheet with every voice.
     private var voicesRow: some View {
-        let count = VoiceCatalog.speakerCount(for: model)
+        let count = VoiceCatalog.voices(for: model).count
         let defaultVoice = VoiceCatalog.defaultVoice(for: model)
         let defaultName = VoiceCatalog.voices(for: model).first { $0.id == defaultVoice }?.name ?? defaultVoice
         return HStack(spacing: 12) {
@@ -100,7 +100,7 @@ struct ModelSection: View {
             } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(model == .caramel2 ? "\(count) voices, \(CaramelVoice.Tone.allCases.count) tones each" : count == 1 ? "1 voice" : "\(count) voices")
+                        Text(count == 1 ? "1 voice" : "\(count) voices")
                             .foregroundStyle(Theme.primaryText)
                         Text("Sample: \(defaultName)").font(.caption).foregroundStyle(Theme.secondaryText)
                     }

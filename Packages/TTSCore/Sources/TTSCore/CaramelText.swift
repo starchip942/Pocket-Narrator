@@ -1,6 +1,6 @@
 import Foundation
 
-/// Caramel 2's voices and tones. The model has two speakers; each can read in six ways.
+/// Caramel 2's two voices, and the text it gets.
 public enum CaramelVoice {
     public enum Speaker: String, CaseIterable, Sendable {
         case female, male
@@ -8,35 +8,15 @@ public enum CaramelVoice {
         public var key: String { "caramel-2-\(rawValue)" }
     }
 
-    public enum Tone: String, CaseIterable, Sendable {
-        case normal, happy, excited, thinking, serious, shout
-
-        /// Shorter than the original's wording: measured, that gave fewer bad takes and more natural speech.
-        public var instruction: String {
-            switch self {
-            case .normal: return ""
-            case .thinking: return "calm and thoughtful, speaking clearly"
-            case .happy: return "happy, speaking clearly"
-            case .excited: return "excited, speaking clearly"
-            case .serious: return "serious, speaking clearly"
-            case .shout: return "loud and energetic, speaking clearly"
-            }
-        }
+    /// The voice for a saved ID. Older versions also had tones ("male-happy"): those are now the plain voice.
+    /// Anything unknown is the female voice.
+    public static func speaker(_ id: String) -> Speaker {
+        id.split(separator: "-").first.flatMap { Speaker(rawValue: String($0)) } ?? .female
     }
 
-    public static func id(_ speaker: Speaker, _ tone: Tone) -> String {
-        tone == .normal ? speaker.rawValue : "\(speaker.rawValue)-\(tone.rawValue)"
-    }
-
-    /// "male-happy" → male, happy. Unknown parts fall back to the female voice and the normal tone.
-    public static func parse(_ id: String) -> (speaker: Speaker, tone: Tone) {
-        let parts = id.split(separator: "-", maxSplits: 1).map(String.init)
-        return (parts.first.flatMap(Speaker.init) ?? .female, parts.count > 1 ? Tone(rawValue: parts[1]) ?? .normal : .normal)
-    }
-
-    /// What the model gets: the tone in brackets, then the text. Brackets at the start are an instruction to the
+    /// What the model gets. Brackets at the start are an instruction to the
     /// model, so a text that begins with some of its own loses them, or those words would never be read.
-    public static func prompt(_ text: String, tone: Tone) -> String {
+    public static func prompt(_ text: String) -> String {
         var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.hasPrefix("(") || text.hasPrefix("（") {
             text.removeFirst()
@@ -48,7 +28,7 @@ public enum CaramelVoice {
         }
         // Without a mark at the end the model may go on talking.
         if let last = text.last(where: { !"\"”’')".contains($0) }), last.isLetter || last.isNumber { text += "." }
-        return tone.instruction.isEmpty ? text : "(\(tone.instruction))\(text)"
+        return text
     }
 
     /// People speak at 12 to 20 characters a second. A version far outside that got stuck or skipped words. Very short

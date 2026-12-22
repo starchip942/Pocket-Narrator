@@ -51,7 +51,7 @@ voice, get a reading saved to the Library and exportable.
   - Voices (voices.bin), tokens.txt, LavaSR and the word guesser are bundled in the app (`BundledModels/Kokoro`, made by
     `scripts/fetch_kokoro.py`, not in git).
 - **Caramel 2** (Pro, the default Pro model, listed first): naklecha/caramel-2 by Cloudy, BF16, 2.4 GB, 48 kHz, run by
-  our own Swift port (`Packages/CaramelTTS`). 2 speakers × 6 tones. Keep its NOTICE and the credit to Cloudy.
+  our own Swift port (`Packages/CaramelTTS`). 2 voices, no tones (owner's choice). Keep its NOTICE and the credit to Cloudy.
 - **VoxCPM2** (Pro): MLX (int8 or bf16), 8 preset voices cloned from bundled clips. Default voice **Arthur**.
 - **Imports** (Pro): English Piper voices (sherpa-onnx) from a Hugging Face link or files.
 - **ZONOS3-Mini is removed from 1.0** (its package is macOS-only and conflicts with speech-swift). The code is

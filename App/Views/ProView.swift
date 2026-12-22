@@ -31,11 +31,10 @@ struct ProView: View {
     @Environment(\.openURL) private var openURL
     @State private var managing = false
     @State private var loadingPrices = true
-    @State private var hearingVoices = false
 
     /// Counted, so the page never promises voices this version doesn't have.
     private static var proVoices: Int {
-        ModelID.available.filter { $0.tier == .pro }.reduce(0) { $0 + VoiceCatalog.speakerCount(for: $1) }
+        ModelID.available.filter { $0.tier == .pro }.reduce(0) { $0 + VoiceCatalog.voices(for: $1).count }
     }
 
     var body: some View {
@@ -51,11 +50,6 @@ struct ProView: View {
         }
         .inlineTitle()
         .task { await loadPrices() }
-        .sheet(isPresented: $hearingVoices) {
-            VoicePickerSheet(browsing: .proDefault)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-        }
         .manageSubscriptionsSheet(isPresented: $managing)
         .onChange(of: managing) { _, open in
             if !open { Task { await pro.refreshEntitlement() } }
@@ -100,19 +94,17 @@ struct ProView: View {
                     Text(model.displayName).font(.title3.bold())
                     NewBadge()
                 }
-                Text("The best voice in the app. A woman and a man who sound like real people, each in six tones, from calm and thoughtful to excited.")
+                Text("The best voice in the app. A woman and a man who sound like real people.")
                     .font(.subheadline).foregroundStyle(Theme.secondaryText)
             }
             .padding(.vertical, 4)
-            ForEach(CaramelVoice.Speaker.allCases, id: \.self) { speaker in
-                let id = CaramelVoice.id(speaker, .normal)
+            ForEach(VoiceCatalog.voices(for: model)) { voice in
                 HStack {
-                    Text(VoiceCatalog.voices(for: model).first { $0.id == id }?.name ?? "")
+                    Text(voice.name)
                     Spacer()
-                    SampleButton(model: model, voice: id)
+                    SampleButton(model: model, voice: voice.id)
                 }
             }
-            Button("Hear Every Tone") { hearingVoices = true }
             if pro.ownsPro, let variant, !models.isInstalled(variant) { download(variant) }
         }
         .skyRow()

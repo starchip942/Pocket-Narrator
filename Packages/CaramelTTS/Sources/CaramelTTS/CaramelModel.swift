@@ -107,17 +107,17 @@ public final class CaramelModel: @unchecked Sendable {
 
     /// One part of a reading. `takes`: how many versions to make at once; the cleanest is kept. Throws
     /// `CancellationError` at the next 160 ms step after the task is cancelled.
-    public func speak(_ text: String, speaker: CaramelVoice.Speaker, tone: CaramelVoice.Tone, takes: Int = 1, steps: Int = 16,
+    public func speak(_ text: String, speaker: CaramelVoice.Speaker, takes: Int = 1, steps: Int = 16,
                       seed: UInt64 = 697) throws -> [Float] {
         defer { Memory.clearCache() } // parts differ in length, so their buffers can't be used again
         let voice = voices[speaker]!
-        var candidates = try withError { try generate(text, voice, tone, takes: max(1, min(4, takes)), steps: steps, seed: seed, errors: $0) }
+        var candidates = try withError { try generate(text, voice, takes: max(1, min(4, takes)), steps: steps, seed: seed, errors: $0) }
         // About 1 in 30 versions rambles on or drags: make another one, at most twice, and keep the best.
         func fine(_ take: (MLXArray, Bool)) -> Bool {
             take.1 && CaramelVoice.isNormalPace(text, seconds: Double(take.0.dim(1)) * 0.04)
         }
         for again in 1...2 where !candidates.contains(where: fine) {
-            candidates += try withError { try generate(text, voice, tone, takes: 1, steps: steps, seed: seed + 100 * UInt64(again), errors: $0) }
+            candidates += try withError { try generate(text, voice, takes: 1, steps: steps, seed: seed + 100 * UInt64(again), errors: $0) }
         }
         var made: [CaramelTake] = []
         for (latents, stopped) in candidates {
@@ -203,9 +203,9 @@ public final class CaramelModel: @unchecked Sendable {
         return step
     }
 
-    private func generate(_ text: String, _ voice: Voice, _ tone: CaramelVoice.Tone, takes: Int, steps: Int, seed: UInt64, errors: ErrorBox) throws
+    private func generate(_ text: String, _ voice: Voice, takes: Int, steps: Int, seed: UInt64, errors: ErrorBox) throws
         -> [(MLXArray, Bool)] {
-        let ids = tokenizer.encode(CaramelVoice.prompt(text, tone: tone)) + [CaramelTokenizer.audioStart]
+        let ids = tokenizer.encode(CaramelVoice.prompt(text)) + [CaramelTokenizer.audioStart]
         let voiceLength = voice.baseKeys.dim(3), prefix = voiceLength + ids.count
         // At most six steps per token: a reading that goes on longer has lost its way.
         var most = min(4_096, 6 * (ids.count - 1) + 10, CaramelVoice.mostSteps(for: text)), length = 512
