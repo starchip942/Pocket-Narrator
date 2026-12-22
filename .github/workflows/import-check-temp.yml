@@ -1,0 +1,21 @@
+name: Import check (temporary)
+on:
+  push:
+    branches: [claude/project-thread-gy8use]
+permissions:
+  contents: read
+jobs:
+  links:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: |
+          cd tools/importlab && swift build 2>&1 | tail -3
+          curl -sfLo lexicon-en-us.txt https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/lexicon-en-us.txt
+          for l in https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/amy rhasspy/piper-voices Synaptics/Piper-TTS joehope/hr_HR-f1-medium csukuangfj/sherpa-onnx-paraformer-en-2024-03-09 psilab/piper-tts-finetune Qwen/Qwen3-TTS-12Hz-0.6B-Base hexgrad/Kokoro-82M https://huggingface.co/datasets/a/b; do
+            echo "== $l"; .build/debug/importlab "$l" | cut -c1-300 || true
+          done
+          .build/debug/importlab https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/amy/low --download out

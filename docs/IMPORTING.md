@@ -50,7 +50,12 @@ Shared code in TTSCore (`HubImporter`, `ImportInspector.firstStep`), so the app 
 2. **First look, names only.** A folder with many voices (even the whole `rhasspy/piper-voices` repo) becomes a
    list of English voices to pick from. The same voice in several qualities counts once (highest quality, full
    precision). Links to Kokoro, VoxCPM2 or ZONOS repos say the model is already in the app.
-3. **Read only the settings files** of the picked voice (`.onnx.json` / `config.json`), then decide.
+   Voices whose names don't say they're English are checked first (step 3), so the list only has voices that work.
+3. **Check that it can run, before downloading it.** Read the settings files (`.onnx.json` / `config.json`), then only
+   the first 4 KB and last 64 KB of the `.onnx` file: its inputs and metadata are there. It has to be a Piper model, in
+   English, with the sounds English needs. Other `.onnx` + `tokens.txt` repos (speech recognition, other TTS) stop here.
+   Models with no engine in this build (ZONOS3-Mini in 1.0) are refused here too. `PiperFileCheck` checks the whole
+   file again after the download.
 4. **Download** with progress, checking each file's SHA-256 when Hugging Face publishes one.
 5. **Convert** (Piper) and **select it**, so the next reading uses it.
 
@@ -73,7 +78,9 @@ to the full sentence (Lessac high and Amy medium, checked with Whisper).
 
 `tools/importlab` runs the real TTSCore import steps against live links:
 `swift run importlab <link> [voice name] [--download <dir>]`, and `importlab words ...` for the word fixes.
-Tested on 26 real repos (Piper voices and folders, sherpa-onnx conversions, Kitten, Kokoro, VoxCPM2, ZONOS,
+On Dec 22, 2026 it was run on 1,415 repos (the most downloaded TTS, Piper, VITS and sherpa-onnx ones): 69 that couldn't
+work used to be accepted and are now refused before the download. The voices it accepts were downloaded and spoken with
+sherpa-onnx 2.0.4 too. Before that, tested on 26 real repos (Piper voices and folders, sherpa-onnx conversions, Kitten, Kokoro, VoxCPM2, ZONOS,
 Chatterbox, XTTS, F5, CSM, Dia, NeuTTS, Orpheus, VibeVoice, typos), and 8 Piper voices downloaded, converted,
 spoken with sherpa-onnx 2.0.4 and checked with Whisper.
 
