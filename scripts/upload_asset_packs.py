@@ -18,7 +18,7 @@ import jwt  # PyJWT
 
 API = "https://api.appstoreconnect.apple.com"
 WORK = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "asset-packs")
-PACKS = ["KokoroFP32", "KokoroFP16", "KokoroINT8"]
+PACKS = ["KokoroFP32", "KokoroINT8"]
 
 
 def token():

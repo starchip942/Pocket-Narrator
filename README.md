@@ -21,7 +21,7 @@ voice, get a reading saved to the Library and exportable.
 - **Version 1.0.0. Don't change the version number until the owner says so.** Only the build number goes up
   (build number = GitHub run number of the TestFlight workflow). Latest TestFlight build: **21** (Dec 22, with the Pro test switch on).
 - **iPhone and iPad only.** The owner dropped the Mac version on Dec 22, 2026: don't add it back.
-- **Minimum OS:** iOS 26 / iPadOS 26 (needed for Apple-hosted asset packs).
+- **Minimum OS:** iOS 26 / iPadOS 26 (needed for Apple-hosted asset packs, used by Kokoro's optional versions).
 
 ### Free vs Pro
 
@@ -39,16 +39,18 @@ voice, get a reading saved to the Library and exportable.
 - **Kokoro** (free): the full Kokoro v1.0 ONNX model (csukuangfj/kokoro-multi-lang-v1_0, rev f7b96bb6…; the
   int8 file comes from the int8 repo, rev 57adb37…), run by sherpa-onnx 2.0.4 **on the CPU only** (owner chose no
   GPU). Default voice **Adam (am_adam)**. Voice list = sherpa-onnx's fixed 54-speaker order.
-  - FP16 is the default on every device (it sounds the same as FP32, docs/KOKORO-QUALITY.md) and installs with the
-    app as an **essential Apple-hosted asset pack**, so it can still be deleted. FP32 and 8-bit ("FP8 (Compact)") are optional on-demand packs.
-  - Packs: `KokoroFP16` (essential), `KokoroFP32`, `KokoroINT8` (on demand). Files inside:
-    `KokoroFP32/model.onnx`, `KokoroFP16/model.fp16.onnx`, `KokoroINT8/model.int8.onnx`. All three are uploaded
-    and processed in App Store Connect. FP16 became the essential pack with
-    version 2 (uploaded Dec 22, 2026). Re-run the "Asset packs" workflow only if a model file changes.
+  - FP16 is the default on every device (it sounds the same as FP32, docs/KOKORO-QUALITY.md) and is **inside the
+    app** (163 MB; the owner's choice, Dec 22, 2026), so it reads at first launch with no download, also for Apple's
+    reviewers, who don't get asset packs ahead of time. It can't be deleted. CI checks this: a fresh install in the
+    simulator, which has no asset packs, has to make a reading.
+  - FP32 and 8-bit ("FP8 (Compact)") are optional on-demand Apple-hosted packs: `KokoroFP32` (`KokoroFP32/model.onnx`)
+    and `KokoroINT8` (`KokoroINT8/model.int8.onnx`). Both are uploaded and processed in App Store Connect. The old
+    essential pack `KokoroFP16` is still there for builds up to 21; newer builds don't use it, so don't submit it to Apple.
+    Re-run the "Asset packs" workflow only if a model file changes.
   - Kokoro makes 24 kHz audio; LavaSR (`TTSCore/VoiceUpscaler.swift`, 28 MB, CPU) then adds the high sounds it lacks (the owner compared by ear and chose it),
     so readings are 48 kHz. See docs/KOKORO-QUALITY.md. `fetch_kokoro.py` gets it for every build, the TestFlight
     workflow stops if it's missing, CI tests it with the real weights, and `make_samples.py kokoro` uses it too.
-  - Voices (voices.bin), tokens.txt, LavaSR and the word guesser are bundled in the app (`BundledModels/Kokoro`, made by
+  - The FP16 model, voices (voices.bin), tokens.txt, LavaSR and the word guesser are bundled in the app (`BundledModels/Kokoro`, made by
     `scripts/fetch_kokoro.py`, not in git).
 - **Caramel 2** (Pro, the default Pro model, listed first): naklecha/caramel-2 by Cloudy, BF16, 2.4 GB, 48 kHz, run by
   our own Swift port (`Packages/CaramelTTS`). 2 voices, no tones (owner's choice). Keep its NOTICE and the credit to Cloudy.
@@ -167,7 +169,7 @@ Runner" means dispatch again.
 |---|---|
 | testflight.yml | Builds and uploads the app to TestFlight (fastlane, match `force: true`). Apple processing can take up to about 2 hours. |
 | ios.yml | Core tests + simulator build + screenshots (scripts/ci_simulator.sh). |
-| asset-packs.yml | Builds Kokoro asset packs with `xcrun ba-package` and uploads them (make_asset_packs.py, upload_asset_packs.py). |
+| asset-packs.yml | Builds the asset packs for Kokoro's FP32 and 8-bit versions with `xcrun ba-package` and uploads them (make_asset_packs.py, upload_asset_packs.py). |
 | app-store-setup.yml | Ubuntu, API only. Input `script`: setup_subscriptions.py, setup_listing.py, upload_screenshots.py. |
 | store-shots.yml | Real App Store screenshots on iPhone 17 Pro Max + iPad Pro 13" simulators (scripts/ci_store_shots.sh, launch args `-StoreDemo YES -ScreenshotTab … -ShowPro YES`). Then `scripts/frame_store_shots.py` adds captions locally (Playwright). |
 | crashes.yml | Fetches TestFlight crash reports and lists builds (scripts/fetch_crashes.py). The 422 "Cannot add internal group" it prints is harmless. |

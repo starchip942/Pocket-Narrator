@@ -158,11 +158,12 @@ final class RemoteFileTests: XCTestCase {
     }
 
     func testVariantSources() {
-        // Kokoro comes in Apple-hosted asset packs; FP16 installs with the app.
+        // Kokoro FP16 is inside the app; its other versions are Apple-hosted asset packs.
         XCTAssertNil(RemoteSource.forVariant(ModelCatalog.variant(.kokoro, .int8)!))
         XCTAssertEqual(ModelCatalog.variant(.kokoro, .fp32)!.assetPack, "KokoroFP32")
         XCTAssertFalse(ModelCatalog.variant(.kokoro, .fp32)!.comesWithApp)
         XCTAssertTrue(ModelCatalog.variant(.kokoro, .fp16)!.comesWithApp)
+        XCTAssertNil(ModelCatalog.variant(.kokoro, .fp16)!.assetPack)
         XCTAssertNotNil(RemoteSource.forVariant(ModelCatalog.variant(.voxcpm2, .int8)!))
         XCTAssertNil(RemoteSource.forVariant(ModelCatalog.variant(.zonos3Mini, .fp32)!))
     }

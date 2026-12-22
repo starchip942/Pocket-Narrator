@@ -38,11 +38,13 @@ jobs:
           path: BundledModels
           key: kokoro-bundle-${{ hashFiles('scripts/fetch_kokoro.py') }}
 
-      - name: Fetch Kokoro voices and word guesser (bundled in the app)
+      - name: Fetch Kokoro, its voices and word guesser (bundled in the app)
         run: python3 scripts/fetch_kokoro.py
 
-      - name: Check that LavaSR is in the app
-        run: test "$(wc -c < BundledModels/Kokoro/lavasr.safetensors)" -gt 28000000
+      - name: Check that Kokoro and LavaSR are in the app
+        run: |
+          test "$(wc -c < BundledModels/Kokoro/model.fp16.onnx)" -gt 163000000
+          test "$(wc -c < BundledModels/Kokoro/lavasr.safetensors)" -gt 28000000
 
       - name: Generate Xcode project
         run: |
