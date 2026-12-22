@@ -162,7 +162,7 @@ final class ModelStore {
 
     /// Asks the system for an Apple-hosted asset pack (it downloads from Apple, also in the background).
     private func downloadPack(_ pack: String, _ variant: ModelVariant) {
-        guard Self.packsWork, !isInstalled(variant), tasks[variant.id] == nil else { return }
+        guard !isInstalled(variant), tasks[variant.id] == nil else { return }
         let id = variant.id, total = variant.downloadBytes, attempt = UUID()
         attempts[id] = attempt
         downloads[id] = .downloading(DownloadProgress(totalBytes: total))
