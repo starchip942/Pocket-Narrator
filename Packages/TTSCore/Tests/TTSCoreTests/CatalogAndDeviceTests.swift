@@ -26,7 +26,7 @@ final class CatalogAndDeviceTests: XCTestCase {
         XCTAssertEqual(ModelID.zonos3Mini.tier, .pro)
         XCTAssertEqual(ModelID.voxcpm2.tier, .pro)
         let bundled = ModelCatalog.all.filter(\.isBundled)
-        XCTAssertEqual(bundled.map(\.id), [])
+        XCTAssertEqual(bundled.map(\.id), ["kokoro-fp16"]) // works at first launch, with no download
         XCTAssertEqual(ModelCatalog.all.filter(\.comesWithApp).map(\.id), ["kokoro-fp16"])
         XCTAssertEqual(ModelCatalog.defaultPrecision(for: .kokoro), .fp16)
     }

@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""Download the Kokoro files bundled inside the app: voices, sound list, the word guesser and the upscaler.
+"""Get the Kokoro files bundled inside the app: the model, voices, sound list, the word guesser and the upscaler.
 
     python3 scripts/fetch_kokoro.py            # -> BundledModels/Kokoro/
     python3 scripts/fetch_kokoro.py --lavasr   # only LavaSR (the tests and make_samples.py)
 
-Standard library only, so it runs on macOS, Linux and Windows. The model itself isn't bundled: each version
-(FP32, FP16, 8-bit) is an Apple-hosted asset pack (scripts/make_asset_packs.py), and FP16 installs with the app.
+Runs on macOS, Linux and Windows. Only making the model file needs packages (onnx, numpy); if they aren't there,
+the script puts them in build/fp16-venv by itself. Kokoro's other versions (FP32, 8-bit) aren't bundled: they are
+Apple-hosted asset packs (scripts/make_asset_packs.py).
 
 What goes in the folder:
   - From csukuangfj/kokoro-multi-lang-v1_0 (sherpa-onnx's export of hexgrad/Kokoro-82M, Apache-2.0):
     voices.bin (54 voices), tokens.txt, LICENSE.
+  - model.fp16.onnx, 163 MB, made here from the FP32 model in the same place: the big weights are stored as FP16 and a
+    Cast turns each back into FP32 when the model loads, so it sounds the same at half the size.
   - Kokoro's word guesser from aufklarer/Kokoro-82M-CoreML (Apache-2.0): the misaki dictionaries and a small
     neural model (Core ML, CPU) for words they don't have.
   - misaki's British dictionaries from hexgrad/misaki (Apache-2.0), for the British voices.
@@ -28,6 +31,7 @@ import os
 import pickle
 import shutil
 import struct
+import subprocess
 import sys
 import urllib.request
 import zipfile
@@ -40,7 +44,11 @@ SOURCES = [
       "us_gold.json", "us_silver.json"]),
 ]
 # Files from the older Core ML build that aren't used any more.
-OLD = ["kokoro_5s.mlmodelc", "voices", "config.json", "README.md", "dict_de.json", "model.fp16.onnx", "model.onnx"]
+OLD = ["kokoro_5s.mlmodelc", "voices", "config.json", "README.md", "dict_de.json", "model.onnx"]
+
+MODEL = ("https://huggingface.co/csukuangfj/kokoro-multi-lang-v1_0/resolve/f7b96bb6bef5c5da4d3aa4f4e0498fbbf62dc78b/model.onnx",
+         "b40f62b166ac8164b0627ef48a0b358eda0985e272fb03ef5252e7206305da11", "974daa65c3c26677c2fdc293107759c3a04e65a203b2292371a6a87eed8f30f3")
+MODEL_TOOLS = ["onnx==1.24.0", "numpy==2.5.5"]
 
 LAVASR = ("https://huggingface.co/YatharthS/LavaSR/resolve/b98dc8be472da45ab7b6346ad7997e1dfeb5911d/enhancer_v2/pytorch_model.bin",
           "d100db961b2c125d77a52a12215c689e44cd9926a72f117513395b7e25e6de12", "0a2f71ab073b9c92e67b29e4dcc05a02f47eff7bc543f7d4ab856f3aceb8ffd7")
@@ -160,7 +168,71 @@ def upscaler():
     print(f"  lavasr.safetensors ({os.path.getsize(dest) / 1e6:.1f} MB)")
 
 
+def weights_to_fp16(src, dst):
+    """Store float32 weights with 1024+ values as float16, each followed by a Cast back to float32."""
+    import numpy as np
+    import onnx
+    from onnx import TensorProto, helper, numpy_helper
+    model = onnx.load(src)
+    graph = model.graph
+    inits, casts = [], []
+    for init in graph.initializer:
+        if init.data_type == TensorProto.FLOAT and int(np.prod(init.dims)) >= 1024:
+            values = numpy_helper.to_array(init)
+            if np.abs(values).max() < 65000:  # fits FP16
+                half = numpy_helper.from_array(values.astype(np.float16), init.name + "_fp16")
+                inits.append(half)
+                casts.append(helper.make_node("Cast", [half.name], [init.name], to=TensorProto.FLOAT,
+                                              name=init.name + "_cast"))
+                continue
+        inits.append(init)
+    del graph.initializer[:]
+    graph.initializer.extend(inits)
+    nodes = list(graph.node)
+    del graph.node[:]
+    graph.node.extend(casts + nodes)
+    onnx.checker.check_model(model)
+    onnx.save(model, dst)
+
+
+def python_with_onnx():
+    """This Python if it has onnx, otherwise one in build/fp16-venv that does."""
+    if subprocess.run([sys.executable, "-c", "import numpy, onnx"], stderr=subprocess.DEVNULL).returncode == 0:
+        return sys.executable
+    venv = os.path.join(ROOT, "build", "fp16-venv")
+    subprocess.run([sys.executable, "-m", "venv", venv], check=True)
+    python = os.path.join(venv, *(("Scripts", "python.exe") if os.name == "nt" else ("bin", "python")))
+    subprocess.run([python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", *MODEL_TOOLS], check=True)
+    return python
+
+
+def speech_model():
+    """Kokoro itself: sherpa-onnx's FP32 file with its weights stored as FP16."""
+    url, source_sha, result_sha = MODEL
+    dest = os.path.join(DEST, "model.fp16.onnx")
+    if os.path.exists(dest) and intact(dest, result_sha, None):
+        return
+    work = os.path.join(ROOT, "build", "kokoro-fp32.onnx")  # outside the bundled folder: it's twice the size
+    os.makedirs(os.path.dirname(work), exist_ok=True)
+    try:
+        with urllib.request.urlopen(url, timeout=300) as r, open(work, "wb") as f:
+            shutil.copyfileobj(r, f, 1 << 20)
+        if not intact(work, source_sha, None):
+            raise SystemExit("error: the Kokoro model was damaged on the way (checksum)")
+        subprocess.run([python_with_onnx(), os.path.abspath(__file__), "--to-fp16", work, dest + ".part"], check=True)
+    finally:
+        if os.path.exists(work):
+            os.remove(work)
+    if not intact(dest + ".part", result_sha, None):
+        raise SystemExit("error: the converted Kokoro model isn't what it should be (checksum)")
+    os.replace(dest + ".part", dest)
+    print(f"  model.fp16.onnx ({os.path.getsize(dest) / 1e6:.1f} MB)")
+
+
 def main() -> int:
+    if "--to-fp16" in sys.argv:
+        weights_to_fp16(*sys.argv[2:4])
+        return 0
     os.makedirs(DEST, exist_ok=True)
     if "--lavasr" in sys.argv:
         upscaler()
@@ -173,6 +245,7 @@ def main() -> int:
             os.remove(path)
     for repo, revision, patterns in SOURCES:
         download(repo, revision, patterns)
+    speech_model()
     british()
     upscaler()
     print("done")

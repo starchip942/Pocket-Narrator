@@ -157,9 +157,9 @@ public enum ModelCatalog {
     static let gb: Int64 = 1_000_000_000
 
     /// Kokoro is the full v1.0 model as ONNX (sherpa-onnx's export, csukuangfj/kokoro-multi-lang-v1_0), run on the CPU.
-    /// Each version is an Apple-hosted asset pack (scripts/make_asset_packs.py). FP16 (weights stored as FP16, run as
-    /// FP32) installs with the app and is the default; FP32, the original file, and 8-bit download when chosen. Any of
-    /// them can be deleted. Voices, the sound list and the word guesser are bundled (BundledModels/Kokoro).
+    /// FP16 (weights stored as FP16, run as FP32) is the default. It's inside the app with the voices, the sound list and
+    /// the word guesser (BundledModels/Kokoro, scripts/fetch_kokoro.py), so it works at first launch without a download.
+    /// FP32, the original file, and 8-bit are Apple-hosted asset packs (scripts/make_asset_packs.py) that download when chosen.
     /// The precision a model starts at.
     public static func defaultPrecision(for model: ModelID) -> Precision { .default }
 
@@ -167,7 +167,7 @@ public enum ModelCatalog {
         ModelVariant(model: .kokoro, precision: .fp32, downloadBytes: 326 * mb, ramBytes: 900 * mb,
                      source: .appleHosted(pack: "KokoroFP32", file: "KokoroFP32/model.onnx", essential: false)),
         ModelVariant(model: .kokoro, precision: .fp16, downloadBytes: 163 * mb, ramBytes: 900 * mb,
-                     source: .appleHosted(pack: "KokoroFP16", file: "KokoroFP16/model.fp16.onnx", essential: true)),
+                     source: .bundled(folderName: "Kokoro")),
         ModelVariant(model: .kokoro, precision: .int8, downloadBytes: 114 * mb, ramBytes: 500 * mb,
                      source: .appleHosted(pack: "KokoroINT8", file: "KokoroINT8/model.int8.onnx", essential: false)),
 

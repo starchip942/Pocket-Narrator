@@ -31,6 +31,8 @@ final class ModelStore {
     init(settings: AppSettings) {
         self.settings = settings
         refresh()
+        // Until build 21 Kokoro FP16 was an asset pack. It's inside the app now, so free that space.
+        Task { try? await AssetPackManager.shared.remove(assetPackWithID: "KokoroFP16") }
     }
 
     func refresh() {
@@ -62,11 +64,6 @@ final class ModelStore {
                   let url = try? await AssetPackManager.shared.url(for: FilePath(file)),
                   FileManager.default.fileExists(atPath: url.path) else { continue }
             found[variant.id] = url.deletingLastPathComponent()
-        }
-        // Screenshots in the simulator, which has no asset packs: show Kokoro as installed.
-        if StoreDemo.isOn, found.isEmpty, let kokoro = ModelCatalog.variant(.kokoro, ModelCatalog.defaultPrecision(for: .kokoro)),
-           let bundled = AppPaths.bundledModelDirectory(folderName: "Kokoro") {
-            found[kokoro.id] = bundled
         }
         guard found != packDirectories else { return }
         packDirectories = found

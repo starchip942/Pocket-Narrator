@@ -61,6 +61,34 @@ for tab in speak voices library settings; do
   if xcrun simctl spawn "$UDID" launchctl list | grep "$BUNDLE_ID" > /dev/null; then echo "$tab: running"; else echo "$tab: NOT RUNNING"; fi \
     | tee -a build/screenshots/app-status.txt
 done
+# Kokoro has to read right after installing, with nothing downloaded: Apple's reviewers get no asset packs, and neither
+# does the simulator. A finished reading shows up in the Library's index.
+xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+xcrun simctl uninstall "$UDID" "$BUNDLE_ID"
+xcrun simctl install "$UDID" "$APP"
+xcrun simctl launch "$UDID" "$BUNDLE_ID" -hasSeenOnboarding YES -ReadAtLaunch "Hello from a phone that has downloaded nothing at all."
+DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data)
+READING=""
+for _ in $(seq 60); do
+  sleep 3
+  READING=$(python3 - "$DATA/Library/Generations" <<'PY'
+import json, os, sys
+folder = sys.argv[1]
+try:
+    records = json.load(open(os.path.join(folder, "index.json")))["records"]
+except (OSError, ValueError):
+    sys.exit()
+for r in records:
+    if r["isComplete"] and r["durationSeconds"] > 1:
+        size = os.path.getsize(os.path.join(folder, r["fileName"]))
+        print(f'{r["model"]} {r["precision"]} {r["voice"]}: {r["durationSeconds"]:.1f} s, {size} bytes')
+PY
+)
+  [ -n "$READING" ] && break
+done
+xcrun simctl io "$UDID" screenshot build/screenshots/first-reading.png
+echo "First reading without a download: ${READING:-NONE}" | tee -a build/screenshots/app-status.txt
+
 # Crash reports and the app's own log, for anything that went wrong above.
 cp ~/Library/Logs/DiagnosticReports/*OfflineVoices* build/screenshots/ 2>/dev/null || true
 cp ~/Library/Logs/DiagnosticReports/*Pocket* build/screenshots/ 2>/dev/null || true
@@ -71,5 +99,9 @@ cp build/xcodebuild.log build/screenshots/ || true
 echo "Screenshots saved to build/screenshots"
 if grep -q "NOT RUNNING" build/screenshots/app-status.txt; then
   echo "::error::The app crashed or closed by itself (see app-status.txt and the crash reports)"
+  exit 1
+fi
+if [ -z "$READING" ]; then
+  echo "::error::Kokoro made no audio in a fresh install (see first-reading.png and app-errors.log)"
   exit 1
 fi

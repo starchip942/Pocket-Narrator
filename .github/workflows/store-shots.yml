@@ -21,7 +21,7 @@ jobs:
         with:
           path: BundledModels
           key: kokoro-bundle-${{ hashFiles('scripts/fetch_kokoro.py') }}
-      - name: Fetch Kokoro voices and word guesser
+      - name: Fetch Kokoro, its voices and word guesser
         run: python3 scripts/fetch_kokoro.py
       - name: Cache Swift packages
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
