@@ -209,9 +209,11 @@ public enum VoiceMastering {
         var y = Biquad.peak(2_700, gain: 1, q: 0.8, rate: rate).run(Biquad.highPass(72, rate: rate).run(samples.map(Double.init)))
         if treble != 0 { y = Biquad.highShelf(3_500, gain: treble, rate: rate).run(y) }
         guard let before = loudness(y, sampleRate: sampleRate), before > -55 else { return y.map(Float.init) }
+        // Some VoxCPM2 voices (Walter, Arthur) come out so quiet that 24 dB wasn't enough.
+        let most = 34.0
         let ceiling = pow(10, -1.35 / 20), ms = max(1, sampleRate / 1_000)
         let peaks = stride(from: 0, to: y.count, by: ms).map { s in y[s..<min(s + ms, y.count)].reduce(0) { max($0, abs($1)) } }
-        var gain = min(24, target - before)
+        var gain = min(most, target - before)
         var out = y
         for _ in 0..<3 {
             let factor = pow(10, gain / 20)
@@ -230,8 +232,8 @@ public enum VoiceMastering {
             } else {
                 for i in y.indices { out[i] = y[i] * factor }
             }
-            guard let after = loudness(out, sampleRate: sampleRate), gain < 24, target - after >= 0.06 else { break }
-            gain = min(24, gain + target - after)
+            guard let after = loudness(out, sampleRate: sampleRate), gain < most, target - after >= 0.06 else { break }
+            gain = min(most, gain + target - after)
         }
         let peak = out.reduce(0) { max($0, abs($1)) }
         let last = peak > ceiling ? ceiling / peak : 1

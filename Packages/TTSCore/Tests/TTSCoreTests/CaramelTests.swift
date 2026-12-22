@@ -72,6 +72,12 @@ final class CaramelTests: XCTestCase {
         XCTAssertThrowsError(try CaramelTokenizer(json: Data("{}".utf8)))
     }
 
+    /// As quiet as VoxCPM2's Walter: about 28 dB under the target.
+    func testMasteringReachesTheTargetFromAVeryQuietVoice() {
+        let quiet = (0..<96_000).map { Float(0.008 * sin(Double($0) * 0.05)) }
+        XCTAssertEqual(VoiceMastering.loudness(VoiceMastering.master(quiet).map(Double.init))!, -16, accuracy: 0.3)
+    }
+
     /// Imported Piper voices are 16 or 22.05 kHz, and Kokoro is 24 kHz without its upscaler.
     func testMasteringAtOtherSampleRates() {
         for rate in [16_000, 22_050, 24_000, 44_100, 48_000] {
