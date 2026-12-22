@@ -14,13 +14,14 @@ Read this whole file first. It replaces the older handoff notes. Everything here
 
 ## 2. The app
 
-English text-to-speech for iPhone and iPad (and a native Mac app, released later). Paste or import text, pick a
+English text-to-speech for iPhone and iPad. Paste or import text, pick a
 voice, get a reading saved to the Library and exportable.
 
 - **App Store name:** "Pocket Narrator - Offline TTS". **Home screen name:** "Pocket Narrator".
 - **Version 1.0.0. Don't change the version number until the owner says so.** Only the build number goes up
   (build number = GitHub run number of the TestFlight workflow). Latest TestFlight build: **21** (Dec 22, with the Pro test switch on).
-- **Minimum OS:** iOS 26 / iPadOS 26 / macOS 26 (needed for Apple-hosted asset packs).
+- **iPhone and iPad only.** The owner dropped the Mac version on Dec 22, 2026: don't add it back.
+- **Minimum OS:** iOS 26 / iPadOS 26 (needed for Apple-hosted asset packs).
 
 ### Free vs Pro
 
@@ -28,7 +29,7 @@ voice, get a reading saved to the Library and exportable.
 - **Pro:** $4.99/month or $29.99/year, with **Apple's own 1-week free trial** (introductory offer, so it can't be
   cheated by changing the device clock). Pro = Caramel 2 and VoxCPM2 voices, no length limit, your own voice (record 10 to 30
   seconds), import voice models (Hugging Face link or files), the reading queue.
-- **Rewarded ad (iOS only):** watch one ad = one Pro try, up to 500 characters. The owner chose to keep this in 1.0.
+- **Rewarded ad:** watch one ad = one Pro try, up to 500 characters. The owner chose to keep this in 1.0.
 - Product IDs: `com.metesahin.pocketnarrator.pro.monthly`, `com.metesahin.pocketnarrator.pro.yearly`.
 - Limits live in `Packages/TTSCore/Sources/TTSCore/Access.swift` (`freeCharacterLimit = 5_000`,
   `trialCharacterLimit = 500`).
@@ -80,7 +81,7 @@ Files: `App/Engine/KokoroEngine.swift`, `App/Engine/WordGuesser.swift`, `TTSCore
 ## 3. Owner's design and copy rules (keep these)
 
 - Starry black background with slowly drifting stars, see-through UI. Accent champagne gold **#F2CC85**.
-- Bottom tab bar on iPhone/iPad: **Create, Voices, Library, Settings**. Sidebar on Mac. The tab bar sits *below*
+- Bottom tab bar on iPhone/iPad: **Create, Voices, Library, Settings**. The tab bar sits *below*
   the content in a VStack (not `safeAreaInset`), which fixed lists bouncing back before their last rows.
 - Pro mark: a faceted gold gem (`App/Views/ProGem.swift`), not a square.
 - Voices tab: each model is a collapsed row that expands downward when tapped. No taglines.
@@ -113,8 +114,8 @@ Files: `App/Engine/KokoroEngine.swift`, `App/Engine/WordGuesser.swift`, `TTSCore
 ## 5. Project layout
 
 ```
-project.yml          XcodeGen. Targets: OfflineVoices (iOS app), PocketNarratorMac (macOS, arm64),
-                     AssetDownloader / AssetDownloaderMac (Background Assets extensions). .xcodeproj not committed.
+project.yml          XcodeGen. Targets: OfflineVoices (the app) and AssetDownloader
+                     (Background Assets extension). .xcodeproj not committed.
 App/
   OfflineVoicesApp.swift   app entry, tab layout (VStack + AppTabBar)
   Engine/   SpeechEngine protocol; KokoroEngine (sherpa-onnx), Caramel2Engine and VoxCPM2Engine (MLX), PiperEngine (imports),
@@ -136,7 +137,7 @@ Packages/TTSCore/   Pure Swift logic with tests: Access (limits), ModelCatalog (
                     Library (records/index.json), RemoteFiles, AudioMath, DeviceCapability, SizeFormatter
 Resources/          sample clips, icons, privacy manifest
 StoreKit/           Products.storekit for simulator testing
-fastlane/           Fastfile: ios beta and mac beta lanes (match with git storage on the "certificates" branch)
+fastlane/           Fastfile: ios beta lane (match with git storage on the "certificates" branch)
 scripts/            see section 6
 docs/               APP-REVIEW-NOTES.md (review notes + App Privacy answers in Part B), APP-STORE-LISTING.md,
                     privacy-policy.md, DESIGN.md, PRO-MODELS.md, VOICE-CLONING.md, IMPORTING.md, LAUNCH-DAY.md,
@@ -161,7 +162,7 @@ Runner" means dispatch again.
 
 | Workflow | What it does |
 |---|---|
-| testflight.yml | Builds and uploads iOS **and** Mac to TestFlight (fastlane, match `force: true`). Apple processing can take up to about 2 hours. |
+| testflight.yml | Builds and uploads the app to TestFlight (fastlane, match `force: true`). Apple processing can take up to about 2 hours. |
 | ios.yml | Core tests + simulator build + screenshots (scripts/ci_simulator.sh). |
 | asset-packs.yml | Builds Kokoro asset packs with `xcrun ba-package` and uploads them (make_asset_packs.py, upload_asset_packs.py). |
 | app-store-setup.yml | Ubuntu, API only. Input `script`: setup_subscriptions.py, setup_listing.py, upload_screenshots.py. |
@@ -169,7 +170,7 @@ Runner" means dispatch again.
 | crashes.yml | Fetches TestFlight crash reports and lists builds (scripts/fetch_crashes.py). The 422 "Cannot add internal group" it prints is harmless. |
 
 Other scripts: `asc.py` (App Store Connect API client, PyJWT ES256), `fix_framework_min_os.sh` (fixes framework
-MinimumOSVersion and removes onnxruntime's looping symlinks for Mac, ITMS-90208/90332), `set_identity.py` (fills
+MinimumOSVersion, ITMS-90208), `set_identity.py` (fills
 IDs incl. AdMob in one go), `fetch_kokoro.py`, `make_icons.py`, `listing.json` (subtitle, promo text, keywords,
 description, review notes).
 
@@ -212,6 +213,8 @@ Owner's part (instructions already given):
    be e-Devlet's "Yerleşim Yeri ve Diğer Adres Belgesi" or a utility bill in ETHEM SAHIN's name; a PTT P.O. box
    is allowed with a receipt. The owner asked whether EU can wait: option offered was to remove the 27 EU
    territories now and add them back later. **No answer yet.** Apple may still ask the trader question at submit.
+6. **Keep the iPad app off Macs:** App Store Connect → Pricing and Availability → "iPhone and iPad Apps on Apple Silicon
+   Mac" → untick "Make this app available" → Save. If a macOS platform was added to the app record, never submit it.
 
 Agent's part:
 1. When the AdMob IDs arrive: replace the Google test IDs in `App/Support/AppConfig.swift`
@@ -224,7 +227,6 @@ Agent's part:
 3. Final release build (build 21+), made with the TestFlight workflow's **"Pro test switch" box OFF**; includes the Settings note fix ("Highest Quality sounds best. Compact uses
    less space and memory."). Attach it to version 1.0.0 via the API, check everything, then the **owner** presses
    Submit for Review (with the subscriptions added to the submission).
-4. Mac app release comes later (Mac builds already pass Apple's checks).
 
 ## 9. Known gotchas
 

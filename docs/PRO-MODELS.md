@@ -95,11 +95,11 @@ minutes for 3 seconds of audio on 2 cores.
 
 | | |
 |---|---|
-| Engine | `soniqo/speech-swift`, module `VoxCPM2TTS` (MLX, Apple GPU), same pinned package as Kokoro. iOS 18+, runs on iPhone, iPad and Apple Silicon Macs |
+| Engine | `soniqo/speech-swift`, module `VoxCPM2TTS` (MLX, Apple GPU), same pinned package as Kokoro. iOS 18+, runs on iPhone and iPad |
 | 8-bit weights | `aufklarer/VoxCPM2-MLX-int8` @ `471a37b8…`, 2.95 GB (Apache-2.0) |
 | FP16 weights | `aufklarer/VoxCPM2-MLX-bf16` @ `6ab24e43…`, only `model.safetensors` (4.96 GB). The repo also has the same weights split in two; downloading both would load them twice |
 | App code | `App/Engine/VoxCPM2Engine.swift` (compiled when `VoxCPM2TTS` can be imported) |
-| RAM gate | 8-bit 4.3 GB (needs an 8 GB device), FP16 6.2 GB (12 GB device or a Mac). Estimates until measured |
+| RAM gate | 8-bit 4.3 GB (needs an 8 GB device), FP16 6.2 GB (12 GB device). Estimates until measured |
 | Voices | 8 presets (Nora, Clara, Maya, Evelyn, Arthur, Daniel, Leo, Walter). Each was designed once from a text description with the full official model, and is cloned at run time from a bundled reference clip (`Resources/VoiceRefs/voxcpm2_<id>.m4a`, reference audio + the same clip as a prompt with its transcript, fixed seed per voice). That keeps one voice across every chunk |
 
 **Loudness and tone** (Dec 22, 2026). 96 clips (8 voices, 6 texts, official model with the app's settings): every word right,

@@ -1,8 +1,8 @@
 # Privacy Policy for Pocket Narrator
 
-Last updated: December 21, 2026
+Last updated: December 22, 2026
 
-Pocket Narrator is an English text-to-speech app for iPhone, iPad and Mac. This policy explains what information is involved when you use it. ETHEM SAHIN ("we", "us") develops the app.
+Pocket Narrator is an English text-to-speech app for iPhone and iPad. This policy explains what information is involved when you use it. ETHEM SAHIN ("we", "us") develops the app.
 
 ## What we collect
 
@@ -32,7 +32,7 @@ Pro is an auto-renewable subscription at $4.99 per month or $29.99 per year, wit
 
 ## Ads
 
-The app may show optional rewarded ads from Google AdMob. Ads appear only if you choose "Watch an ad to try once" on a Pro voice model. One ad gives one generation of up to 500 characters. There are no banner ads and no pop-up ads. The Mac app has no ads.
+The app may show optional rewarded ads from Google AdMob. Ads appear only if you choose "Watch an ad to try once" on a Pro voice model. One ad gives one generation of up to 500 characters. There are no banner ads and no pop-up ads.
 
 Before any ad is shown, the app presents Google's consent form where it is required, for example under the GDPR, through Google's User Messaging Platform. It also shows Apple's App Tracking Transparency prompt. You can change your tracking choice at any time in your iPhone or iPad settings.
 

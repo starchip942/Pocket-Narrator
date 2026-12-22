@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Kokoro's three Apple-hosted asset packs (Background Assets, iOS/macOS 26).
+"""Build Kokoro's three Apple-hosted asset packs (Background Assets, iOS 26).
 
     python3 scripts/make_asset_packs.py            # -> build/asset-packs/*.aar  (macOS with Xcode 26: needs ba-package)
     python3 scripts/make_asset_packs.py --no-pack  # only the folders and manifests (any OS)
@@ -106,7 +106,7 @@ def main() -> int:
         weights_to_fp16(fp32, fp16)
     for pack_id, path, policy in PACKS:
         manifest = {"assetPackID": pack_id, "downloadPolicy": policy, "fileSelectors": [{"file": path}],
-                    "platforms": ["iOS", "macOS"]}
+                    "platforms": ["iOS"]}
         manifest_path = os.path.join(WORK, f"{pack_id}.json")
         with open(manifest_path, "w") as f:
             json.dump(manifest, f, indent=2)

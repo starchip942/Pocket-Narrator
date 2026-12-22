@@ -18,7 +18,7 @@ The detailed how-to for each step is in SETUP-GUIDE.md.
 Do these in App Store Connect / developer.apple.com, in this order:
 1. **Business**: sign the Paid Apps Agreement, add bank and tax info. Subscriptions don't work until this is done.
 2. **Small Business Program**: apply (Apple's cut drops from 30% to 15%).
-3. **New App**: name Pocket Narrator, your bundle ID, English, version 1.0.0. Add platform **macOS** too.
+3. **New App**: name Pocket Narrator, your bundle ID, English, version 1.0.0.
 4. **Subscriptions**: group "Pro" with Monthly ($4.99) and Yearly ($29.99), each with a 1-week free intro offer.
    Product IDs: `<bundle id>.pro.monthly` and `<bundle id>.pro.yearly`.
 5. **API key** (Users and Access > Integrations): App Manager access, download the .p8 once. Put the 5 values in

@@ -112,16 +112,3 @@ Automatic signing turns these on for the App ID the first time it builds. If it 
 Certificates, Identifiers & Profiles > Identifiers > your app:
 - **Increased Memory Limit** (bigger voice models)
 - **Background GPU Access** (long "save only" readings that continue after leaving the app, iOS 26+)
-
-## The Mac app
-
-The Mac version is a separate native build (scheme `PocketNarratorMac`) with the **same bundle ID** as the iPhone/iPad
-app, so it's one App Store listing and Pro bought on one works on the other (Universal Purchase).
-1. App Store Connect > your app > **Add Platform > macOS**. It shares the app record, name, subscriptions and
-   privacy answers.
-2. Mac screenshots: at least one at 1280x800, 1440x900, 2560x1600 or 2880x1800.
-3. GitHub Actions > TestFlight builds and uploads both the iOS and the Mac app. Mac TestFlight testers install
-   it from the TestFlight app on their Mac.
-4. The Mac app needs macOS 26 or later on an Apple silicon Mac (ZONOS's engine requires macOS 26; MLX needs
-   Apple silicon).
-

@@ -1,6 +1,4 @@
-#if os(iOS)
 import BackgroundTasks
-#endif
 import Foundation
 
 /// Lets a long "save only" reading keep going after the person leaves the app (iOS 26+). The system shows the
@@ -9,9 +7,7 @@ import Foundation
 @MainActor
 final class BackgroundJob {
     static var isSupported: Bool {
-        #if os(iOS)
         if #available(iOS 26, *) { return true }
-        #endif
         return false
     }
 
@@ -29,9 +25,6 @@ final class BackgroundJob {
     /// Starts tracking a job. Must be called right after the person tapped Play. Returns false if not available.
     /// `needsGPU`: the voice can't work without the GPU, so without that permission a background job is no use.
     func start(title: String, totalParts: Int, needsGPU: Bool, onExpire: @escaping () -> Void) -> Bool {
-        #if os(macOS)
-        return false // a Mac app simply keeps running in the background
-        #else
         guard #available(iOS 26, *) else { return false }
         finish(success: false)
         if needsGPU, !BGTaskScheduler.supportedResources.contains(.gpu) { return false }
@@ -70,21 +63,17 @@ final class BackgroundJob {
             finish(success: false)
             return false
         }
-        #endif
     }
 
     func update(done: Int, total: Int) {
-        #if os(iOS)
         guard #available(iOS 26, *), let task = task as? BGContinuedProcessingTask else { return }
         task.progress.totalUnitCount = Int64(max(total, 1))
         task.progress.completedUnitCount = Int64(done)
         task.updateTitle(title, subtitle: "Part \(min(done + 1, total)) of \(total)")
-        #endif
     }
 
     /// Every task must be reported as completed, or the system may end the app.
     func finish(success: Bool) {
-        #if os(iOS)
         if #available(iOS 26, *) {
             if let task = task as? BGContinuedProcessingTask {
                 task.setTaskCompleted(success: success)
@@ -92,7 +81,6 @@ final class BackgroundJob {
                 BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier) // it never started
             }
         }
-        #endif
         task = nil
         identifier = nil
         wantsGPU = false

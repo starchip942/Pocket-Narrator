@@ -11,7 +11,7 @@ require "digest"
 default_platform(:ios)
 
 APP_ID = CredentialsManager::AppfileConfig.try_fetch_value(:app_identifier)
-# Kokoro's asset-pack downloader extension (Background Assets), embedded in both apps.
+# Kokoro's asset-pack downloader extension (Background Assets), embedded in the app.
 EXT_ID = "#{APP_ID}.AssetDownloader"
 
 # The "Unlock Pro" test switch (AppConfig.hasTestUnlock), when the workflow's box is ticked.
@@ -27,12 +27,12 @@ def api_key
   )
 end
 
-def certificates(platform:, extra: [])
+def certificates
   ENV["MATCH_PASSWORD"] ||= Digest::SHA256.hexdigest("pocket-narrator-match:" + ENV.fetch("ASC_KEY_P8"))
   token = ENV.fetch("GITHUB_TOKEN")
   match(
     type: "appstore",
-    platform: platform,
+    platform: "ios",
     app_identifier: [APP_ID, EXT_ID],
     team_id: ENV["APPLE_TEAM_ID"],
     api_key: api_key,
@@ -40,7 +40,6 @@ def certificates(platform:, extra: [])
     git_url: "https://github.com/#{ENV.fetch('GITHUB_REPOSITORY')}.git",
     git_branch: "certificates",
     git_basic_authorization: Base64.strict_encode64("x-access-token:#{token}"),
-    additional_cert_types: extra,
     readonly: false,
     # Remake profiles each run, so a new capability on an App ID (App Groups) always reaches them.
     force: true
@@ -48,9 +47,9 @@ def certificates(platform:, extra: [])
 end
 
 # Points one target at the profile match just installed (manual signing, Apple Distribution).
-def sign_target(target, platform:, bundle_id: APP_ID)
-  profile = ENV["sigh_#{bundle_id}_appstore#{platform == 'macos' ? '_macos' : ''}_profile-name"]
-  UI.user_error!("No App Store profile was made for #{bundle_id} (#{platform})") if profile.to_s.empty?
+def sign_target(target, bundle_id: APP_ID)
+  profile = ENV["sigh_#{bundle_id}_appstore_profile-name"]
+  UI.user_error!("No App Store profile was made for #{bundle_id}") if profile.to_s.empty?
   update_code_signing_settings(
     path: "OfflineVoices.xcodeproj",
     targets: [target],
@@ -65,9 +64,9 @@ platform :ios do
   desc "Build and upload to TestFlight"
   lane :beta do
     setup_ci # temporary keychain on the CI machine
-    certificates(platform: "ios")
-    sign_target("OfflineVoices", platform: "ios")
-    sign_target("AssetDownloader", platform: "ios", bundle_id: EXT_ID)
+    certificates
+    sign_target("OfflineVoices")
+    sign_target("AssetDownloader", bundle_id: EXT_ID)
 
     # Unique build number every run.
     increment_build_number(build_number: ENV["GITHUB_RUN_NUMBER"] || Time.now.to_i.to_s, xcodeproj: "OfflineVoices.xcodeproj")
@@ -81,29 +80,5 @@ platform :ios do
     )
 
     upload_to_testflight(api_key: api_key, skip_waiting_for_build_processing: true)
-  end
-end
-
-platform :mac do
-  desc "Build the native Mac app and upload it to TestFlight (Mac)"
-  lane :beta do
-    setup_ci
-    certificates(platform: "macos", extra: ["mac_installer_distribution"])
-    sign_target("PocketNarratorMac", platform: "macos")
-    sign_target("AssetDownloaderMac", platform: "macos", bundle_id: EXT_ID)
-
-    increment_build_number(build_number: ENV["GITHUB_RUN_NUMBER"] || Time.now.to_i.to_s, xcodeproj: "OfflineVoices.xcodeproj")
-
-    build_mac_app(
-      project: "OfflineVoices.xcodeproj",
-      scheme: "PocketNarratorMac",
-      export_method: "app-store",
-      # ARCHS here (not only in project.yml) so the Swift packages are also built for Apple silicon only:
-      # Kokoro's phonemizer uses Float16, which Intel Macs can't compile.
-      xcargs: "-skipPackagePluginValidation -skipMacroValidation ARCHS=arm64#{TEST_FLAGS}",
-      output_directory: "build/mac"
-    )
-
-    upload_to_testflight(api_key: api_key, app_platform: "osx", skip_waiting_for_build_processing: true)
   end
 end
