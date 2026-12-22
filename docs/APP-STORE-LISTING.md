@@ -31,7 +31,7 @@ Try before you pay. New subscribers get 7 days free. You can also watch an optio
 
 Made for creators. Make voiceovers for videos, listen to articles and notes, or turn a long document into audio. Save your audio as AAC, Apple Lossless or WAV and share it anywhere.
 
-Works on iPhone, iPad and Mac. On a Mac with Apple silicon, get it from the Mac App Store.
+Works on iPhone and iPad.
 
 Your audio is yours. Everything you make is saved in the app's Library. Delete it any time.
 

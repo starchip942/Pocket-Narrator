@@ -73,17 +73,3 @@ jobs:
           FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: "180"
           FASTLANE_XCODEBUILD_SETTINGS_RETRIES: "4"
         run: bundle exec fastlane ios beta
-
-      - name: Build and upload the Mac app
-        env:
-          # Only the .p8 key is secret; the IDs below are useless without it.
-          ASC_KEY_ID: CQ3R5ZPBYV
-          ASC_ISSUER_ID: 5dff282a-8669-4a3f-b266-3dc802c2cb09
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-          APPLE_TEAM_ID: C295W4CBW6
-          APP_IDENTIFIER: com.metesahin.pocketnarrator
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PRO_TEST_SWITCH: ${{ inputs.pro_test_switch }}
-          FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: "180"
-          FASTLANE_XCODEBUILD_SETTINGS_RETRIES: "4"
-        run: bundle exec fastlane mac beta

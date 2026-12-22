@@ -56,7 +56,6 @@ struct HomeView: View {
             .sheet(isPresented: $choosingVoice) {
                 VoicePickerSheet()
                     .presentationDetents([.medium, .large])
-                    .macSheetSize()
                     .presentationDragIndicator(.visible)
             }
             .sensoryFeedback(.impact(weight: .light), trigger: canStop)
@@ -81,7 +80,7 @@ struct HomeView: View {
                 guard !Task.isCancelled else { return }
                 await Draft.save(text)
             }
-            // Leaving within that moment (the Mac's sidebar rebuilds this screen) would lose the last words.
+            // If this screen goes away within that moment, that would lose the last words.
             .onDisappear {
                 guard draftLoaded else { return }
                 let last = text
@@ -169,12 +168,10 @@ struct HomeView: View {
                 .accessibilityLabel("Import a text, PDF or RTF file")
             ProDiamondButton(opensAtLaunch: StoreDemo.showsPro)
         }
-        #if os(iOS)
         ToolbarItemGroup(placement: .keyboard) {
             Spacer()
             Button("Done") { editorFocused = false }
         }
-        #endif
     }
 
     // MARK: Voice and play

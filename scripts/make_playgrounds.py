@@ -91,7 +91,7 @@ let package = Package(
 
 README = '''# Pocket Narrator (Swift Playgrounds test copy)
 
-Open this folder in Swift Playgrounds on iPad or Mac and press Run.
+Open this folder in Swift Playgrounds on an iPad and press Run.
 
 - Kokoro is the only voice model here. Download it once from Voices.
 - ZONOS3-Mini, imported models and ads aren't in this copy. They show as not available.
