@@ -62,6 +62,7 @@ final class SpokenFormsTests: XCTestCase {
             ("The book I read was long.", "The book I read was long."), ("This is the part I like.", "This is the part I like."),
             ("The class I took and the level I reached", "The class I took and the level I reached"),
             ("I told Mary I had to go.", "I told Mary I had to go."), ("I told George I was late.", "I told George I was late."),
+            ("I told Mary Jane I was late.", "I told Mary Jane I was late."),
             ("Part I of the series, then Chapter I.", "Part one of the series, then Chapter one."), ("Type I diabetes", "Type one diabetes"),
             ("King Charles I was tall. Elizabeth I ruled.", "King Charles the First was tall. Elizabeth the First ruled."),
         ])
