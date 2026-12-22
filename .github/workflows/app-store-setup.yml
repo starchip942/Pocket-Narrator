@@ -11,6 +11,7 @@ on:
         options:
           - setup_subscriptions.py
           - setup_listing.py
+          - update_live.py
           - upload_screenshots.py
 
 # These jobs only read the code.

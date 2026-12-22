@@ -13,15 +13,13 @@ Read any text aloud
 
 ## Promotional text (170 characters max)
 
-New in Pro: Caramel 2, our best voice yet. Paste any text and hear it read. Private, no account, no filters. Great for videos and long reads.
+New in Pro: Caramel 2, our best voice yet. Paste any text and hear it read. Private, no account. Great for videos and long reads.
 
 ## Description (4,000 characters max)
 
 Pocket Narrator reads your text aloud in natural voices. Paste it, type it, or open a TXT, PDF or RTF file, pick a voice and press play.
 
 Private. What you type stays yours. There is no account and no sign-up.
-
-No filters. It reads whatever you give it, word for word.
 
 Free and unlimited. Kokoro's 54 voices are free, and you can make as many readings as you like, up to 5,000 characters each.
 

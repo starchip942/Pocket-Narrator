@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// First-launch sheet in the style of Apple's own "What's New" screens: three facts, one button.
-/// Kokoro is bundled, so the app is ready the moment this closes.
+/// First-launch sheet in the style of Apple's own "What's New" screens: a few facts, one button.
 struct WelcomeSheet: View {
     @Environment(AppSettings.self) private var settings
 
@@ -22,8 +21,6 @@ struct WelcomeSheet: View {
                 VStack(alignment: .leading, spacing: 28) {
                     row("lock", "Private",
                         "What you type stays yours. No account, no sign-up.")
-                    row("text.badge.checkmark", "No filters",
-                        "It reads any text you give it, word for word.")
                     row("infinity", "Free & Unlimited",
                         "54 voices, free. Make as many readings as you like.")
                 }
