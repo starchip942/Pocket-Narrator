@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Fill in Pocket Narrator's App Store listing for iOS 1.0.0. Safe to run again (it overwrites the text fields).
 
-Sets: categories, subtitle, privacy policy link, age rating answers, content rights, free price in every
-territory, the 1.0.0 version's description / keywords / promo text / support link / copyright, and the App
+Sets: categories, subtitle, privacy policy link, age rating answers, content rights, free price, sale in every
+territory except mainland China, the 1.0.0 version's description / keywords / promo text / support link / copyright, and the App
 Review contact and notes (the phone number is left for the owner to type in App Store Connect).
 Runs in GitHub Actions (.github/workflows/app-store-setup.yml).
 """
@@ -12,6 +12,8 @@ import pathlib
 from asc import APIError, all_pages, app_id, call, rel
 
 VERSION = "1.0.0"
+# Mainland China wants a filing for apps with AI-made content, so the app isn't sold there for now (owner, Dec 22, 2026).
+NOT_SOLD_IN = {"CHN"}
 SITE = "https://hydrolabs-pocket-narrator.static.hf.space"
 TEXT = json.loads((pathlib.Path(__file__).parent / "listing.json").read_text())
 
@@ -89,7 +91,7 @@ def set_free_everywhere(app):
     except APIError as e:
         print("Price not changed:", str(e)[:300])
     territories, _ = all_pages("/v1/territories", limit="200")
-    included = [{"type": "territoryAvailabilities", "id": f"${{{t['id']}}}", "attributes": {"available": True},
+    included = [{"type": "territoryAvailabilities", "id": f"${{{t['id']}}}", "attributes": {"available": t["id"] not in NOT_SOLD_IN},
                  "relationships": {"territory": rel("territories", t["id"])}} for t in territories]
     try:
         call("POST", "/v2/appAvailabilities", {
@@ -97,9 +99,31 @@ def set_free_everywhere(app):
                      "relationships": {"app": rel("apps", app), "territoryAvailabilities": {
                          "data": [{"type": "territoryAvailabilities", "id": i["id"]} for i in included]}}},
             "included": included})
-        print(f"Available in all {len(territories)} territories and new ones")
+        print(f"Available in {len(territories) - len(NOT_SOLD_IN)} territories and new ones, not in {sorted(NOT_SOLD_IN)}")
     except APIError as e:
-        print("Availability not changed (may already be set):", str(e)[:300])
+        print("Availability already set, updating it:", str(e)[:300])
+        stop_selling(app)
+
+
+def stop_selling(app):
+    """Turns off the NOT_SOLD_IN territories on an app whose availability is already set. Others stay as they are."""
+    availability = call("GET", f"/v1/apps/{app}/appAvailabilityV2")["data"]["id"]
+    path = f"/v2/appAvailabilities/{availability}/territoryAvailabilities"
+
+    def rows():
+        found, _ = all_pages(path, include="territory", limit="50")
+        return {r["relationships"]["territory"]["data"]["id"]: r for r in found}
+
+    before = rows()
+    for code in sorted(NOT_SOLD_IN):
+        if before[code]["attributes"]["available"]:
+            call("PATCH", f"/v1/territoryAvailabilities/{before[code]['id']}", {"data": {
+                "type": "territoryAvailabilities", "id": before[code]["id"], "attributes": {"available": False}}})
+    after = rows()
+    on = {c for c, r in after.items() if r["attributes"]["available"]}
+    if on & NOT_SOLD_IN:
+        raise SystemExit(f"Still sold in {sorted(on & NOT_SOLD_IN)}")
+    print(f"Available in {len(on)} of {len(after)} territories, not in {sorted(set(after) - on)}")
 
 
 def ios_version(app):

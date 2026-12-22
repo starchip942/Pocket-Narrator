@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       pro_test_switch:
-        description: Pro test switch (unlocks Pro without paying). Turn OFF for the build you submit to Apple
+        description: Pro test switch (unlocks Pro without paying). Tick it for the owner's own test builds, never for the build submitted to Apple
         type: boolean
-        default: true
+        default: false
 
 # match keeps the signing certificates on this repo's "certificates" branch, so it needs to write there.
 permissions:

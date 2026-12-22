@@ -90,7 +90,7 @@ Files: `App/Engine/KokoroEngine.swift`, `App/Engine/WordGuesser.swift`, `TTSCore
 - Voices tab: each model is a collapsed row that expands downward when tapped. No taglines.
 - Pro page: no "Works here" device section, no "Pro isn't offered here" gate. Pro is always buyable.
   "Import voice models" is listed as a benefit.
-- Copy: say private, "No filters", "Free & Unlimited". **Never say "on device"** in UI or marketing. No hype, no
+- Copy: say private, "Free & Unlimited". Don't advertise "No filters" (owner removed it Dec 22, 2026: App Review risk). **Never say "on device"** in UI or marketing. No hype, no
   exclamation marks, no em dashes, no AI-sounding filler. Short labels.
 - Precision labels: "FP32 (Highest Quality)", "FP16 (High Quality)", "FP8 (Compact)".
 - MP3 is the default export. Readings are fully made, then played. "Play while it's being made" was removed on Dec 21, 2026.
@@ -196,7 +196,7 @@ Done via the API:
 - Listing for version 1.0.0: subtitle "Read any text aloud", promotional text, keywords, description, support +
   marketing URL, copyright "2026 ETHEM SAHIN", release after approval, categories Productivity / Utilities,
   privacy URL, content rights (uses third-party content), price free, age rating (26 answers, advertising yes),
-  available in all 175 territories.
+  available in all territories except mainland China (owner's choice, Dec 22, 2026: Apple wants an AI filing there).
 - **Screenshots:** 4 iPhone 6.9" (1320 x 2868, APP_IPHONE_67) and 4 iPad 13" (2064 x 2752,
   APP_IPAD_PRO_3GEN_129), real app captures with captions: "Paste text. Hear it read." / "54 voices, free." /
   "Every reading is saved." / "Private. No account." Files in docs/store/.
@@ -227,7 +227,7 @@ Agent's part:
    SKAdNetwork IDs to project.yml (only cstr6suwn9 is there now).
 2. After the phone is entered: re-run `setup_listing.py` so it fills review contact name, email and notes
    (it failed before because the phone is required).
-3. Final release build (build 21+), made with the TestFlight workflow's **"Pro test switch" box OFF**; includes the Settings note fix ("Highest Quality sounds best. Compact uses
+3. Final release build (build 21+), made with the TestFlight workflow's **"Pro test switch" box OFF** (its default; tick it for the owner's own test builds); includes the Settings note fix ("Highest Quality sounds best. Compact uses
    less space and memory."). Attach it to version 1.0.0 via the API, check everything, then the **owner** presses
    Submit for Review (with the subscriptions added to the submission).
 
