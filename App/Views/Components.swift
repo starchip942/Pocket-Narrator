@@ -71,6 +71,45 @@ struct SampleButton: View {
     }
 }
 
+/// Gets a model right where it's needed: its Download button, then the progress with Cancel, or what went wrong.
+struct ModelDownload: View {
+    let variant: ModelVariant
+    /// The main action of a sheet, instead of a list row.
+    var prominent = false
+    @Environment(ModelStore.self) private var models
+
+    var body: some View {
+        switch models.downloads[variant.id] {
+        case .downloading(let progress)?:
+            VStack(alignment: .leading, spacing: 6) {
+                ProgressView(value: progress.fraction)
+                Text(progress.label).font(.caption).monospacedDigit().foregroundStyle(Theme.secondaryText)
+            }
+            Button("Cancel Download", role: .destructive) { models.cancelDownload(variant) }
+                .frame(minHeight: prominent ? 44 : nil)
+        case .failed(let message)?:
+            Text(message).font(.footnote).foregroundStyle(Theme.warning)
+            button("Try Again")
+        case nil:
+            button("Download \(variant.model.displayName), \(SizeFormatter.string(fromBytes: variant.downloadBytes))")
+            if models.memoryFit(for: variant) != .comfortable {
+                MemoryFitBadge(fit: models.memoryFit(for: variant))
+            } else if let reason = models.verdict(for: variant).reason {
+                Text(reason).font(.footnote).foregroundStyle(Theme.warning)
+            }
+        }
+    }
+
+    @ViewBuilder private func button(_ title: String) -> some View {
+        let button = Button(title) {
+            models.clearError(variant)
+            models.download(variant)
+        }
+        .disabled(!models.verdict(for: variant).isOK)
+        if prominent { button.buttonStyle(.primary) } else { button }
+    }
+}
+
 /// Explains why playback couldn't start, with the one action that fixes it.
 struct BlockerSheet: View {
     let blocker: GenerationController.Blocker
@@ -102,6 +141,16 @@ struct BlockerSheet: View {
         .onChange(of: pro.ownsPro) { _, owns in
             if owns { dismiss() }
         }
+        .presentationDragIndicator(.visible)
+        // Downloaded: back to the text, ready to play.
+        .onChange(of: downloadFinished) { _, finished in
+            if finished { dismiss() }
+        }
+    }
+
+    private var downloadFinished: Bool {
+        if case .needsDownload(let model) = blocker { return models.variantToRun(model) != nil }
+        return false
     }
 
     /// An ad is offered only when the try can be used right after it.
@@ -134,8 +183,8 @@ struct BlockerSheet: View {
         case .freeTextTooLong:
             return "Shorten the text or split it into parts. Pro reads any length. \(pro.offerSummary)."
         case .needsDownload(let m):
-            let size = ModelCatalog.variant(m, settings.precision(for: m)).map { SizeFormatter.string(fromBytes: $0.downloadBytes) } ?? ""
-            return "It's a one-time \(size) download in Voices. After that it works offline."
+            let size = models.variantToShow(m).map { SizeFormatter.string(fromBytes: $0.downloadBytes) } ?? ""
+            return "It's a one-time \(size) download. After that it works offline. You can close this and keep using the app meanwhile."
         case .notSupportedOnDevice:
             return "It needs more memory than this device has. Kokoro works on every supported device."
         case .notInThisBuild:
@@ -175,6 +224,10 @@ struct BlockerSheet: View {
             VStack(spacing: 12) {
                 Button(pro.seeProTitle) { showingPro = true }
                     .buttonStyle(.primary)
+            }
+        case .needsDownload(let model):
+            VStack(spacing: 12) {
+                if let variant = models.variantToShow(model) { ModelDownload(variant: variant, prominent: true) }
             }
         default:
             Button("OK") { dismiss() }

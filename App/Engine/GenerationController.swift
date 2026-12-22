@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 import TTSCore
@@ -271,6 +272,8 @@ final class GenerationController {
         guard pro.ownsPro else { blocker = .queueNeedsPro; return false }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
+        // Already made: play it instead of making it again (the text stays in the box).
+        if replay(trimmed) { return false }
         let item: ReadingQueue.Item
         if let imported = imports.item(id: settings.selectedImportID) {
             item = ReadingQueue.Item(text: trimmed, title: GenerationRecord.makeTitle(from: trimmed), model: .kokoro,
@@ -387,6 +390,7 @@ final class GenerationController {
 
     func speak(_ text: String) {
         guard !isBusy else { return }
+        if replay(text) { return }
         if let item = imports.item(id: settings.selectedImportID) {
             guard pro.ownsPro else { blocker = .importNeedsPro(item.name); return }
             guard EngineRegistry.canRunImports(of: item.kind) else { blocker = .importUnavailable(item.name); return }
@@ -399,6 +403,47 @@ final class GenerationController {
             return
         }
         begin { await $0.run(text: text, model: model) }
+    }
+
+    // MARK: - Same text again
+
+    /// If this text was already read with the voice, quality and speed chosen now, plays that reading.
+    private func replay(_ text: String) -> Bool {
+        guard let recipe = currentRecipe(for: text), let record = library.finished(recipe: recipe) else { return false }
+        if !isBusy { phase = .finished(record) } // the queue may be making another one
+        clips.play(library.fileURL(for: record), title: record.title,
+                   artist: VoiceCatalog.voices(for: record.model).first { $0.id == record.voice }?.name ?? record.voice)
+        return true
+    }
+
+    /// The recipe a reading of this text would get now. Nil if the voice isn't on this device.
+    private func currentRecipe(for text: String) -> String? {
+        if let item = imports.item(id: settings.selectedImportID) {
+            return recipe(text: text, source: Self.recipeSource(item), voice: settings.importVoice(for: item.id) ?? "",
+                          precision: Self.variant(for: item).precision, hasSpeed: true)
+        }
+        let model = settings.selectedModel
+        guard let variant = models.variantToRun(model) else { return nil }
+        return recipe(text: text, source: model.rawValue, voice: usableVoice(settings.voice(for: model), model: model),
+                      precision: variant.precision, hasSpeed: model.hasSpeedControl)
+    }
+
+    private static func recipeSource(_ item: ImportedModel) -> String { "import-\(item.id)" }
+
+    /// Everything that changes how a reading sounds. The build number is part of it, so after an update that changes
+    /// the voices the same text is made again instead of playing the old sound.
+    private func recipe(text: String, source: String, voice: String, precision: Precision, hasSpeed: Bool) -> String {
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
+        let speed = hasSpeed ? String(format: "%.2f", settings.speed) : ""
+        let parts = [build, source, voice, precision.rawValue, speed, text.trimmingCharacters(in: .whitespacesAndNewlines)]
+        return SHA256.hash(data: Data(parts.joined(separator: "\n").utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// A saved voice that no longer exists (renamed preset, deleted custom voice) falls back to the default.
+    private func usableVoice(_ voice: String?, model: ModelID) -> String {
+        guard let voice, voice.hasPrefix(CustomVoice.idPrefix) || VoiceCatalog.voices(for: model).contains(where: { $0.id == voice })
+        else { return VoiceCatalog.defaultVoice(for: model) }
+        return voice
     }
 
     private static let gettingReady = "Getting ready…"
@@ -437,8 +482,10 @@ final class GenerationController {
         WordGuesser.shared.setKokoroDirectory(KokoroEngine.wordGuesserDirectory(models: models))
         let voice = voiceOverride ?? settings.importVoice(for: item.id) ?? engine.defaultVoiceID
         let label = engine.voices.first { $0.id == voice }?.name ?? item.name
+        let recipe = self.recipe(text: text, source: Self.recipeSource(item), voice: voiceOverride ?? settings.importVoice(for: item.id) ?? "",
+                            precision: Self.variant(for: item).precision, hasSpeed: true)
         return await generate(text: text, engine: engine, voice: voice, voiceLabel: label,
-                              variant: Self.variant(for: item), importedName: item.name, speedKey: nil,
+                              variant: Self.variant(for: item), importedName: item.name, speedKey: nil, recipe: recipe,
                               playWhenDone: playWhenDone)
     }
 
@@ -535,22 +582,20 @@ final class GenerationController {
             settings.trialCredits = policy.trialCredits
         }
 
-        // A saved voice that no longer exists (renamed preset, deleted custom voice) falls back to the default.
-        var voice = voiceOverride ?? settings.voice(for: model) ?? VoiceCatalog.defaultVoice(for: model)
-        if !VoiceCatalog.voices(for: model).contains(where: { $0.id == voice }), !voice.hasPrefix(CustomVoice.idPrefix) {
-            voice = VoiceCatalog.defaultVoice(for: model)
-        }
+        let voice = usableVoice(voiceOverride ?? settings.voice(for: model), model: model)
         settings.noteUsed(model, voice)
         let label = VoiceCatalog.voices(for: model).first { $0.id == voice }?.name
             ?? engine.voices.first { $0.id == voice }?.name ?? voice
+        let recipe = self.recipe(text: text, source: model.rawValue, voice: voice, precision: variant.precision,
+                            hasSpeed: model.hasSpeedControl)
         return await generate(text: text, engine: engine, voice: voice, voiceLabel: label, variant: variant,
-                              importedName: nil, speedKey: model, playWhenDone: playWhenDone)
+                              importedName: nil, speedKey: model, recipe: recipe, playWhenDone: playWhenDone)
     }
 
     /// Splits the text, generates chunk by chunk, saves, then plays. Shared by built-in and imported models.
     /// `voiceLabel` is what the Library shows for the voice. `speedKey`: where to record the measured speed.
     private func generate(text: String, engine: SpeechEngine, voice: String, voiceLabel: String,
-                          variant: ModelVariant, importedName: String?, speedKey: ModelID?,
+                          variant: ModelVariant, importedName: String?, speedKey: ModelID?, recipe: String,
                           playWhenDone: Bool = true) async -> Ended {
         let model = variant.model
         let maxChars = lowMemory ? max(60, engine.maxChunkCharacters / 2) : engine.maxChunkCharacters
@@ -573,7 +618,7 @@ final class GenerationController {
         var record = GenerationRecord(model: model, voice: storedVoice, precision: variant.precision, fileName: fileName,
                                       characterCount: text.count, durationSeconds: 0,
                                       title: GenerationRecord.makeTitle(from: text), isComplete: false,
-                                      importedName: importedName)
+                                      importedName: importedName, recipe: recipe)
 
         let writer: GenerationFileWriter
         library.begin(fileName)

@@ -83,6 +83,13 @@ final class LibraryStore {
         AppPaths.generations.appendingPathComponent(record.fileName)
     }
 
+    /// A complete reading already made from exactly this, with its audio still here.
+    func finished(recipe: String) -> GenerationRecord? {
+        guard let record = index.finished(recipe: recipe),
+              FileManager.default.fileExists(atPath: fileURL(for: record).path) else { return nil }
+        return record
+    }
+
     func save(_ record: GenerationRecord) {
         if !loaded { load() }
         index.upsert(record)
@@ -192,6 +199,11 @@ final class ClipPlayer: NSObject, AVAudioPlayerDelegate {
             isPaused = true
         }
         updateLockScreen()
+    }
+
+    /// Plays it, or carries on if it's the one paused. Unlike `toggle`, never stops it.
+    func play(_ url: URL, title: String, artist: String) {
+        if playingURL != url { toggle(url, title: title, artist: artist) } else if isPaused { togglePause() }
     }
 
     /// Stops a voice sample; a Library recording or a finished reading plays on.

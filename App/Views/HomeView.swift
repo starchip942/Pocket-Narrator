@@ -20,6 +20,7 @@ struct HomeView: View {
     @State private var choosingVoice = false
     @FocusState private var editorFocused: Bool
     @State private var draftLoaded = false
+    @State private var undoable = UndoableText()
 
     private var trimmedIsEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
@@ -120,6 +121,7 @@ struct HomeView: View {
                     .padding(.horizontal, 11)
                     .padding(.top, 6)
                     .accessibilityLabel("Text to read")
+                    .background { undoable.finder }
             }
             .containerRelativeFrame(.vertical) { height, _ in min(max(height * 0.42, 180), 460) }
 
@@ -156,7 +158,7 @@ struct HomeView: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .leadingBar) {
             if !text.isEmpty {
-                Button("Clear") { text = "" }
+                Button("Clear") { replaceText(with: "") }
             }
         }
         ToolbarItemGroup(placement: .trailingBar) {
@@ -368,6 +370,12 @@ struct HomeView: View {
 
     // MARK: Import
 
+    /// Clear and import go through the text box itself, so the system's undo gesture brings the old text back.
+    private func replaceText(with new: String) {
+        // Nothing to bring back: don't open the keyboard for it.
+        text = text.isEmpty ? new : undoable.replaceAll(with: new) ?? new
+    }
+
     /// Off the main thread, so the app doesn't freeze meanwhile. The text box changes only if there's text to show.
     private func importFile(_ result: Result<URL, Error>) {
         guard case .success(let url) = result else { return }
@@ -375,7 +383,7 @@ struct HomeView: View {
         Task {
             defer { opening = false }
             do {
-                text = try await Task.detached(priority: .userInitiated) { try TextFile.read(url) }.value
+                replaceText(with: try await Task.detached(priority: .userInitiated) { try TextFile.read(url) }.value)
             } catch {
                 importError = error.localizedDescription
             }
