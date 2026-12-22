@@ -12,6 +12,10 @@ Use a Sandbox account for purchases (App Store Connect > Users and Access > Sand
 - [ ] Phone call or Siri during playback: it pauses, then carries on.
 - [ ] Import a .txt (also one saved in Windows Notepad), a PDF and an RTF file.
 - [ ] Close the app with text in the box, reopen: the text is still there.
+- [ ] Play a text, then Play again without changing it: the same recording plays at once and the Library gets no second copy.
+      Change the voice or speed: it's made again.
+- [ ] Type a text, Clear, then swipe left with three fingers: the text is back. The same after importing a file over it.
+- [ ] Pick a voice whose model isn't downloaded, Play: the message has a Download button, shows the progress, and closes when it's done.
 
 ## Voices and models
 - [ ] Kokoro works on the first launch with no internet (airplane mode).

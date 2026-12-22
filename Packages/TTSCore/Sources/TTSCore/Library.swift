@@ -17,13 +17,15 @@ public struct GenerationRecord: Codable, Equatable, Sendable, Identifiable {
     public var isComplete: Bool
     /// Set when made with an imported model; shown instead of the built-in model's name.
     public var importedName: String?
+    /// Fingerprint of what this was made from (text, voice, quality, speed). The same one again means the same reading.
+    public var recipe: String?
 
     /// The model name to show for this recording.
     public var modelLabel: String { importedName ?? model.displayName }
 
     public init(id: UUID = UUID(), createdAt: Date = Date(), model: ModelID, voice: String, precision: Precision,
                 fileName: String, characterCount: Int, durationSeconds: Double, title: String, isComplete: Bool,
-                importedName: String? = nil) {
+                importedName: String? = nil, recipe: String? = nil) {
         self.id = id
         self.createdAt = createdAt
         self.model = model
@@ -35,6 +37,7 @@ public struct GenerationRecord: Codable, Equatable, Sendable, Identifiable {
         self.title = title
         self.isComplete = isComplete
         self.importedName = importedName
+        self.recipe = recipe
     }
 
     /// Reads entries from other versions of the app too: a model or quality this version doesn't know keeps its
@@ -58,6 +61,7 @@ public struct GenerationRecord: Codable, Equatable, Sendable, Identifiable {
         title = (try? c.decode(String.self, forKey: .title)) ?? "Untitled"
         isComplete = (try? c.decode(Bool.self, forKey: .isComplete)) ?? true
         importedName = (try? c.decodeIfPresent(String.self, forKey: .importedName)) ?? (known == nil ? modelName : nil)
+        recipe = try? c.decodeIfPresent(String.self, forKey: .recipe)
     }
 
     /// "Hi! This voice runs fully offline…" (about 60 characters, cut at a word).
@@ -97,6 +101,11 @@ public struct LibraryIndex: Codable, Equatable, Sendable {
     /// Newest first.
     public var sorted: [GenerationRecord] {
         records.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    /// The newest complete reading made from exactly this, if there is one.
+    public func finished(recipe: String) -> GenerationRecord? {
+        records.filter { $0.isComplete && $0.recipe == recipe }.max { $0.createdAt < $1.createdAt }
     }
 
     public mutating func upsert(_ record: GenerationRecord) {

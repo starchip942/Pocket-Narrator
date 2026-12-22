@@ -105,30 +105,9 @@ struct ProView: View {
                     SampleButton(model: model, voice: voice.id)
                 }
             }
-            if pro.ownsPro, let variant, !models.isInstalled(variant) { download(variant) }
+            if pro.ownsPro, let variant, !models.isInstalled(variant) { ModelDownload(variant: variant) }
         }
         .skyRow()
-    }
-
-    @ViewBuilder private func download(_ variant: ModelVariant) -> some View {
-        switch models.downloads[variant.id] {
-        case .downloading(let progress)?:
-            VStack(alignment: .leading, spacing: 6) {
-                ProgressView(value: progress.fraction)
-                Text(progress.label).font(.caption).monospacedDigit().foregroundStyle(Theme.secondaryText)
-            }
-        case .failed(let message)?:
-            Text(message).font(.footnote).foregroundStyle(Theme.warning)
-            Button("Try Again") { models.clearError(variant); models.download(variant) }
-        case nil:
-            Button("Download \(variant.model.displayName), \(SizeFormatter.string(fromBytes: variant.downloadBytes))") { models.download(variant) }
-                .disabled(!models.verdict(for: variant).isOK)
-            if models.memoryFit(for: variant) != .comfortable {
-                MemoryFitBadge(fit: models.memoryFit(for: variant))
-            } else if let reason = models.verdict(for: variant).reason {
-                Text(reason).font(.footnote).foregroundStyle(Theme.warning)
-            }
-        }
     }
 
     private var benefits: some View {

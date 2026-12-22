@@ -12,6 +12,8 @@ struct VoicePickerSheet: View {
     @Environment(ClipPlayer.self) private var clips
     @Environment(ImportStore.self) private var imports
     @Environment(CustomVoiceStore.self) private var customVoices
+    @Environment(ModelStore.self) private var models
+    @Environment(ProStore.self) private var pro
     @State private var shownModel: ModelID = .kokoro
 
     var body: some View {
@@ -34,6 +36,11 @@ struct VoicePickerSheet: View {
                             .foregroundStyle(Theme.secondaryText)
                     }
                     .skyRow()
+                }
+
+                if let missing = missingModel {
+                    Section { ModelDownload(variant: missing) }
+                        .skyRow()
                 }
 
                 let favorites = options(settings.favorites(for: shownModel))
@@ -124,6 +131,13 @@ struct VoicePickerSheet: View {
             .onAppear { shownModel = browsing ?? settings.selectedModel }
             .onDisappear { clips.stopSample() }
         }
+    }
+
+    /// The shown model's download, if it isn't on this device yet. A locked Pro model needs Pro first.
+    private var missingModel: ModelVariant? {
+        guard EngineRegistry.isIncluded(shownModel), shownModel.tier == .free || pro.ownsPro,
+              models.variantToRun(shownModel) == nil else { return nil }
+        return models.variantToShow(shownModel)
     }
 
     /// Voice options for stored IDs, in order, skipping any that no longer exist (a deleted custom voice).

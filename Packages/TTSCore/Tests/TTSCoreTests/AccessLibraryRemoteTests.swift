@@ -105,6 +105,25 @@ final class LibraryTests: XCTestCase {
         XCTAssertNil(index.remove(id: old.id))
         XCTAssertEqual(index.records.count, 1)
     }
+
+    func testFindsTheReadingAlreadyMadeFromTheSameText() throws {
+        func record(_ title: String, at time: Double, recipe: String?, complete: Bool = true) -> GenerationRecord {
+            GenerationRecord(createdAt: Date(timeIntervalSince1970: time), model: .kokoro, voice: "am_adam", precision: .fp16,
+                             fileName: "\(title).caf", characterCount: 10, durationSeconds: 1, title: title,
+                             isComplete: complete, recipe: recipe)
+        }
+        let index = LibraryIndex(records: [
+            record("newer", at: 2_000, recipe: "a"),
+            record("older", at: 1_000, recipe: "a"),
+            record("stopped", at: 3_000, recipe: "a", complete: false),
+            record("stopped only", at: 3_000, recipe: "b", complete: false),
+            record("before recipes", at: 4_000, recipe: nil),
+        ])
+        let saved = try LibraryIndex.decode(index.encoded())
+        XCTAssertEqual(saved.finished(recipe: "a")?.title, "newer")
+        XCTAssertNil(saved.finished(recipe: "b"))
+        XCTAssertNil(saved.finished(recipe: "c"))
+    }
 }
 
 final class RemoteFileTests: XCTestCase {
