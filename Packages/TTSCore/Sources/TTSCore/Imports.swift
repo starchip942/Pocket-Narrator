@@ -91,6 +91,8 @@ public enum ImportProblem: Error, Equatable, Sendable {
     case missingSounds
     /// A Hugging Face link to a dataset, Space or collection.
     case notAModelLink
+    /// The voice loads, but its test sentence came out as noise or silence.
+    case onlyNoise
 
     public var message: String {
         let works = "English Piper voices work here."
@@ -143,6 +145,8 @@ public enum ImportProblem: Error, Equatable, Sendable {
             return "This version of the app can't run a \(kind.displayName) yet."
         case .missingSounds:
             return "This voice doesn't have all the sounds English needs, so it can't read here."
+        case .onlyNoise:
+            return "This voice was tested and only makes noise, so it wasn't added. Try another one."
         case .notAModelLink:
             return "That link isn't a voice model. Paste the link to a model, like huggingface.co/owner/name."
         }

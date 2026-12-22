@@ -358,11 +358,35 @@ final class ImportStore {
         let final = AppPaths.imports.appendingPathComponent(id, isDirectory: true)
         // The manifest goes in before the folder gets its name, so there's never a voice folder the app can't list.
         try writeManifest(item, in: staging)
+        if item.kind == .piper {
+            show(.working(status: "Testing the voice…", progress: nil))
+            try await Self.tryOut(item, in: staging)
+            try Task.checkCancellation()
+        }
         try fm.moveItem(at: staging, to: final)
         reload()
         // They added it to use it: make it the voice now (choosing a voice in the voice menu switches back).
         settings.selectedImportID = item.id
         show(.finished(item))
+    }
+
+    /// Reads one sentence with a new voice, unheard. Some voices have all the right files and still only make noise
+    /// (their training or export went wrong), and nothing in the files shows it.
+    private static func tryOut(_ item: ImportedModel, in folder: URL) async throws {
+        let variant = GenerationController.variant(for: item)
+        guard let engine = EngineRegistry.makeEngine(for: item.kind) else { throw ImportProblem.engineMissing(item.kind) }
+        // Next to a big model there may be no room for a second one: the voice is then added without the test.
+        let free = DeviceInfo.current().availableMemoryBytes
+        guard free <= 0 || free >= variant.ramBytes * 2 else { return }
+        let works = try await Task.detached(priority: .userInitiated) { () throws -> Bool in
+            defer { engine.unload() }
+            do {
+                try await engine.load(variant, from: folder) { _, _ in }
+                let samples = try await engine.synthesize(VoiceTrial.sentence, voice: engine.defaultVoiceID, speed: 1)
+                return VoiceTrial.soundsLikeSpeech(samples, sampleRate: engine.sampleRate)
+            } catch is EngineError { return false }
+        }.value
+        if !works { throw ImportProblem.onlyNoise }
     }
 
     /// The shared English word list, downloaded once. Checked, so a cut-off file or an error page is never used.

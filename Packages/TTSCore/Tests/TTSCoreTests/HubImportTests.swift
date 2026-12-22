@@ -257,6 +257,21 @@ final class HubImportTests: XCTestCase {
         XCTAssertEqual(choices.map(\.name), ["Ann", "Bo"])
     }
 
+    func testTrialTellsSpeechFromNoise() {
+        let rate = 22_050
+        func make(_ value: (Int) -> Float) -> [Float] { (0..<rate * 3).map(value) }
+        // Syllables: a tone that swells and fades four times a second.
+        XCTAssertTrue(VoiceTrial.soundsLikeSpeech(make { i in
+            let t = Float(i) / Float(rate)
+            return 0.3 * sin(t * 900) * max(0, sin(t * 25))
+        }, sampleRate: rate))
+        XCTAssertFalse(VoiceTrial.soundsLikeSpeech(make { _ in Float.random(in: -1...1) }, sampleRate: rate), "static")
+        XCTAssertFalse(VoiceTrial.soundsLikeSpeech(make { sin(Float($0) * 0.05) }, sampleRate: rate), "hum")
+        XCTAssertFalse(VoiceTrial.soundsLikeSpeech(make { _ in 0 }, sampleRate: rate), "silence")
+        XCTAssertFalse(VoiceTrial.soundsLikeSpeech(make { _ in .nan }, sampleRate: rate))
+        XCTAssertFalse(VoiceTrial.soundsLikeSpeech([], sampleRate: rate))
+    }
+
     func testLinksThatAreNotModels() {
         for link in ["https://huggingface.co/datasets/a/b", "huggingface.co/spaces/a/b", "https://huggingface.co/collections/a/b"] {
             XCTAssertNil(HFLocation.parse(link))

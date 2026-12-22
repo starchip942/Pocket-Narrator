@@ -57,7 +57,9 @@ Shared code in TTSCore (`HubImporter`, `ImportInspector.firstStep`), so the app 
    Models with no engine in this build (ZONOS3-Mini in 1.0) are refused here too. `PiperFileCheck` checks the whole
    file again after the download.
 4. **Download** with progress, checking each file's SHA-256 when Hugging Face publishes one.
-5. **Convert** (Piper) and **select it**, so the next reading uses it.
+5. **Convert** (Piper), then **read a test sentence**, unheard (`VoiceTrial`). A voice that only makes noise or silence
+   isn't added: some have all the right files and still don't work (rocky232/piper-sarah-atlas), and only this shows it.
+6. **Select it**, so the next reading uses it.
 
 Problems get plain messages: typo or private (401/404), gated models (terms to accept), Hugging Face busy
 (429/5xx, retried once), offline, other languages, formats phones can't run, already added.
