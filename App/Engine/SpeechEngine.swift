@@ -109,6 +109,9 @@ enum EngineRegistry {
         }
     }
 
+    /// The imports this build has engines for.
+    static var importKinds: Set<ImportKind> { Set(ImportKind.allCases.filter(canRunImports)) }
+
     static func canRunImports(of kind: ImportKind) -> Bool {
         switch kind {
         case .piper:

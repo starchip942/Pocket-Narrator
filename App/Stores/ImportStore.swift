@@ -28,7 +28,12 @@ final class ImportStore {
     private let settings: AppSettings
 
     /// Text files read while deciding what an import is (config.json, .onnx.json, tokens.txt).
-    private let maxTextBytes: Int64 = 3_000_000
+    nonisolated private static let maxTextBytes: Int64 = 3_000_000
+
+    nonisolated private static func text(at file: (URL, Int64)?) -> String? {
+        guard let (url, size) = file, size <= maxTextBytes else { return nil }
+        return try? String(contentsOf: url, encoding: .utf8)
+    }
 
     init(settings: AppSettings) {
         self.settings = settings
@@ -146,7 +151,8 @@ final class ImportStore {
         }
 
         let all = files
-        await handle(ImportInspector.firstStep(files: files.mapValues(\.1))) { [weak self] paths in
+        let step = ImportInspector.firstStep(files: files.mapValues(\.1)) { Self.text(at: all[$0]) }
+        await handle(step) { [weak self] paths in
             await self?.copyLocal(paths, from: all, scoped: urls)
         }
     }
@@ -158,10 +164,7 @@ final class ImportStore {
         var files: [String: (URL, Int64)] = [:]
         for path in paths { files[path] = all[path] }
         let plan: ImportPlan
-        switch ImportInspector.inspect(files: files.mapValues(\.1), read: { path in
-            guard let (url, size) = files[path], size <= maxTextBytes else { return nil }
-            return try? String(contentsOf: url, encoding: .utf8)
-        }) {
+        switch ImportInspector.inspect(files: files.mapValues(\.1), read: { Self.text(at: files[$0]) }) {
         case .failure(let problem): show(.failed(problem.message)); return
         case .success(let p): plan = p
         }
@@ -199,7 +202,7 @@ final class ImportStore {
 
     func importFromHuggingFace(_ link: String) {
         guard !isWorking else { return }
-        guard let location = HFLocation.parse(link) else { show(.failed(ImportProblem.badLink.message)); return }
+        guard let location = HFLocation.parse(link) else { show(.failed(HFLocation.problem(with: link).message)); return }
         run += 1
         show(.working(status: "Looking up \(location.repo)…", progress: nil))
         job = Task { await runHub(location) }
@@ -209,7 +212,9 @@ final class ImportStore {
         show(.working(status: "Looking up \(location.repo)…", progress: nil))
         do {
             let listing = try await HubImporter.listing(for: location, fetch: Self.fetch)
-            await handle(ImportInspector.firstStep(files: listing.sizes, repo: location.repo)) { [weak self] paths in
+            show(.working(status: "Checking the voice…", progress: nil))
+            let step = try await HubImporter.firstStep(listing, kinds: EngineRegistry.importKinds, part: Self.fetchPart, fetch: Self.fetch)
+            await handle(step) { [weak self] paths in
                 await self?.downloadHub(listing, paths: paths)
             }
         } catch {
@@ -222,7 +227,8 @@ final class ImportStore {
         var staging: URL?
         do {
             show(.working(status: "Checking the voice…", progress: nil))
-            let hub = try await HubImporter.plan(listing, paths: paths, fetch: Self.fetch)
+            let hub = try await HubImporter.plan(listing, paths: paths, kinds: EngineRegistry.importKinds,
+                                                 part: Self.fetchPart, fetch: Self.fetch)
             let plan = hub.plan
             if let existing = items.first(where: { $0.origin == hub.origin }) {
                 throw ImportProblem.alreadyImported(existing.name)
@@ -285,6 +291,15 @@ final class ImportStore {
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 
+    /// The first or last bytes of a model, to check it before downloading it. Never cached: the cache could answer one
+    /// range with another.
+    nonisolated private static let fetchPart: HubImporter.FetchPart = { url, range in
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.setValue("bytes=\(range.lowerBound)-\(range.upperBound - 1)", forHTTPHeaderField: "Range")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
     /// One file, with progress. Follows the Wi-Fi-only setting.
     private func download(_ file: RemoteFile, to target: URL, progress: @escaping @MainActor (Double) -> Void) async throws {
         let watcher = ProgressWatcher(progress)
@@ -330,7 +345,10 @@ final class ImportStore {
         if plan.kind == .piper, let tokens {
             // Files the voice engine can't use would close the app: refuse them here, with a message.
             let modelURL = staging.appendingPathComponent(model), tokensURL = staging.appendingPathComponent(tokens)
-            try await Task.detached(priority: .userInitiated) { try PiperFileCheck.prepare(model: modelURL, tokens: tokensURL) }.value
+            try await Task.detached(priority: .userInitiated) {
+                try PiperFileCheck.prepare(model: modelURL, tokens: tokensURL)
+                try PiperFileCheck.requireEnglish(model: modelURL, tokens: tokensURL)
+            }.value
         }
         try Task.checkCancellation() // Cancel was tapped while it was being set up
 
@@ -340,11 +358,35 @@ final class ImportStore {
         let final = AppPaths.imports.appendingPathComponent(id, isDirectory: true)
         // The manifest goes in before the folder gets its name, so there's never a voice folder the app can't list.
         try writeManifest(item, in: staging)
+        if item.kind == .piper {
+            show(.working(status: "Testing the voice…", progress: nil))
+            try await Self.tryOut(item, in: staging)
+            try Task.checkCancellation()
+        }
         try fm.moveItem(at: staging, to: final)
         reload()
         // They added it to use it: make it the voice now (choosing a voice in the voice menu switches back).
         settings.selectedImportID = item.id
         show(.finished(item))
+    }
+
+    /// Reads one sentence with a new voice, unheard. Some voices have all the right files and still only make noise
+    /// (their training or export went wrong), and nothing in the files shows it.
+    private static func tryOut(_ item: ImportedModel, in folder: URL) async throws {
+        let variant = GenerationController.variant(for: item)
+        guard let engine = EngineRegistry.makeEngine(for: item.kind) else { throw ImportProblem.engineMissing(item.kind) }
+        // Next to a big model there may be no room for a second one: the voice is then added without the test.
+        let free = DeviceInfo.current().availableMemoryBytes
+        guard free <= 0 || free >= variant.ramBytes * 2 else { return }
+        let works = try await Task.detached(priority: .userInitiated) { () throws -> Bool in
+            defer { engine.unload() }
+            do {
+                try await engine.load(variant, from: folder) { _, _ in }
+                let samples = try await engine.synthesize(VoiceTrial.sentence, voice: engine.defaultVoiceID, speed: 1)
+                return VoiceTrial.soundsLikeSpeech(samples, sampleRate: engine.sampleRate)
+            } catch is EngineError { return false }
+        }.value
+        if !works { throw ImportProblem.onlyNoise }
     }
 
     /// The shared English word list, downloaded once. Checked, so a cut-off file or an error page is never used.
@@ -381,7 +423,7 @@ final class ImportStore {
     /// Why this device or build can't take the import, or nil.
     private func refusal(for plan: ImportPlan) -> String? {
         if !EngineRegistry.canRunImports(of: plan.kind) {
-            return "This version of the app can't run a \(plan.kind.displayName) yet."
+            return ImportProblem.engineMissing(plan.kind).message
         }
         // The model has to fit in memory with room to spare.
         let memory = Int64(ProcessInfo.processInfo.physicalMemory)
