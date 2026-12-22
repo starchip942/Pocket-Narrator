@@ -11,15 +11,15 @@ public enum CaramelVoice {
     public enum Tone: String, CaseIterable, Sendable {
         case normal, happy, excited, thinking, serious, shout
 
-        /// The model's own wording for each tone (naklecha/caramel-2, caramel.py).
+        /// Shorter than the original's wording: measured, that gave fewer bad takes and more natural speech.
         public var instruction: String {
             switch self {
             case .normal: return ""
-            case .thinking: return "thoughtful and warm, speaking clearly with little pauses"
-            case .happy: return "warm, smiling, cheerful tone"
-            case .excited: return "joyful, warm and animated, speaking clearly at an easy pace"
-            case .serious: return "serious, lower pitched, slow and restrained"
-            case .shout: return "shouting loudly, projecting the voice over a long distance"
+            case .thinking: return "calm and thoughtful, speaking clearly"
+            case .happy: return "happy, speaking clearly"
+            case .excited: return "excited, speaking clearly"
+            case .serious: return "serious, speaking clearly"
+            case .shout: return "loud and energetic, speaking clearly"
             }
         }
     }

@@ -46,7 +46,7 @@ final class CaramelTests: XCTestCase {
 
     func testBracketsAtTheStartAreReadNotTakenAsAnInstruction() {
         XCTAssertEqual(CaramelVoice.prompt("Hello.", tone: .normal), "Hello.")
-        XCTAssertEqual(CaramelVoice.prompt("Hello.", tone: .happy), "(warm, smiling, cheerful tone)Hello.")
+        XCTAssertEqual(CaramelVoice.prompt("Hello.", tone: .happy), "(happy, speaking clearly)Hello.")
         XCTAssertEqual(CaramelVoice.prompt("(Quietly) he left.", tone: .normal), "Quietly, he left.")
         XCTAssertEqual(CaramelVoice.prompt("(See page 4).", tone: .normal), "See page 4.")
         XCTAssertEqual(CaramelVoice.prompt("(never closed", tone: .normal), "never closed.")

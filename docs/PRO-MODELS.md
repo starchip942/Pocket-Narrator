@@ -69,6 +69,20 @@ UTMOS under 3.3:
 0.8 and below drags and rambles. The five acted tones still have about 5% bad takes. Most are takes that never end or
 crawl, so the app checks the pace and makes those again (3% more work). 32 steps instead of 16 didn't help.
 
+**Tone wording.** 5 acted tones, 2 speakers, 4 texts, 4 takes per version (160 clips each):
+
+| Version | Naturalness | Bad takes | Bad takes after the pace check |
+|---|---|---|---|
+| Original wording | 4.19 / 4.25 | 3.7% | 2.6% |
+| **Short wording ("happy, speaking clearly"), in the app** | 4.27 / 4.26 | 1.9% | 1.3% |
+| Original wording, guidance 2.5 | 4.20 / 4.25 | 3.7% | 2.6% |
+| Original wording, noise 0.85 | 4.08 / 4.19 | 13.8% | 2.9% |
+
+The gaps between the first three are small enough to be partly chance.
+
+**The tones hardly differ.** With either wording, the average pitch, melody, speed and loudness of the five tones are almost
+the same, and "shout" isn't louder. Decide whether to keep offering six.
+
 **Changed from the original:** no Opus round trip in the mastering, simpler scoring of takes, and a part that never
 ends is made again. **Speed on iPhone and iPad is unknown** until it's tried on a device; the authors say about real
 time on an M3 Pro.
