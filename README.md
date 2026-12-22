@@ -19,7 +19,7 @@ voice, get a reading saved to the Library and exportable.
 
 - **App Store name:** "Pocket Narrator - Offline TTS". **Home screen name:** "Pocket Narrator".
 - **Version 1.0.0. Don't change the version number until the owner says so.** Only the build number goes up
-  (build number = GitHub run number of the TestFlight workflow). Latest TestFlight build: **20** (Dec 18).
+  (build number = GitHub run number of the TestFlight workflow). Latest TestFlight build: **21** (Dec 22, with the Pro test switch on).
 - **Minimum OS:** iOS 26 / iPadOS 26 / macOS 26 (needed for Apple-hosted asset packs).
 
 ### Free vs Pro
@@ -42,9 +42,8 @@ voice, get a reading saved to the Library and exportable.
     app as an **essential Apple-hosted asset pack**, so it can still be deleted. FP32 and 8-bit ("FP8 (Compact)") are optional on-demand packs.
   - Packs: `KokoroFP16` (essential), `KokoroFP32`, `KokoroINT8` (on demand). Files inside:
     `KokoroFP32/model.onnx`, `KokoroFP16/model.fp16.onnx`, `KokoroINT8/model.int8.onnx`. All three are uploaded
-    and processed in App Store Connect. **Re-run the "Asset packs" workflow
-    once**: FP16 became the essential pack on Dec 21, 2026, and until then new installs still get FP32 (the app uses
-    whichever is there).
+    and processed in App Store Connect. FP16 became the essential pack with
+    version 2 (uploaded Dec 22, 2026). Re-run the "Asset packs" workflow only if a model file changes.
   - Kokoro makes 24 kHz audio; LavaSR (`TTSCore/VoiceUpscaler.swift`, 28 MB, CPU) then adds the high sounds it lacks (the owner compared by ear and chose it),
     so readings are 48 kHz. See docs/KOKORO-QUALITY.md. `fetch_kokoro.py` gets it for every build, the TestFlight
     workflow stops if it's missing, CI tests it with the real weights, and `make_samples.py kokoro` uses it too.
