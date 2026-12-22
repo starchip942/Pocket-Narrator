@@ -20,10 +20,9 @@ final class AdsManager {
     var message: String?
 
     /// True when the ads SDK is in this build.
-    /// Google's ad SDK doesn't support iPad apps running on a Mac, so Mac users get the Pro free trial instead.
     static var isAvailable: Bool {
         #if canImport(GoogleMobileAds)
-        return !DeviceInfo.isMac
+        return true
         #else
         return false
         #endif

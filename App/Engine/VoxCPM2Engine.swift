@@ -1,5 +1,5 @@
 // VoxCPM2 engine (Pro, 48 kHz) on MLX, through soniqo/speech-swift's VoxCPM2TTS module (Apache-2.0).
-// Runs on the Apple GPU of iPhones, iPads and Macs with enough memory (iOS 18+). Weights (Apache-2.0):
+// Runs on the Apple GPU of iPhones and iPads with enough memory (iOS 18+). Weights (Apache-2.0):
 // aufklarer/VoxCPM2-MLX-int8 (8-bit) and aufklarer/VoxCPM2-MLX-bf16 (FP16), pinned in RemoteFiles.swift.
 #if canImport(VoxCPM2TTS)
 import Foundation

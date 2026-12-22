@@ -1,6 +1,6 @@
 # On-device test checklist (TestFlight)
 
-Things that can only be checked on a real iPhone, iPad or Mac. Tick them off; send anything odd with a screenshot.
+Things that can only be checked on a real iPhone or iPad. Tick them off; send anything odd with a screenshot.
 Use a Sandbox account for purchases (App Store Connect > Users and Access > Sandbox).
 
 ## Create and play
@@ -49,8 +49,3 @@ Use a Sandbox account for purchases (App Store Connect > Users and Access > Sand
 ## Library and export
 - [ ] Export as MP3, M4A, WAV and Apple Lossless; open each in Files.
 - [ ] Share to Messages/AirDrop. Delete a recording.
-
-## Mac (Apple silicon, macOS 26)
-- [ ] Sidebar, one window, keyboard shortcuts (⌘1–4, ⌘Return, ⌘O).
-- [ ] Export saves to Downloads and shows it in Finder.
-- [ ] Make a voice with the Mac's microphone.

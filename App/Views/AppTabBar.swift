@@ -14,7 +14,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         }
     }
 
-    /// ⌘1 to ⌘4 with a keyboard (Mac, or iPad with a keyboard).
+    /// ⌘1 to ⌘4 on an iPad with a keyboard.
     var shortcut: KeyEquivalent {
         KeyEquivalent(Character(String((AppTab.allCases.firstIndex(of: self) ?? 0) + 1)))
     }
@@ -29,7 +29,6 @@ enum AppTab: String, CaseIterable, Identifiable {
     }
 }
 
-#if os(iOS)
 /// A plain tab bar fixed to the bottom edge: full width, solid, with a hairline on top.
 /// iPhone: icon over label, equal widths. iPad and wide windows: icon beside label, grouped in the middle.
 struct AppTabBar: View {
@@ -89,4 +88,3 @@ struct AppTabBar: View {
             .symbolVariant(isSelected ? .fill : .none)
     }
 }
-#endif

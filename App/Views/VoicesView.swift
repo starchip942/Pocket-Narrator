@@ -58,12 +58,10 @@ struct ModelSection: View {
         .sheet(isPresented: $browsingVoices) {
             VoicePickerSheet(browsing: model)
                 .presentationDetents([.medium, .large])
-                .macSheetSize()
                 .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showingPro) {
             NavigationStack { ProView(showsDone: true) }
-                .macSheetSize(width: 520, height: 680)
                 .presentationDragIndicator(.visible)
         }
     }

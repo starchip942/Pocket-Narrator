@@ -81,11 +81,9 @@ final class VoiceRecorder {
             AVLinearPCMIsFloatKey: false,
         ]
         do {
-            #if os(iOS)
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
             try session.setActive(true)
-            #endif
             let recorder = try AVAudioRecorder(url: url, settings: settings)
             recorder.isMeteringEnabled = true
             guard recorder.record(forDuration: Self.maxSeconds) else { throw CocoaError(.fileWriteUnknown) }
@@ -135,8 +133,6 @@ final class VoiceRecorder {
     }
 
     private func restoreSession() {
-        #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-        #endif
     }
 }

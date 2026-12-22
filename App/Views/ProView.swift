@@ -16,7 +16,6 @@ struct ProDiamondButton: View {
         .onAppear { if opensAtLaunch { showingPro = true } }
         .sheet(isPresented: $showingPro) {
             NavigationStack { ProView(showsDone: true) }
-                .macSheetSize(width: 520, height: 680)
                 .presentationDragIndicator(.visible)
         }
     }
@@ -55,15 +54,12 @@ struct ProView: View {
         .sheet(isPresented: $hearingVoices) {
             VoicePickerSheet(browsing: .proDefault)
                 .presentationDetents([.medium, .large])
-                .macSheetSize()
                 .presentationDragIndicator(.visible)
         }
-        #if os(iOS)
         .manageSubscriptionsSheet(isPresented: $managing)
         .onChange(of: managing) { _, open in
             if !open { Task { await pro.refreshEntitlement() } }
         }
-        #endif
         .toolbar {
             if showsDone {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
@@ -171,12 +167,7 @@ struct ProView: View {
                     }
                 }
                 Button("Manage Subscription") {
-                    #if os(iOS)
                     managing = true
-                    #else
-                    // The Mac has no in-app sheet for this; the App Store's subscriptions page does the same.
-                    openURL(URL(string: "https://apps.apple.com/account/subscriptions")!)
-                    #endif
                 }
             } else if !pro.hasPrices {
                 // No made-up prices: what's shown here must be what the App Store charges.

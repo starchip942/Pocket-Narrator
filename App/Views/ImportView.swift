@@ -35,9 +35,8 @@ struct ImportView: View {
         .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.folder, .data], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { imports.importLocal(urls) }
         }
-        .sheet(isPresented: $makingVoice) { NewVoiceSheet().presentationDragIndicator(.visible).macSheetSize() }
-        .sheet(isPresented: $showingPro) { NavigationStack { ProView(showsDone: true) }
-                .macSheetSize(width: 520, height: 680) }
+        .sheet(isPresented: $makingVoice) { NewVoiceSheet().presentationDragIndicator(.visible) }
+        .sheet(isPresented: $showingPro) { NavigationStack { ProView(showsDone: true) } }
         .alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) {}
@@ -132,11 +131,9 @@ struct ImportView: View {
         Section {
             HStack {
                 TextField("Hugging Face link", text: $link)
-                    #if os(iOS)
                     .textContentType(.URL)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
-                    #endif
                     .autocorrectionDisabled()
                     .focused($linkFocused)
                     .submitLabel(.go)
@@ -397,10 +394,8 @@ struct NewVoiceSheet: View {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let data = try? Data(contentsOf: url), let player = try? AVAudioPlayer(data: data) else { return }
-        #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)
-        #endif
         player.play()
         self.player = player
         listening = true

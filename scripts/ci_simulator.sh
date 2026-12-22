@@ -57,7 +57,8 @@ for tab in speak voices library settings; do
   sleep 20
   xcrun simctl io "$UDID" screenshot "build/screenshots/tab-$tab.png"
   # Note whether the app is still running (a black screen without the tab bar means it crashed or hung).
-  if xcrun simctl spawn "$UDID" launchctl list | grep -q "$BUNDLE_ID"; then echo "$tab: running"; else echo "$tab: NOT RUNNING"; fi \
+  # Not grep -q: it stops at the first match, and pipefail then counts the cut-off list as "not running".
+  if xcrun simctl spawn "$UDID" launchctl list | grep "$BUNDLE_ID" > /dev/null; then echo "$tab: running"; else echo "$tab: NOT RUNNING"; fi \
     | tee -a build/screenshots/app-status.txt
 done
 # Crash reports and the app's own log, for anything that went wrong above.

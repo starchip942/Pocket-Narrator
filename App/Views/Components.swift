@@ -97,7 +97,6 @@ struct BlockerSheet: View {
         .background(Theme.surface)
         .sheet(isPresented: $showingPro) {
             NavigationStack { ProView(showsDone: true) }
-                .macSheetSize(width: 520, height: 680)
                 .presentationDragIndicator(.visible)
         }
         .onChange(of: pro.ownsPro) { _, owns in

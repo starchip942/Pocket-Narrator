@@ -120,8 +120,10 @@ extension TextNormalizer {
             return "\(monthNames[mo - 1]) \(ordinalWords(d)), \(yearWords(y))"
         }
         // "ships 12/24", "due by 3/15".
-        s = replace(s, #"(?<=\b(?:on|by|until|before|after|ships|due|from|starting|since) )(\d{1,2})/(\d{1,2})(?![\w/]|[.,]\d)"#) { m in
-            guard let mo = Int(m[1]!), let d = Int(m[2]!), (1...12).contains(mo), (1...31).contains(d) else { return m[0]! }
+        s = replace(s, #"(?<=\b(on|by|until|before|after|ships|due|from|starting|since) )(\d{1,2})/(\d{1,2})(?![\w/]|[.,]\d)"#) { m in
+            guard let mo = Int(m[2]!), let d = Int(m[3]!), (1...12).contains(mo), (1...31).contains(d) else { return m[0]! }
+            // "cut it by 1/3", "from 1/2 to 3/4": a fraction.
+            if ["by", "from", "after"].contains(m[1]!), mo < d, [2, 3, 4, 5, 6, 8, 16].contains(d) { return m[0]! }
             return "\(monthNames[mo - 1]) \(ordinalWords(d))"
         }
         // "FY2026", "WWDC2025".
@@ -258,11 +260,16 @@ extension TextNormalizer {
             guard let n = roman(m[2]!), n < 30 else { return m[0]! }
             return "\(m[1]!) the \(ordinalWords(n))"
         }
-        s = replace(s, #"\b((?:King|Queen|Pope|Emperor|Tsar|Sultan|Prince|Elizabeth|Napoleon|Charles|Nicholas|Francis|Mary|George|James|Edward|Selim|Mehmed|Suleiman|Murad)(?: [A-Z][a-z]+)?) I(?=[,.;:!?)]|['’]s|\s+(?:of|was|and|ruled|became|died|had|is)\b|\s*$)"#) { m in
-            ["King", "Queen", "Pope", "Emperor", "Tsar", "Sultan", "Prince"].contains(m[1]!) ? m[0]! : m[1]! + " the First"
+        s = replace(s, #"\b((?:King|Queen|Pope|Emperor|Tsar|Sultan|Prince|Elizabeth|Napoleon|Charles|Nicholas|Francis|Mary|George|James|Edward|Selim|Mehmed|Suleiman|Murad)(?: [A-Z][a-z]+)?) I(?=[,.;:!?)]|['’]s|\s+(?:of|was|and|ruled|became|died|had|is)\b|\s*$)(?=(\s+(?:was|and|had|is)\b)?)"#) { m in
+            // "I told Mary I had to go": before these words it's the speaker, unless a title comes first.
+            let titles = ["King", "Queen", "Pope", "Emperor", "Tsar", "Sultan", "Prince"]
+            if m[2] != nil, !titles.contains(where: { m[1]!.hasPrefix($0 + " ") }) { return m[0]! }
+            return titles.contains(m[1]!) ? m[0]! : m[1]! + " the First"
         }
-        // "World War I", "Chapter IV", "Super Bowl LX".
-        s = replace(s, #"\b((?:[Ww]orld [Ww]ar|[Cc]hapter|[Pp]art|[Aa]ct|[Ss]cene|[Vv]olume|[Bb]ook|[Ss]ection|[Pp]hase|[Tt]ype|[Cc]lass|[Ss]uper [Bb]owl|[Ee]pisode|[Tt]itle|[Aa]rticle|[Aa]ppendix|[Ss]tage|[Ll]evel|[Rr]ound|[Ss]eason|[Tt]ier|[Gg]rade|[Uu]nit|[Ll]esson|[Ff]igure|[Tt]able|[Cc]ategory|[Ss]chedule|WrestleMania|Olympiad)s?) ([IVX]|[IVXLC]{2,})\b(?!['’.]\w)"#) { m in
+        // "World War I", "Chapter IV", "Super Bowl LX". A lone "I" is usually the speaker ("the book I read"), so it's a
+        // number only after "World War", at the end of a phrase, or before "of" and the like.
+        s = replace(s, #"\b((?:[Ww]orld [Ww]ar|[Cc]hapter|[Pp]art|[Aa]ct|[Ss]cene|[Vv]olume|[Bb]ook|[Ss]ection|[Pp]hase|[Tt]ype|[Cc]lass|[Ss]uper [Bb]owl|[Ee]pisode|[Tt]itle|[Aa]rticle|[Aa]ppendix|[Ss]tage|[Ll]evel|[Rr]ound|[Ss]eason|[Tt]ier|[Gg]rade|[Uu]nit|[Ll]esson|[Ff]igure|[Tt]able|[Cc]ategory|[Ss]chedule|WrestleMania|Olympiad)s?) ([IVX]|[IVXLC]{2,})\b(?!['’.]\w)(?=([,.;:!?)]|\s*$|\s*\n|\s+(?:of|in|diabetes|errors?|collagen)\b)?)"#) { m in
+            if m[2] == "I", m[3] == nil, !m[1]!.lowercased().hasPrefix("world war") { return m[0]! }
             guard let n = roman(m[2]!), n < 400 else { return m[0]! }
             return "\(m[1]!) \(words(n))"
         }
