@@ -50,9 +50,16 @@ Shared code in TTSCore (`HubImporter`, `ImportInspector.firstStep`), so the app 
 2. **First look, names only.** A folder with many voices (even the whole `rhasspy/piper-voices` repo) becomes a
    list of English voices to pick from. The same voice in several qualities counts once (highest quality, full
    precision). Links to Kokoro, VoxCPM2 or ZONOS repos say the model is already in the app.
-3. **Read only the settings files** of the picked voice (`.onnx.json` / `config.json`), then decide.
+   Voices whose names don't say they're English are checked first (step 3), so the list only has voices that work.
+3. **Check that it can run, before downloading it.** Read the settings files (`.onnx.json` / `config.json`), then only
+   the first 4 KB and last 64 KB of the `.onnx` file: its inputs and metadata are there. It has to be a Piper model, in
+   English, with the sounds English needs. Other `.onnx` + `tokens.txt` repos (speech recognition, other TTS) stop here.
+   Models with no engine in this build (ZONOS3-Mini in 1.0) are refused here too. `PiperFileCheck` checks the whole
+   file again after the download.
 4. **Download** with progress, checking each file's SHA-256 when Hugging Face publishes one.
-5. **Convert** (Piper) and **select it**, so the next reading uses it.
+5. **Convert** (Piper), then **read a test sentence**, unheard (`VoiceTrial`). A voice that only makes noise or silence
+   isn't added: some have all the right files and still don't work (rocky232/piper-sarah-atlas), and only this shows it.
+6. **Select it**, so the next reading uses it.
 
 Problems get plain messages: typo or private (401/404), gated models (terms to accept), Hugging Face busy
 (429/5xx, retried once), offline, other languages, formats phones can't run, already added.
@@ -73,7 +80,9 @@ to the full sentence (Lessac high and Amy medium, checked with Whisper).
 
 `tools/importlab` runs the real TTSCore import steps against live links:
 `swift run importlab <link> [voice name] [--download <dir>]`, and `importlab words ...` for the word fixes.
-Tested on 26 real repos (Piper voices and folders, sherpa-onnx conversions, Kitten, Kokoro, VoxCPM2, ZONOS,
+On Dec 22, 2026 it was run on 1,415 repos (the most downloaded TTS, Piper, VITS and sherpa-onnx ones): 69 that couldn't
+work used to be accepted and are now refused before the download. The voices it accepts were downloaded and spoken with
+sherpa-onnx 2.0.4 too. Before that, tested on 26 real repos (Piper voices and folders, sherpa-onnx conversions, Kitten, Kokoro, VoxCPM2, ZONOS,
 Chatterbox, XTTS, F5, CSM, Dia, NeuTTS, Orpheus, VibeVoice, typos), and 8 Piper voices downloaded, converted,
 spoken with sherpa-onnx 2.0.4 and checked with Whisper.
 

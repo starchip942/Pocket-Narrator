@@ -85,6 +85,14 @@ public enum ImportProblem: Error, Equatable, Sendable {
     case offline
     case damagedDownload
     case alreadyImported(String)
+    /// The model's kind is known, but this build of the app has no engine for it.
+    case engineMissing(ImportKind)
+    /// A Piper voice whose sound list lacks sounds English needs.
+    case missingSounds
+    /// A Hugging Face link to a dataset, Space or collection.
+    case notAModelLink
+    /// The voice loads, but its test sentence came out as noise or silence.
+    case onlyNoise
 
     public var message: String {
         let works = "English Piper voices work here."
@@ -98,9 +106,9 @@ public enum ImportProblem: Error, Equatable, Sendable {
         case .coreML:
             return "This model needs its own app to run, so it can't be added here. \(works)"
         case .bareSafetensors:
-            return "This model can't run in the app. Only Piper voices and ZONOS3-Mini models made for this app can be added."
+            return "This model can't run in the app. \(works)"
         case .unrecognized:
-            return "The app doesn't recognize this model. It can add Piper voices and ZONOS3-Mini models made for this app."
+            return "The app can't run this model. \(works)"
         case .notPiperONNX:
             return "This model isn't a Piper voice, so the app can't run it. \(works)"
         case .alreadyInApp(let name):
@@ -133,6 +141,14 @@ public enum ImportProblem: Error, Equatable, Sendable {
             return "A file didn't download correctly. Try again."
         case .alreadyImported(let name):
             return "You already added this voice. It's in your list as \(name)."
+        case .engineMissing(let kind):
+            return "This version of the app can't run a \(kind.displayName) yet."
+        case .missingSounds:
+            return "This voice doesn't have all the sounds English needs, so it can't read here."
+        case .onlyNoise:
+            return "This voice was tested and only makes noise, so it wasn't added. Try another one."
+        case .notAModelLink:
+            return "That link isn't a voice model. Paste the link to a model, like huggingface.co/owner/name."
         }
     }
 
@@ -159,6 +175,8 @@ public struct ImportChoice: Identifiable, Equatable, Sendable {
     /// The files that make up this voice (paths as given).
     public var files: [String]
     public var bytes: Int64
+    /// The file or folder name says it's English. Otherwise its files have to be looked at before it's offered.
+    public var isNamedEnglish: Bool
 }
 
 /// What to do after looking at a link's file names (before reading or downloading anything).
@@ -204,7 +222,8 @@ public enum ImportInspector {
         if voices.isEmpty {
             let zonosSwift = paths.contains { $0.hasSuffix("lm/model.safetensors") }
                 && paths.contains { $0.hasSuffix("codec/model.safetensors") }
-            if let family = repo.flatMap(builtInFamily), !zonosSwift { return .problem(.alreadyInApp(family)) }
+            if zonosSwift { return .use(paths) }
+            if let family = repo.flatMap(builtInFamily) { return .problem(.alreadyInApp(family)) }
             return .use(paths)
         }
         let english = voices.filter { $0.language.map { $0.hasPrefix("en") } ?? true }
@@ -213,6 +232,30 @@ public enum ImportInspector {
         }
         if english.count == 1 { return .use(first.choice.files) }
         return .choose(english.map(\.choice))
+    }
+
+    /// `firstStep` for files that are already here: voices whose settings rule them out aren't offered.
+    public static func firstStep(files: [String: Int64], read: (String) -> String?) -> ImportStep {
+        guard case .choose(let choices) = firstStep(files: files) else { return firstStep(files: files) }
+        return narrowed(choices.map { choice in
+            let own = files.filter { choice.files.contains($0.key) }
+            if case .failure(let problem) = inspect(files: own, read: read) { return (choice, problem) }
+            return (choice, nil)
+        })
+    }
+
+    /// The step left once each choice was checked (nil = it works): nothing that can't work is offered.
+    static func narrowed(_ checked: [(ImportChoice, ImportProblem?)]) -> ImportStep {
+        let good = checked.filter { $0.1 == nil }.map(\.0)
+        if good.count > 1 { return .choose(good) }
+        if let only = good.first { return .use(only.files) }
+        return .problem(checked.first?.1 ?? .empty)
+    }
+
+    /// True when the settings files matter for deciding: a model with no .onnx file (and no ZONOS folder) is refused
+    /// by its file names alone, so nothing is fetched for it.
+    static func needsTexts(_ paths: some Sequence<String>) -> Bool {
+        paths.contains { $0.lowercased().hasSuffix(".onnx") || $0.hasSuffix("lm/model.safetensors") }
     }
 
     /// Small text files to fetch before `inspect` (settings files only), for the files `firstStep` kept.
@@ -229,8 +272,8 @@ public enum ImportInspector {
     static func builtInFamily(_ repo: String) -> String? {
         let name = repo.split(separator: "/").last.map { $0.lowercased() } ?? ""
         if name.contains("kokoro") { return "Kokoro" }
-        if name.contains("voxcpm") { return "VoxCPM2" }
-        if name.contains("zonos") { return "ZONOS3-Mini" }
+        if name.contains("voxcpm2") { return "VoxCPM2" }
+        if name.contains("caramel-2") { return "Caramel 2" }
         return nil
     }
 
@@ -298,10 +341,13 @@ public enum ImportInspector {
             }
             if let qualityName { detail.append(qualityName + " quality") }
             detail.append(SizeFormatter.string(fromBytes: bytes))
-            let name = prettyName(speaker)
+            // Every voice's file can be called "model.onnx": its folder tells them apart.
+            let folder = (dir as NSString).lastPathComponent
+            let name = prettyName(speaker.lowercased() == "model" && !folder.isEmpty ? folder : speaker)
             let found = FoundVoice(key: key, language: language, quality: quality, precision: precision,
                                    choice: ImportChoice(name: name, detail: detail.joined(separator: " · "),
-                                                        modelFile: model, files: voiceFiles, bytes: bytes))
+                                                        modelFile: model, files: voiceFiles, bytes: bytes,
+                                                        isNamedEnglish: language?.hasPrefix("en") == true))
             if let current = best[key], (current.quality, -current.precision) >= (found.quality, -found.precision) { continue }
             best[key] = found
         }
@@ -364,7 +410,7 @@ public enum ImportInspector {
         // A config.json beside an .onnx can belong to any ONNX model (Kitten, Kokoro...): only Piper's has this.
         if !config.hasSuffix(".onnx.json"), !text.contains("phoneme_id_map") { return .failure(.notPiperONNX) }
         guard let info = try? PiperConfig(json: Data(text.utf8)) else { return .failure(.badPiperConfig) }
-        if info.languageFamily != "en" { return .failure(.notEnglish(info.languageName)) }
+        if let other = info.otherLanguage { return .failure(.notEnglish(other)) }
         if info.phonemeType != "espeak" { return .failure(.notPhonemeBased) }
         let keep = [model, config]
         var name = displayName(fromFile: model)
@@ -466,6 +512,7 @@ public struct PiperConfig: Equatable, Sendable {
         let language = doc["language"] as? [String: Any]
         languageFamily = language?["family"] as? String ?? String(espeakVoice.prefix(2))
         languageName = language?["name_english"] as? String ?? languageFamily
+        if languageName.isEmpty || languageName == languageFamily { languageName = ImportInspector.languageName(languageFamily) }
         phonemeType = doc["phoneme_type"] as? String ?? "espeak"
         dataset = doc["dataset"] as? String
         vowelClusters = (doc["vowel_clusters"] as? [[String]]) ?? []
@@ -476,6 +523,16 @@ public struct PiperConfig: Equatable, Sendable {
         }
         // JSONSerialization loses key order; sort by ID so tokens.txt is stable.
         phonemeIDs = pairs.sorted { $0.1 != $1.1 ? $0.1 < $1.1 : $0.0 < $1.0 }
+    }
+}
+
+extension PiperConfig {
+    /// The language's name when the voice isn't English, else nil. The espeak voice decides which sounds it learned, so
+    /// it counts even when the language entry says English (often left as it was in a copied settings file).
+    var otherLanguage: String? {
+        if languageFamily.lowercased() != "en" { return languageName }
+        if !espeakVoice.isEmpty, !espeakVoice.lowercased().hasPrefix("en") { return ImportInspector.languageName(espeakVoice) }
+        return nil
     }
 }
 
@@ -609,20 +666,34 @@ public struct HFLocation: Equatable, Sendable {
         return RemoteSource(repo: repo, revision: revision, patterns: [pattern])
     }
 
+    /// What to say about a link `parse` can't use.
+    public static func problem(with input: String) -> ImportProblem {
+        let first = path(input)?.split(separator: "/").first.map(String.init) ?? ""
+        return ["datasets", "spaces", "collections", "papers", "docs", "blog"].contains(first) ? .notAModelLink : .badLink
+    }
+
+    /// The part after "huggingface.co/", or nil for a link to another website.
+    private static func path(_ input: String) -> String? {
+        var s = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let q = s.firstIndex(where: { $0 == "?" || $0 == "#" }) { s = String(s[..<q]) }
+        guard let site = s.range(of: #"^(https?://)?(www\.)?(huggingface\.co|hf\.co)/"#, options: [.regularExpression, .caseInsensitive]) else {
+            return s.contains("://") ? nil : s
+        }
+        return String(s[site.upperBound...])
+    }
+
     /// Accepts "owner/name", "huggingface.co/owner/name", ".../tree/<rev>/<folder>",
     /// ".../blob/<rev>/<file>" and ".../resolve/<rev>/<file>" (a file link means its folder).
     public static func parse(_ input: String) -> HFLocation? {
-        var s = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let q = s.firstIndex(where: { $0 == "?" || $0 == "#" }) { s = String(s[..<q]) }
-        for prefix in ["https://", "http://"] where s.hasPrefix(prefix) { s.removeFirst(prefix.count) }
-        for host in ["www.huggingface.co/", "huggingface.co/", "hf.co/"] where s.hasPrefix(host) { s.removeFirst(host.count) }
+        guard let s = path(input) else { return nil }
         // Links copied from a browser write spaces and accents as "%20": turn them back into the real folder name.
         var parts = s.split(separator: "/").map { $0.removingPercentEncoding ?? String($0) }
         guard parts.allSatisfy({ !$0.contains("/") }) else { return nil }
         if parts.first == "models" { parts.removeFirst() }
         if ["datasets", "spaces"].contains(parts.first ?? "") { return nil }
         // Plain ASCII only: these go straight into web addresses, and anything else could make a broken one.
-        guard parts.count >= 2, parts[0].range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]*$"#, options: .regularExpression) != nil,
+        // Owner names have no dots: "example.com/page" is another website.
+        guard parts.count >= 2, parts[0].range(of: #"^[A-Za-z0-9][A-Za-z0-9_-]*$"#, options: .regularExpression) != nil,
               parts[1].range(of: #"^[A-Za-z0-9_.-]+$"#, options: .regularExpression) != nil,
               parts.allSatisfy({ ImportPaths.isSafeRelative($0) }) else { return nil }
         let repo = parts[0] + "/" + parts[1]
