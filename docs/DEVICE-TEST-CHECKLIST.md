@@ -44,6 +44,7 @@ Use a Sandbox account for purchases (App Store Connect > Users and Access > Sand
       downloads and becomes the voice.
 - [ ] Read "My friend Zendaya posted a TikTok about MrBeast" with it: every word is spoken.
 - [ ] Paste hexgrad/Kokoro-82M: it says Kokoro is already in the app.
+- [ ] Paste csukuangfj/sherpa-onnx-paraformer-en-2024-03-09 (speech recognition): refused in seconds, nothing downloads.
 
 ## Library and export
 - [ ] Export as MP3, M4A, WAV and Apple Lossless; open each in Files.

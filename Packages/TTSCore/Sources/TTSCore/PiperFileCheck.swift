@@ -21,6 +21,10 @@ struct ONNXSummary: Equatable {
     /// Rows in the table of sounds and in the table of speakers, when the weights are named as Piper names them.
     var soundRows: Int?
     var speakerRows: Int?
+    /// False when only parts of the file were read and its inputs weren't among them.
+    var inputsKnown = true
+    /// Some weights are kept in a second file, which sherpa-onnx can't open.
+    var hasOutsideWeights = false
 
     /// Reads the file's outline without loading its weights. Nil when it isn't a readable ONNX model.
     static func read(_ url: URL) -> ONNXSummary? {
@@ -42,7 +46,8 @@ struct ONNXSummary: Equatable {
                     return graph.forEach { field, value in
                         guard case .bytes(let item) = value else { return true }
                         if field == 5 { // initializer
-                            guard let (name, rows) = tensor(item) else { return false }
+                            guard let (name, rows, outside) = tensor(item) else { return false }
+                            if outside { out.hasOutsideWeights = true }
                             weights.insert(name)
                             if name.hasPrefix("enc_p.emb.weight"), let rows { out.soundRows = rows }
                             if name.hasPrefix("emb_g.weight"), let rows { out.speakerRows = rows }
@@ -53,15 +58,7 @@ struct ONNXSummary: Equatable {
                         return true
                     }
                 case (14, .bytes(let entry)): // ModelProto.metadata_props
-                    var key = "", text = ""
-                    guard entry.forEach({ field, value in
-                        if case .bytes(let b) = value {
-                            if field == 1 { key = b.string } else if field == 2 { text = b.string }
-                        }
-                        return true
-                    }) else { return false }
-                    out.metadata[key, default: []].append(text)
-                    return true
+                    return out.addMetadata(entry)
                 default:
                     return true
                 }
@@ -72,20 +69,71 @@ struct ONNXSummary: Equatable {
         }
     }
 
-    /// A weight's name and its first dimension.
-    private static func tensor(_ item: ProtoReader) -> (String, Int?)? {
+    private mutating func addMetadata(_ entry: ProtoReader) -> Bool {
+        var key = "", text = ""
+        guard entry.forEach({ field, value in
+            if case .bytes(let b) = value {
+                if field == 1 { key = b.string } else if field == 2 { text = b.string }
+            }
+            return true
+        }) else { return false }
+        metadata[key, default: []].append(text)
+        return true
+    }
+
+    // MARK: Reading only the two ends of a file
+
+    /// Where the graph (nearly the whole file) lies, from the file's first bytes. Nil when it isn't an ONNX model.
+    static func graphRange(head: Data) -> Range<Int64>? {
+        head.withUnsafeBytes { ProtoReader($0).position(ofField: 7) }
+    }
+
+    /// The outline from the file's last bytes: the inputs sit at the end of the graph, the metadata right after it.
+    /// `graphEnd` is where the graph ends inside `tail`. Nil when what follows the graph is damaged.
+    static func parse(tail: Data, graphEnd: Int) -> ONNXSummary? {
+        tail.withUnsafeBytes { raw -> ONNXSummary? in
+            guard (0...raw.count).contains(graphEnd) else { return nil }
+            var out = ONNXSummary()
+            let after = ProtoReader(UnsafeRawBufferPointer(rebasing: raw[graphEnd...]))
+            guard after.forEach({ field, value in
+                if field == 14, case .bytes(let entry) = value { return out.addMetadata(entry) }
+                return true
+            }) else { return nil }
+            // The first place from which everything reads as inputs, outputs and notes up to the graph's exact end.
+            for start in 0..<graphEnd where raw[start] == 11 << 3 | 2 {
+                var inputs: [Input] = []
+                let ok = ProtoReader(UnsafeRawBufferPointer(rebasing: raw[start..<graphEnd])).forEach { field, value in
+                    guard (11...16).contains(field), case .bytes(let item) = value else { return false }
+                    if field == 11 {
+                        guard let input = valueInfo(item), !input.name.isEmpty, input.type != 0 else { return false }
+                        inputs.append(input)
+                    }
+                    return true
+                }
+                if ok { out.inputs = inputs; break }
+            }
+            // Older files list their weights as inputs too; which ones those are can't be told from here.
+            if out.inputs.isEmpty || out.inputs.count > 5 { out.inputs = []; out.inputsKnown = false }
+            return out
+        }
+    }
+
+    /// A weight's name, its first dimension, and whether its numbers are in another file.
+    private static func tensor(_ item: ProtoReader) -> (String, Int?, Bool)? {
         var name = ""
+        var outside = false
         var rows: Int?
         let ok = item.forEach { field, value in
             switch (field, value) {
             case (1, .varint(let v)): if rows == nil { rows = Int(clamping: v) }
             case (1, .bytes(let packed)): if rows == nil { rows = packed.firstVarint.map { Int(clamping: $0) } }
             case (8, .bytes(let b)): name = b.string
+            case (14, .varint(let v)): outside = v == 1
             default: break
             }
             return true
         }
-        return ok ? (name, rows) : nil
+        return ok ? (name, rows, outside) : nil
     }
 
     private static func valueInfo(_ item: ProtoReader) -> Input? {
@@ -122,6 +170,24 @@ struct ProtoReader {
 
     var string: String { String(decoding: raw, as: UTF8.self) }
     var firstVarint: UInt64? { var i = 0; return varint(&i) }
+
+    /// Where the first `field` with contents lies, also when it goes on past the bytes that are here.
+    func position(ofField wanted: UInt64) -> Range<Int64>? {
+        var i = 0
+        while i < raw.count {
+            guard let tag = varint(&i), tag >> 3 > 0 else { return nil }
+            switch tag & 7 {
+            case 0: guard varint(&i) != nil else { return nil }
+            case 2:
+                guard let length = varint(&i), length < 1 << 40 else { return nil }
+                if tag >> 3 == wanted { return Int64(i)..<Int64(i) + Int64(length) }
+                guard length <= UInt64(raw.count - i) else { return nil }
+                i += Int(length)
+            default: return nil
+            }
+        }
+        return nil
+    }
 
     /// Calls `body` for each field until it returns false. Returns false if it did, or if the message is damaged.
     func forEach(_ body: (_ field: Int, _ value: Value) -> Bool) -> Bool {
@@ -181,7 +247,28 @@ public enum PiperFileCheck {
         if list.text != text { try list.text.write(to: tokens, atomically: true, encoding: .utf8) }
     }
 
+    /// For a new voice, after `prepare`: it has to be an English one. Throws `ImportProblem`.
+    public static func requireEnglish(model: URL, tokens: URL) throws {
+        guard let text = try? String(contentsOf: tokens, encoding: .utf8), let list = SoundList(text),
+              let summary = ONNXSummary.read(model) else { throw ImportProblem.notPiperONNX }
+        if let problem = englishProblem(summary, sounds: list) { throw problem }
+    }
+
+    /// Why a voice can't read English, from what its file says and the sounds it knows. Nil when it can.
+    static func englishProblem(_ model: ONNXSummary, sounds: SoundList) -> ImportProblem? {
+        let voices = (model.metadata["voice"] ?? []).filter { !$0.isEmpty }
+        if let other = voices.first(where: { !$0.lowercased().hasPrefix("en") }) {
+            return .notEnglish(ImportInspector.languageName(other))
+        }
+        if voices.isEmpty, let language = model.metadata["language"]?.last {
+            let name = language.lowercased()
+            if !name.contains("english"), name != "en", !name.hasPrefix("en-"), !name.hasPrefix("en_") { return .notEnglish(language) }
+        }
+        return sounds.coversEnglish ? nil : .missingSounds
+    }
+
     static func runs(_ model: ONNXSummary, sounds: SoundList) -> Bool {
+        if model.hasOutsideWeights { return false }
         func all(_ key: String) -> [String] { model.metadata[key] ?? [] }
         func numbers(_ key: String) -> [Int]? {
             let values = all(key).map { Int($0.trimmingCharacters(in: .whitespaces)) }
@@ -202,14 +289,19 @@ public enum PiperFileCheck {
                     "pad_id"] where numbers(key)?.allSatisfy({ (0...Int(Int32.max)).contains($0) }) != true { return false }
 
         // The inputs Piper voices take: sounds, their count, three settings, and maybe a speaker and a language.
-        let types = model.inputs.map(\.type)
-        guard (3...5).contains(types.count), Array(types.prefix(3)) == [7, 7, 1] else { return false }
-        if types.count >= 4, model.inputs[3] != .init(name: "sid", type: 7) { return false }
-        if types.count == 5, model.inputs[4] != .init(name: "langid", type: 7) { return false }
+        if model.inputsKnown, !takesPiperInputs(model.inputs) { return false }
 
         // A sound or speaker number past the end of its table stops the app while speaking.
         if let rows = model.soundRows, sounds.highestID >= rows { return false }
-        if types.count >= 4, let rows = model.speakerRows, let most = speakers.max(), most > rows { return false }
+        if model.inputs.count >= 4, let rows = model.speakerRows, let most = speakers.max(), most > rows { return false }
+        return true
+    }
+
+    private static func takesPiperInputs(_ inputs: [ONNXSummary.Input]) -> Bool {
+        let types = inputs.map(\.type)
+        guard (3...5).contains(types.count), Array(types.prefix(3)) == [7, 7, 1] else { return false }
+        if types.count >= 4, inputs[3] != .init(name: "sid", type: 7) { return false }
+        if types.count == 5, inputs[4] != .init(name: "langid", type: 7) { return false }
         return true
     }
 }
@@ -240,6 +332,12 @@ struct SoundList {
             add(scalar, id)
         }
         guard hasMarks else { return nil }
+    }
+
+    /// The sounds the English word list is written with. One that's missing would be skipped in every word that has it.
+    var coversEnglish: Bool {
+        let known = Set(entries.map(\.symbol))
+        return "abdefhijklmnopstuvwzæðŋɑɔəɚɛɜɡɪɹʃʊʌʒθ".unicodeScalars.allSatisfy(known.contains)
     }
 
     private var hasMarks: Bool { ["_", "^", "$"].allSatisfy { mark in entries.contains { $0.symbol == mark } } }
