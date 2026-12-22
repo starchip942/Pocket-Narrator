@@ -213,6 +213,8 @@ Owner's part (instructions already given):
    be e-Devlet's "Yerleşim Yeri ve Diğer Adres Belgesi" or a utility bill in ETHEM SAHIN's name; a PTT P.O. box
    is allowed with a receipt. The owner asked whether EU can wait: option offered was to remove the 27 EU
    territories now and add them back later. **No answer yet.** Apple may still ask the trader question at submit.
+6. **Keep the iPad app off Macs:** App Store Connect → Pricing and Availability → "iPhone and iPad Apps on Apple Silicon
+   Mac" → untick "Make this app available" → Save. If a macOS platform was added to the app record, never submit it.
 
 Agent's part:
 1. When the AdMob IDs arrive: replace the Google test IDs in `App/Support/AppConfig.swift`
