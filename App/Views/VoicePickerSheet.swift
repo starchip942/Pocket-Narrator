@@ -43,6 +43,18 @@ struct VoicePickerSheet: View {
                         .skyRow()
                 }
 
+                if browsing == nil, settings.selectedImportID != nil || settings.selectedModel.hasSpeedControl {
+                    // One row, so the voices stay in view under it.
+                    Section {
+                        HStack(spacing: 12) {
+                            Text("Speed")
+                            Slider(value: $settings.speed, in: 0.6...1.6, step: 0.05) { Text("Speed") }
+                            Text("\(settings.speed, specifier: "%.2f")×").monospacedDigit().foregroundStyle(Theme.secondaryText)
+                        }
+                    }
+                    .skyRow()
+                }
+
                 let favorites = options(settings.favorites(for: shownModel))
                 if !favorites.isEmpty {
                     Section("Favorites") {
@@ -94,26 +106,6 @@ struct VoicePickerSheet: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                        }
-                    }
-                    .skyRow()
-                }
-
-                if browsing == nil, settings.selectedImportID != nil || settings.selectedModel.hasSpeedControl {
-                    Section("Playback") {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text("Speed")
-                                Spacer()
-                                Text("\(settings.speed, specifier: "%.2f")×").monospacedDigit().foregroundStyle(Theme.secondaryText)
-                            }
-                            Slider(value: $settings.speed, in: 0.6...1.6, step: 0.05) {
-                                Text("Speed")
-                            } minimumValueLabel: {
-                                Image(systemName: "tortoise").foregroundStyle(Theme.secondaryText)
-                            } maximumValueLabel: {
-                                Image(systemName: "hare").foregroundStyle(Theme.secondaryText)
-                            }
                         }
                     }
                     .skyRow()

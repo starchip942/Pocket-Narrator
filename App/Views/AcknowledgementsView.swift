@@ -73,6 +73,7 @@ struct AcknowledgementsView: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .readableWidth()
         }
         .navigationTitle("Acknowledgements")
     }

@@ -19,6 +19,7 @@ struct HomeView: View {
     @State private var opening = false
     @State private var choosingVoice = false
     @FocusState private var editorFocused: Bool
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var draftLoaded = false
     @State private var undoable = UndoableText()
 
@@ -56,7 +57,8 @@ struct HomeView: View {
             }
             .sheet(isPresented: $choosingVoice) {
                 VoicePickerSheet()
-                    .presentationDetents([.medium, .large])
+                    // Half height shows almost no voices on iPad.
+                    .presentationDetents(sizeClass == .regular ? [.large] : [.medium, .large])
                     .presentationDragIndicator(.visible)
             }
             .sensoryFeedback(.impact(weight: .light), trigger: canStop)
@@ -105,14 +107,6 @@ struct HomeView: View {
 
         return VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
-                if text.isEmpty {
-                    Text("Type or paste text, or import a file.")
-                        .font(.body)
-                        .foregroundStyle(Theme.secondaryText)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 14)
-                        .allowsHitTesting(false)
-                }
                 TextEditor(text: $text)
                     .focused($editorFocused)
                     .font(.body)
@@ -122,8 +116,12 @@ struct HomeView: View {
                     .padding(.top, 6)
                     .accessibilityLabel("Text to read")
                     .background { undoable.finder }
+                if text.isEmpty { placeholder }
             }
-            .containerRelativeFrame(.vertical) { height, _ in min(max(height * 0.42, 180), 460) }
+            // iPad has the room for a page of text.
+            .containerRelativeFrame(.vertical) { height, _ in
+                sizeClass == .regular ? min(max(height * 0.62, 180), 900) : min(max(height * 0.42, 180), 460)
+            }
 
             Rectangle().fill(Theme.separator).frame(height: 0.5)
 
@@ -140,7 +138,7 @@ struct HomeView: View {
                 Spacer()
                 if !text.isEmpty, settings.selectedImportID == nil,
                    let estimate = controller.estimate(for: text, model: settings.selectedModel) {
-                    Text(estimate).foregroundStyle(Theme.secondaryText)
+                    Text("Ready in \(estimate.prefix(1).lowercased() + estimate.dropFirst())").foregroundStyle(Theme.secondaryText)
                 }
             }
             .font(.footnote)
@@ -154,6 +152,25 @@ struct HomeView: View {
         }
         .animation(.easeOut(duration: 0.15), value: editorFocused)
     }
+
+    /// Over the empty text box: what to do, and a short text to try the voices with.
+    private var placeholder: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Type or paste text, or import a file.")
+                .foregroundStyle(Theme.secondaryText)
+                .allowsHitTesting(false)
+            if !editorFocused {
+                Button("Try an example") { text = Self.example }
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: 44)
+            }
+        }
+        .font(.body)
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+    }
+
+    private static let example = "The fog lifted slowly over the harbour as the first boats slipped out past the old lighthouse. Somewhere in town, a bakery opened its doors."
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .leadingBar) {

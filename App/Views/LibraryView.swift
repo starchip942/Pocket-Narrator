@@ -46,6 +46,7 @@ struct LibraryView: View {
                         .skyRow()
                     }
                     .scrollContentBackground(.hidden)
+                    .readableWidth()
                 }
             }
             .confirmationDialog("Export as", isPresented: Binding(get: { exporting != nil }, set: { if !$0 { exporting = nil } }),
