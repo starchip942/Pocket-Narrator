@@ -49,7 +49,7 @@ public enum ModelID: String, CaseIterable, Codable, Sendable, Identifiable {
         switch self {
         case .kokoro: return "Quick and clear. Free. 54 voices."
         case .zonos3Mini: return "Fuller and more expressive. 25 voices."
-        case .caramel2: return "The most lifelike. 2 voices, 6 tones each."
+        case .caramel2: return "The most lifelike. 2 voices."
         case .voxcpm2: return "Natural, and copies your own voice. 8 voices."
         }
     }

@@ -25,32 +25,26 @@ final class CaramelTests: XCTestCase {
     }
 
     func testTheModelAlwaysGetsAnEnding() {
-        XCTAssertEqual(CaramelVoice.prompt("Chapter one", tone: .normal), "Chapter one.")
-        XCTAssertEqual(CaramelVoice.prompt("Ready?", tone: .normal), "Ready?")
-        XCTAssertEqual(CaramelVoice.prompt("He said \"go.\"", tone: .normal), "He said \"go.\"")
+        XCTAssertEqual(CaramelVoice.prompt("Chapter one"), "Chapter one.")
+        XCTAssertEqual(CaramelVoice.prompt("Ready?"), "Ready?")
+        XCTAssertEqual(CaramelVoice.prompt("He said \"go.\""), "He said \"go.\"")
     }
 
     func testVoiceIDs() {
-        XCTAssertEqual(CaramelVoice.id(.female, .normal), "female")
-        XCTAssertEqual(CaramelVoice.id(.male, .happy), "male-happy")
-        for speaker in CaramelVoice.Speaker.allCases {
-            for tone in CaramelVoice.Tone.allCases {
-                let parsed = CaramelVoice.parse(CaramelVoice.id(speaker, tone))
-                XCTAssertEqual(parsed.speaker, speaker)
-                XCTAssertEqual(parsed.tone, tone)
-            }
-        }
-        XCTAssertEqual(CaramelVoice.parse("gone").speaker, .female)
-        XCTAssertEqual(CaramelVoice.parse("male-gone").tone, .normal)
+        XCTAssertEqual(CaramelVoice.speaker("female"), .female)
+        XCTAssertEqual(CaramelVoice.speaker("male"), .male)
+        XCTAssertEqual(CaramelVoice.speaker("gone"), .female)
+        // Saved by a version that still had tones.
+        XCTAssertEqual(CaramelVoice.speaker("male-happy"), .male)
+        XCTAssertEqual(CaramelVoice.speaker("female-shout"), .female)
     }
 
     func testBracketsAtTheStartAreReadNotTakenAsAnInstruction() {
-        XCTAssertEqual(CaramelVoice.prompt("Hello.", tone: .normal), "Hello.")
-        XCTAssertEqual(CaramelVoice.prompt("Hello.", tone: .happy), "(happy, speaking clearly)Hello.")
-        XCTAssertEqual(CaramelVoice.prompt("(Quietly) he left.", tone: .normal), "Quietly, he left.")
-        XCTAssertEqual(CaramelVoice.prompt("(See page 4).", tone: .normal), "See page 4.")
-        XCTAssertEqual(CaramelVoice.prompt("(never closed", tone: .normal), "never closed.")
-        XCTAssertEqual(CaramelVoice.prompt("He left (quietly).", tone: .normal), "He left (quietly).")
+        XCTAssertEqual(CaramelVoice.prompt("Hello."), "Hello.")
+        XCTAssertEqual(CaramelVoice.prompt("(Quietly) he left."), "Quietly, he left.")
+        XCTAssertEqual(CaramelVoice.prompt("(See page 4)."), "See page 4.")
+        XCTAssertEqual(CaramelVoice.prompt("(never closed"), "never closed.")
+        XCTAssertEqual(CaramelVoice.prompt("He left (quietly)."), "He left (quietly).")
     }
 
     private func tokenizer(_ words: [String], merges: [String]) throws -> CaramelTokenizer {
@@ -70,6 +64,24 @@ final class CaramelTests: XCTestCase {
         XCTAssertEqual(t.encode("é"), [1, id("▁"), 1000 + 0xC3, 1000 + 0xA9])
         XCTAssertEqual(t.encode("  "), [1])
         XCTAssertThrowsError(try CaramelTokenizer(json: Data("{}".utf8)))
+    }
+
+    /// As quiet as VoxCPM2's Walter: about 28 dB under the target.
+    func testMasteringReachesTheTargetFromAVeryQuietVoice() {
+        let quiet = (0..<96_000).map { Float(0.008 * sin(Double($0) * 0.05)) }
+        XCTAssertEqual(VoiceMastering.loudness(VoiceMastering.master(quiet).map(Double.init))!, -16, accuracy: 0.3)
+    }
+
+    /// Imported Piper voices are 16 or 22.05 kHz, and Kokoro is 24 kHz without its upscaler.
+    func testMasteringAtOtherSampleRates() {
+        for rate in [16_000, 22_050, 24_000, 44_100, 48_000] {
+            // A 997 Hz sine at full scale is -3.01 LUFS (BS.1770's own check).
+            let sine = (0..<(rate * 2)).map { sin(2 * Double.pi * 997 * Double($0) / Double(rate)) }
+            XCTAssertEqual(VoiceMastering.loudness(sine, sampleRate: rate)!, -3.01, accuracy: 0.05, "\(rate)")
+            let out = VoiceMastering.master(sine.map { Float($0 * 0.02) }, sampleRate: rate)
+            XCTAssertEqual(out.count, sine.count)
+            XCTAssertEqual(VoiceMastering.loudness(out.map(Double.init), sampleRate: rate)!, -16, accuracy: 0.3, "\(rate)")
+        }
     }
 
     /// Ordinary speech levels in, one loudness out, and never over the ceiling.

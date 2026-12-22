@@ -67,3 +67,12 @@ kokoroweb.app runs the same model on the GPU in FP32. Its advantage was only tha
 Whisper large-v3-turbo hears every time, date and price in the test texts correctly.
 
 Tried and dropped: style vectors meant for longer texts on very short lines ("Hello."): no better.
+
+## Loudness and accent (Dec 22, 2026)
+
+**Loudness.** The 54 sample clips ran from -29.7 (Nova) to -16.9 LUFS (Sara), with Caramel 2 and VoxCPM2 at -16. Kokoro and
+imported Piper voices now go through the same `VoiceMastering` as the Pro voices, at any sample rate.
+
+**Accent.** The British voices were trained on misaki's British sounds but were given American ones ("hˈɑt" for "hot"). They
+now get the British dictionaries. Names, homographs and guessed words exist only in American, so `BritishSounds` converts
+them. Not yet judged by ear or by a quality predictor.

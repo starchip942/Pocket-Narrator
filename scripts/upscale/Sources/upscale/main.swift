@@ -1,7 +1,7 @@
 import Foundation
 import TTSCore
 
-// upscale <lavasr.safetensors> <file.wav>...   24 kHz mono 16-bit WAV in, 48 kHz in its place.
+// upscale <lavasr.safetensors> <file.wav>...   24 kHz mono 16-bit WAV in, 48 kHz at the app's loudness in its place.
 let arguments = Array(CommandLine.arguments.dropFirst())
 guard arguments.count > 1 else { print("usage: upscale <lavasr.safetensors> <file.wav>..."); exit(1) }
 let upscaler = try VoiceUpscaler(file: URL(fileURLWithPath: arguments[0]))
@@ -23,7 +23,7 @@ for path in arguments.dropFirst() {
     let samples = stride(from: sound.lowerBound, to: sound.upperBound - 1, by: 2).map {
         Float(Int16(truncatingIfNeeded: number($0, 2))) / 32_768
     }
-    let out = upscaler.process(samples), peak = max(1, out.map(abs).max() ?? 1), rate = VoiceUpscaler.outputRate
+    let out = VoiceMastering.master(upscaler.process(samples)), peak = max(1, out.map(abs).max() ?? 1), rate = VoiceUpscaler.outputRate
     var wav = Data("RIFF".utf8) + little(36 + out.count * 2, 4) + Data("WAVEfmt ".utf8) + little(16, 4) + little(1, 2) + little(1, 2)
     wav += little(rate, 4) + little(rate * 2, 4) + little(2, 2) + little(16, 2) + Data("data".utf8) + little(out.count * 2, 4)
     for sample in out { wav += little(Int(UInt16(bitPattern: Int16(sample / peak * 32_767))), 2) }

@@ -124,7 +124,8 @@ final class KokoroEngine: SpeechEngine, @unchecked Sendable {
 
     func synthesize(_ text: String, voice: String, speed: Float) throws -> [Float] {
         let samples = try speech(text, voice: voice, speed: speed)
-        return upscaler?.process(samples) ?? samples
+        // Kokoro's voices differ a lot in loudness (Nova is 13 dB under Sara), and all are quieter than the Pro voices.
+        return VoiceMastering.master(upscaler?.process(samples) ?? samples, sampleRate: sampleRate)
     }
 
     /// Kokoro's own sound, at `modelRate`.
@@ -132,7 +133,7 @@ final class KokoroEngine: SpeechEngine, @unchecked Sendable {
         guard let tts else { throw EngineError.notLoaded }
         let speaker = Self.speakers.firstIndex(of: voice) ?? Self.speakers.firstIndex(of: defaultVoiceID) ?? 0
         let safeSpeaker = min(speaker, max(0, Int(tts.numSpeakers) - 1))
-        guard let sounds = WordGuesser.shared.phonemes(for: text) else {
+        guard let sounds = WordGuesser.shared.phonemes(for: text, british: Self.speakers[safeSpeaker].hasPrefix("b")) else {
             // No word guesser: sherpa-onnx reads the text itself with the word list (load() made sure there is one).
             let config = SherpaOnnxGenerationConfigSwift(silenceScale: 1, speed: speed, sid: safeSpeaker)
             let samples = tts.generateWithConfig(text: text, config: config, callback: nil, arg: nil).samples

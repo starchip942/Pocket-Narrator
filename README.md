@@ -51,7 +51,7 @@ voice, get a reading saved to the Library and exportable.
   - Voices (voices.bin), tokens.txt, LavaSR and the word guesser are bundled in the app (`BundledModels/Kokoro`, made by
     `scripts/fetch_kokoro.py`, not in git).
 - **Caramel 2** (Pro, the default Pro model, listed first): naklecha/caramel-2 by Cloudy, BF16, 2.4 GB, 48 kHz, run by
-  our own Swift port (`Packages/CaramelTTS`). 2 speakers × 6 tones. Keep its NOTICE and the credit to Cloudy.
+  our own Swift port (`Packages/CaramelTTS`). 2 voices, no tones (owner's choice). Keep its NOTICE and the credit to Cloudy.
 - **VoxCPM2** (Pro): MLX (int8 or bf16), 8 preset voices cloned from bundled clips. Default voice **Arthur**.
 - **Imports** (Pro): English Piper voices (sherpa-onnx) from a Hugging Face link or files.
 - **ZONOS3-Mini is removed from 1.0** (its package is macOS-only and conflicts with speech-swift). The code is
@@ -59,6 +59,9 @@ voice, get a reading saved to the Library and exportable.
 
 ### How Kokoro reads text (important, took many rounds to get right)
 
+0. The 8 British voices (bf_, bm_) use misaki's British dictionaries (gb_gold/gb_silver, from GitHub by `fetch_kokoro.py`);
+   words only known in American go through `TTSCore/BritishSounds.swift`. All other voices read American.
+   Every voice, imported ones too, comes out at -16 LUFS (`VoiceMastering`).
 1. `TTSCore/MisakiG2P.swift`: a Swift port of misaki, Kokoro's own English G2P, using its us_gold/us_silver
    dictionaries: small-word rules (the/a/an/I/to/in/used), -s/-ed/-ing stems, capital stress, spelling out
    proper nouns, hyphen stress, curly quotes. Word classes come from Apple's NLTagger mapped to Penn tags

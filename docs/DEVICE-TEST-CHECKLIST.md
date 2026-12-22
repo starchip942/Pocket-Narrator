@@ -23,7 +23,7 @@ Use a Sandbox account for purchases (App Store Connect > Users and Access > Sand
 - [ ] Voice menu: samples play; favorite a voice; recent voices appear.
 - [ ] ZONOS3-Mini: not in 1.0 (check it does not appear anywhere).
 - [ ] Pro page: Caramel 2 is at the top, its samples play, and Download works once Pro is unlocked. When it's ready it becomes the voice by itself.
-- [ ] Caramel 2: a short sentence, a full page, and every tone. Note how long a page takes on each device.
+- [ ] Caramel 2: a short sentence, a full page, and both voices. Note how long a page takes on each device.
 - [ ] Caramel 2: leave the app in the middle of a reading and come back; it carries on and nothing crashes.
 - [ ] Download VoxCPM2 (on an iPad Pro or recent iPhone); yellow/red memory badges look right for the device.
 - [ ] Read a paragraph with each Pro voice; delete a model and download it again.

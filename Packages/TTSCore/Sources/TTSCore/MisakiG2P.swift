@@ -6,6 +6,9 @@ import Foundation
 /// initials, and its stress balancing inside hyphenated words. Ported from misaki/en.py so Kokoro hears the same
 /// input it was trained on. Words the dictionaries can't build go to `fallback` (a neural guesser in the app).
 ///
+/// Kokoro's British voices learned British sounds, so they get misaki's British dictionaries (gb_gold / gb_silver) and
+/// endings: "hot" is "hˈɒt", "car" is "kˈɑː". See BritishSounds for the words that only have American ones.
+///
 /// Word classes (part of speech) come from the caller as Penn-style tags ("NN", "VB", "DT", "PRP", "IN"...), or nil.
 public final class MisakiG2P: @unchecked Sendable {
     public enum Entry: Sendable {
@@ -26,17 +29,19 @@ public final class MisakiG2P: @unchecked Sendable {
     /// Everyday names and words the two dictionaries leave out ("kevin", "iphone"), in lowercase
     /// (Resources/Words/extra_words.json, made by scripts/make_extra_words.py).
     private let extras: [String: String]
+    public let british: Bool
 
-    public init(gold: [String: Entry], silver: [String: Entry], extras: [String: String] = [:]) {
+    public init(gold: [String: Entry], silver: [String: Entry], extras: [String: String] = [:], british: Bool = false) {
         self.extras = extras
+        self.british = british
         golds = Self.grow(gold)
         silvers = Self.grow(silver)
     }
 
-    /// Loads us_gold.json / us_silver.json (misaki's format).
-    public convenience init(goldJSON: Data, silverJSON: Data, extrasJSON: Data? = nil) throws {
+    /// Loads us_gold.json / us_silver.json, or the gb_ ones with `british` (misaki's format).
+    public convenience init(goldJSON: Data, silverJSON: Data, extrasJSON: Data? = nil, british: Bool = false) throws {
         let extras = try extrasJSON.map { try JSONSerialization.jsonObject(with: $0) as? [String: String] ?? [:] }
-        self.init(gold: try Self.parse(goldJSON), silver: try Self.parse(silverJSON), extras: extras ?? [:])
+        self.init(gold: try Self.parse(goldJSON), silver: try Self.parse(silverJSON), extras: extras ?? [:], british: british)
     }
 
     public static func parse(_ data: Data) throws -> [String: Entry] {
@@ -180,6 +185,8 @@ public final class MisakiG2P: @unchecked Sendable {
         let tokens = Self.tokenize(text)
         var sounds = [String](repeating: "", count: tokens.count)
         var ctx = Context()
+        // The guesser is American too.
+        let fallback = british ? fallback.map { guess in { guess($0).map(BritishSounds.from) } } : fallback
         for index in tokens.indices.reversed() {
             let token = tokens[index]
             var ps: String?
@@ -190,7 +197,7 @@ public final class MisakiG2P: @unchecked Sendable {
                 ps = Self.punctuation(token.text, spacedBothSides: index > 0 && tokens[index - 1].spaceAfter && token.spaceAfter)
             } else {
                 let tag = refined(tags.flatMap { index < $0.count ? $0[index] : nil }, at: index, in: tokens)
-                ps = homograph(at: index, in: tokens) ?? word(token.text, tag: tag, ctx: ctx, fallback: fallback)
+                ps = homograph(at: index, in: tokens).map { british ? BritishSounds.from($0) : $0 } ?? word(token.text, tag: tag, ctx: ctx, fallback: fallback)
             }
             sounds[index] = ps ?? ""
             ctx = Self.nextContext(ctx, ps: ps, text: token.text)
@@ -264,11 +271,13 @@ public final class MisakiG2P: @unchecked Sendable {
     /// A word from the extra list, also with "'s", "s'" or a plural "s" ("Kevin's", "iPhones").
     public func extraWord(_ word: String) -> String? {
         let w = word.lowercased()
-        if let ps = extras[w] { return ps }
-        if w.hasSuffix("'s") || w.hasSuffix("s'") { return plural(extras[String(w.dropLast(2))]) }
-        if w.count > 3, w.hasSuffix("s") { return plural(extras[String(w.dropLast())]) }
+        if let ps = extra(w) { return ps }
+        if w.hasSuffix("'s") || w.hasSuffix("s'") { return plural(extra(String(w.dropLast(2)))) }
+        if w.count > 3, w.hasSuffix("s") { return plural(extra(String(w.dropLast()))) }
         return nil
     }
+
+    private func extra(_ word: String) -> String? { extras[word].map { british ? BritishSounds.from($0) : $0 } }
 
     /// "MICROSOFT", "JPEG": words written in capitals, which would otherwise be spelled letter by letter.
     /// Up to four letters are nearly always initials, apart from these.
@@ -430,7 +439,7 @@ public final class MisakiG2P: @unchecked Sendable {
     private func plural(_ stem: String?) -> String? {
         guard let stem, let last = stem.last else { return nil }
         if "ptkfθ".contains(last) { return stem + "s" }
-        if "szʃʒʧʤ".contains(last) { return stem + "ᵻz" }
+        if "szʃʒʧʤ".contains(last) { return stem + (british ? "ɪz" : "ᵻz") }
         return stem + "z"
     }
 
@@ -453,10 +462,10 @@ public final class MisakiG2P: @unchecked Sendable {
     private func past(_ stem: String?) -> String? {
         guard let stem, let last = stem.last else { return nil }
         if "pkfθʃsʧ".contains(last) { return stem + "t" }
-        if last == "d" { return stem + "ᵻd" }
+        if last == "d" { return stem + (british ? "ɪd" : "ᵻd") }
         if last != "t" { return stem + "d" }
         let chars = Array(stem)
-        if chars.count < 2 { return stem + "ɪd" }
+        if british || chars.count < 2 { return stem + "ɪd" }
         if Self.usTaus.contains(chars[chars.count - 2]) { return String(chars.dropLast()) + "ɾᵻd" }
         return stem + "ᵻd"
     }
@@ -479,6 +488,7 @@ public final class MisakiG2P: @unchecked Sendable {
     private func progressive(_ stem: String?) -> String? {
         guard let stem, !stem.isEmpty else { return nil }
         let chars = Array(stem)
+        if british { return stem + "ɪŋ" }
         if chars.count > 1, chars.last == "t", Self.usTaus.contains(chars[chars.count - 2]) {
             return String(chars.dropLast()) + "ɾɪŋ"
         }
@@ -498,7 +508,12 @@ public final class MisakiG2P: @unchecked Sendable {
         } else {
             return nil
         }
-        return progressive(lookup(stem, tag, stress, ctx))
+        let sounds = lookup(stem, tag, stress, ctx)
+        // The silent r comes back before a vowel: "wear" is "wˈɛː", "wearing" is "wˈɛːɹɪŋ".
+        if british, stem.hasSuffix("r") || stem.hasSuffix("re"), let sounds, let last = sounds.last, "əː".contains(last) {
+            return sounds + "ɹɪŋ"
+        }
+        return progressive(sounds)
     }
 
     /// "running", "stopping", "packing": a doubled consonant (or "ck") before "ing".

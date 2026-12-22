@@ -61,4 +61,20 @@ final class MisakiG2PTests: XCTestCase {
         XCTAssertEqual(MisakiG2P.tokenize("don't well-known dogs' end.").map(\.text),
                        ["don't", "well-known", "dogs'", "end", "."])
     }
+
+    /// Values from misaki's own British dictionaries.
+    func testBritishVoicesGetBritishSounds() {
+        for (american, british) in ["hˈɑt": "hˈɒt", "dˈɔɹ": "dˈɔː", "hˈɪɹ": "hˈɪə", "ðˈɛɹ": "ðˈɛː", "bˈɛɾəɹ": "bˈɛtə", "nˈɜɹs": "nˈɜːs",
+                                    "hˈæpi": "hˈapi", "pˈɑɹɾi": "pˈɑːti", "ɹˈAdiO": "ɹˈAdɪQ", "sˈi": "sˈiː", "kˈɔt": "kˈɔːt"] {
+            XCTAssertEqual(BritishSounds.from(american), british)
+            XCTAssertEqual(BritishSounds.from(british), british)
+        }
+        let g = MisakiG2P(gold: ["wear": .simple("wˈɛː"), "start": .simple("stˈɑːt"), "need": .simple("nˈiːd"), "box": .simple("bˈɒks"),
+                                 "go": .simple("ɡˈQ"), "draw": .simple("dɹˈɔː")],
+                          silver: [:], extras: ["kevin": "kˈɛvən", "carter": "kˈɑɹTəɹ"], british: true)
+        XCTAssertEqual(g.phonemize("wearing"), "wˈɛːɹɪŋ")
+        XCTAssertEqual(g.phonemize("drawing"), "dɹˈɔːɪŋ")
+        XCTAssertEqual(g.phonemize("started needed boxes"), "stˈɑːtɪd nˈiːdɪd bˈɒksɪz")
+        XCTAssertEqual(g.phonemize("Carter's zorb", fallback: { _ in "zˈɔɹb" }), "kˈɑːtəz zˈɔːb")
+    }
 }
