@@ -56,6 +56,24 @@ final class SpokenFormsTests: XCTestCase {
         ])
     }
 
+    /// "I" is far more often the speaker than the number one.
+    func testTheWordIIsNotANumeral() {
+        check([
+            ("The book I read was long.", "The book I read was long."), ("This is the part I like.", "This is the part I like."),
+            ("The class I took and the level I reached", "The class I took and the level I reached"),
+            ("I told Mary I had to go.", "I told Mary I had to go."), ("I told George I was late.", "I told George I was late."),
+            ("Part I of the series, then Chapter I.", "Part one of the series, then Chapter one."), ("Type I diabetes", "Type one diabetes"),
+            ("King Charles I was tall. Elizabeth I ruled.", "King Charles the First was tall. Elizabeth the First ruled."),
+        ])
+    }
+
+    func testFractionsAreNotDates() {
+        check([
+            ("Cut the price by 1/3.", "Cut the price by one third."), ("It went from 1/2 to 3/4.", "It went from one half to three quarters."),
+            ("Due by 3/15.", "Due by March fifteenth."), ("We meet on 1/3.", "We meet on January third."),
+        ])
+    }
+
     func testShorthandAndMaths() {
         check([
             ("btw idk", "by the way I don't know"), ("a Q&A about C#", "a Q and A about C sharp"), ("10 - 3 = 7", "ten minus three equals seven"),
@@ -102,6 +120,14 @@ final class HomographTests: XCTestCase {
             ("It is used to make bread", "used", "jˈuzd"), ("I'm used to it", "used", "jˈust"), ("she used to sing", "used", "jˈust"),
             ("don't tear it", "tear", "tˈɛɹ"), ("a tear in her eye", "tear", "tˈɪɹ"), ("they will record it", "record", "ɹəkˈɔɹd"), ("the record", "record", "ɹˈɛkəɹd"),
             ("wind it up", "wind", "wˈInd"), ("the wind blew", "wind", "wˈɪnd"),
+        ] { XCTAssertEqual(said(text, word), sounds, text) }
+    }
+
+    func testReadAndCloseAfterLetAndAdverbs() {
+        for (text, word, sounds) in [
+            ("Let me read this to you", "read", "ɹˈid"), ("it helps them read faster", "read", "ɹˈid"), ("Please carefully read the rules", "read", "ɹˈid"),
+            ("you can easily read it", "read", "ɹˈid"), ("Carefully read the rules", "read", "ɹˈid"), ("Dad quickly read the letter", "read", "ɹˈɛd"),
+            ("Let me close the door", "close", "klˈOz"), ("hold me close", "close", "klˈOs"),
         ] { XCTAssertEqual(said(text, word), sounds, text) }
     }
 
