@@ -72,6 +72,18 @@ final class CaramelTests: XCTestCase {
         XCTAssertThrowsError(try CaramelTokenizer(json: Data("{}".utf8)))
     }
 
+    /// Imported Piper voices are 16 or 22.05 kHz, and Kokoro is 24 kHz without its upscaler.
+    func testMasteringAtOtherSampleRates() {
+        for rate in [16_000, 22_050, 24_000, 44_100, 48_000] {
+            // A 997 Hz sine at full scale is -3.01 LUFS (BS.1770's own check).
+            let sine = (0..<(rate * 2)).map { sin(2 * Double.pi * 997 * Double($0) / Double(rate)) }
+            XCTAssertEqual(VoiceMastering.loudness(sine, sampleRate: rate)!, -3.01, accuracy: 0.05, "\(rate)")
+            let out = VoiceMastering.master(sine.map { Float($0 * 0.02) }, sampleRate: rate)
+            XCTAssertEqual(out.count, sine.count)
+            XCTAssertEqual(VoiceMastering.loudness(out.map(Double.init), sampleRate: rate)!, -16, accuracy: 0.3, "\(rate)")
+        }
+    }
+
     /// Ordinary speech levels in, one loudness out, and never over the ceiling.
     func testMasteringEvensOutLoudness() {
         func tone(_ level: Float) -> [Float] {

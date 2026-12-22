@@ -12,10 +12,11 @@ What goes in the folder:
     voices.bin (54 voices), tokens.txt, LICENSE.
   - Kokoro's word guesser from aufklarer/Kokoro-82M-CoreML (Apache-2.0): the misaki dictionaries and a small
     neural model (Core ML, CPU) for words they don't have.
+  - misaki's British dictionaries from hexgrad/misaki (Apache-2.0), for the British voices.
   - LavaSR v2 from YatharthS/LavaSR (Apache-2.0): adds the high sounds Kokoro lacks (TTSCore/VoiceUpscaler.swift).
     Stored here as FP16 in a safetensors file, 28 MB.
 
-Both repos are pinned to one revision, so every build bundles the exact same files. Already-complete files are
+Everything is pinned to one revision, so every build bundles the exact same files. Already-complete files are
 skipped; sizes are verified.
 """
 import collections
@@ -43,6 +44,10 @@ OLD = ["kokoro_5s.mlmodelc", "voices", "config.json", "README.md", "dict_de.json
 
 LAVASR = ("https://huggingface.co/YatharthS/LavaSR/resolve/b98dc8be472da45ab7b6346ad7997e1dfeb5911d/enhancer_v2/pytorch_model.bin",
           "d100db961b2c125d77a52a12215c689e44cd9926a72f117513395b7e25e6de12", "0a2f71ab073b9c92e67b29e4dcc05a02f47eff7bc543f7d4ab856f3aceb8ffd7")
+
+MISAKI = "https://raw.githubusercontent.com/hexgrad/misaki/fba1236595f2d2bf21d414ba6e57d25256afada3/misaki/data/"
+BRITISH = {"gb_gold.json": "29e62f4b60261c88f7f3c2c7811ca3825978948090b72d2b27d565b729282f71",
+           "gb_silver.json": "48131e2d92ccc41655f4543e87e0f938e71463eb5a54be7f0693bb712ebb6bce"}
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEST = os.path.join(ROOT, "BundledModels", "Kokoro")
@@ -83,6 +88,19 @@ def download(repo, revision, patterns):
         if not intact(tmp, sha, blob):
             raise SystemExit(f"error: {name} was damaged on the way (checksum)")
         os.replace(tmp, path)
+        print(f"  {name} ({os.path.getsize(path) / 1e6:.1f} MB)")
+
+
+def british():
+    for name, sha in BRITISH.items():
+        path = os.path.join(DEST, name)
+        if os.path.exists(path) and intact(path, sha, None):
+            continue
+        with urllib.request.urlopen(MISAKI + name, timeout=300) as r, open(path + ".part", "wb") as f:
+            shutil.copyfileobj(r, f, 1 << 20)
+        if not intact(path + ".part", sha, None):
+            raise SystemExit(f"error: {name} was damaged on the way (checksum)")
+        os.replace(path + ".part", path)
         print(f"  {name} ({os.path.getsize(path) / 1e6:.1f} MB)")
 
 
@@ -155,6 +173,7 @@ def main() -> int:
             os.remove(path)
     for repo, revision, patterns in SOURCES:
         download(repo, revision, patterns)
+    british()
     upscaler()
     print("done")
     return 0

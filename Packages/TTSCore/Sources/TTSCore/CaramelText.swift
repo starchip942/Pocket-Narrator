@@ -124,7 +124,7 @@ public final class CaramelTokenizer: @unchecked Sendable {
 
 /// Evens out a voice's sound and loudness: cuts rumble, adds a little presence, brings it to one loudness
 /// (-16 LUFS, what podcasts use) and holds the peaks. Caramel 2's raw parts differ in level, and VoxCPM2 is 10 to 20 dB
-/// quieter than the other models, with sharp s sounds.
+/// quieter than the other models, with sharp s sounds. Kokoro's 54 voices were up to 13 dB apart, and well below both.
 public enum VoiceMastering {
     struct Biquad {
         var b0, b1, b2, a1, a2: Double
@@ -165,11 +165,20 @@ public enum VoiceMastering {
         }
     }
 
-    /// Integrated loudness (ITU-R BS.1770) of 48 kHz mono audio, or nil when it's silent.
-    static func loudness(_ x: [Double]) -> Double? {
-        let shelf = Biquad(b0: 1.53512485958697, b1: -2.69169618940638, b2: 1.19839281085285, a1: -1.69065929318241, a2: 0.73248077421585)
-        let high = Biquad(b0: 1, b1: -2, b2: 1, a1: -1.99004745483398, a2: 0.99007225036621)
-        let k = high.run(shelf.run(x)), block = 19_200, hop = 4_800
+    /// How loud each frequency seems to an ear (BS.1770's two filters, worked out for any sample rate).
+    private static func weighted(_ x: [Double], rate: Double) -> [Double] {
+        let k = tan(Double.pi * 1_681.974450955533 / rate), q = 0.7071752369554196
+        let top = pow(10, 3.999843853973347 / 20), middle = pow(top, 0.4996667741545416), a0 = 1 + k / q + k * k
+        let shelf = Biquad(b0: (top + middle * k / q + k * k) / a0, b1: 2 * (k * k - top) / a0,
+                           b2: (top - middle * k / q + k * k) / a0, a1: 2 * (k * k - 1) / a0, a2: (1 - k / q + k * k) / a0)
+        let h = tan(Double.pi * 38.13547087602444 / rate), p = 0.5003270373238773, c0 = 1 + h / p + h * h
+        let high = Biquad(b0: 1, b1: -2, b2: 1, a1: 2 * (h * h - 1) / c0, a2: (1 - h / p + h * h) / c0)
+        return high.run(shelf.run(x))
+    }
+
+    /// Integrated loudness (ITU-R BS.1770) of mono audio, or nil when it's silent.
+    static func loudness(_ x: [Double], sampleRate: Int = 48_000) -> Double? {
+        let k = weighted(x, rate: Double(sampleRate)), block = sampleRate * 2 / 5, hop = sampleRate / 10
         var powers: [Double] = []
         var start = 0
         repeat {
@@ -193,14 +202,14 @@ public enum VoiceMastering {
         Biquad.lowPass(high, rate: 48_000).run(Biquad.highPass(low, rate: 48_000).run(x))
     }
 
-    /// 48 kHz mono in, the same length out. `treble`: decibels added above 3.5 kHz.
-    public static func master(_ samples: [Float], target: Double = -16, treble: Double = 0) -> [Float] {
+    /// Mono in, the same length out. `treble`: decibels added above 3.5 kHz.
+    public static func master(_ samples: [Float], sampleRate: Int = 48_000, target: Double = -16, treble: Double = 0) -> [Float] {
         guard samples.contains(where: { abs($0) > 0.001 }) else { return samples }
-        let rate = 48_000.0
+        let rate = Double(sampleRate)
         var y = Biquad.peak(2_700, gain: 1, q: 0.8, rate: rate).run(Biquad.highPass(72, rate: rate).run(samples.map(Double.init)))
         if treble != 0 { y = Biquad.highShelf(3_500, gain: treble, rate: rate).run(y) }
-        guard let before = loudness(y), before > -55 else { return y.map(Float.init) }
-        let ceiling = pow(10, -1.35 / 20), ms = 48
+        guard let before = loudness(y, sampleRate: sampleRate), before > -55 else { return y.map(Float.init) }
+        let ceiling = pow(10, -1.35 / 20), ms = max(1, sampleRate / 1_000)
         let peaks = stride(from: 0, to: y.count, by: ms).map { s in y[s..<min(s + ms, y.count)].reduce(0) { max($0, abs($1)) } }
         var gain = min(24, target - before)
         var out = y
@@ -221,7 +230,7 @@ public enum VoiceMastering {
             } else {
                 for i in y.indices { out[i] = y[i] * factor }
             }
-            guard let after = loudness(out), gain < 24, target - after >= 0.06 else { break }
+            guard let after = loudness(out, sampleRate: sampleRate), gain < 24, target - after >= 0.06 else { break }
             gain = min(24, gain + target - after)
         }
         let peak = out.reduce(0) { max($0, abs($1)) }
