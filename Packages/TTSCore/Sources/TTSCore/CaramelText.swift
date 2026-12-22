@@ -11,15 +11,15 @@ public enum CaramelVoice {
     public enum Tone: String, CaseIterable, Sendable {
         case normal, happy, excited, thinking, serious, shout
 
-        /// The model's own wording for each tone (naklecha/caramel-2, caramel.py).
+        /// Shorter than the original's wording: measured, that gave fewer bad takes and more natural speech.
         public var instruction: String {
             switch self {
             case .normal: return ""
-            case .thinking: return "thoughtful and warm, speaking clearly with little pauses"
-            case .happy: return "warm, smiling, cheerful tone"
-            case .excited: return "joyful, warm and animated, speaking clearly at an easy pace"
-            case .serious: return "serious, lower pitched, slow and restrained"
-            case .shout: return "shouting loudly, projecting the voice over a long distance"
+            case .thinking: return "calm and thoughtful, speaking clearly"
+            case .happy: return "happy, speaking clearly"
+            case .excited: return "excited, speaking clearly"
+            case .serious: return "serious, speaking clearly"
+            case .shout: return "loud and energetic, speaking clearly"
             }
         }
     }
@@ -46,8 +46,20 @@ public enum CaramelVoice {
                 text = text[..<close] + joiner + rest
             }
         }
+        // Without a mark at the end the model may go on talking.
+        if let last = text.last(where: { !"\"”’')".contains($0) }), last.isLetter || last.isNumber { text += "." }
         return tone.instruction.isEmpty ? text : "(\(tone.instruction))\(text)"
     }
+
+    /// People speak at 12 to 20 characters a second. A version far outside that got stuck or skipped words. Very short
+    /// texts vary too much to tell.
+    public static func isNormalPace(_ text: String, seconds: Double) -> Bool {
+        guard text.count >= 30, seconds > 0 else { return true }
+        return (9...26).contains(Double(text.count) / seconds)
+    }
+
+    /// The most 160 ms steps a text can sensibly take (under 7 characters a second), so a stuck version ends soon.
+    public static func mostSteps(for text: String) -> Int { Int((Double(text.count) / 7 + 3) / 0.16) }
 }
 
 /// The byte-pair tokenizer Caramel 2 uses (tokenizer.json: "▁" for spaces, bytes for unknown characters).
@@ -111,7 +123,8 @@ public final class CaramelTokenizer: @unchecked Sendable {
 }
 
 /// Evens out a voice's sound and loudness: cuts rumble, adds a little presence, brings it to one loudness
-/// (-16 LUFS, what podcasts use) and holds the peaks. Written for Caramel 2, whose raw parts differ in level.
+/// (-16 LUFS, what podcasts use) and holds the peaks. Caramel 2's raw parts differ in level, and VoxCPM2 is 10 to 20 dB
+/// quieter than the other models, with sharp s sounds.
 public enum VoiceMastering {
     struct Biquad {
         var b0, b1, b2, a1, a2: Double
@@ -136,6 +149,14 @@ public enum VoiceMastering {
         static func lowPass(_ frequency: Double, rate: Double) -> Biquad {
             let w = 2 * Double.pi * frequency / rate, alpha = sin(w) / 2.0.squareRoot(), c = cos(w), a0 = 1 + alpha
             return Biquad(b0: (1 - c) / 2 / a0, b1: (1 - c) / a0, b2: (1 - c) / 2 / a0, a1: -2 * c / a0, a2: (1 - alpha) / a0)
+        }
+
+        /// Turns everything above `frequency` up or down.
+        static func highShelf(_ frequency: Double, gain dB: Double, rate: Double) -> Biquad {
+            let w = 2 * Double.pi * frequency / rate, a = pow(10, dB / 40), c = cos(w), s = 2 * a.squareRoot() * sin(w) / 2.0.squareRoot()
+            let a0 = (a + 1) - (a - 1) * c + s
+            return Biquad(b0: a * ((a + 1) + (a - 1) * c + s) / a0, b1: -2 * a * ((a - 1) + (a + 1) * c) / a0,
+                          b2: a * ((a + 1) + (a - 1) * c - s) / a0, a1: 2 * ((a - 1) - (a + 1) * c) / a0, a2: ((a + 1) - (a - 1) * c - s) / a0)
         }
 
         static func peak(_ frequency: Double, gain dB: Double, q: Double, rate: Double) -> Biquad {
@@ -172,11 +193,12 @@ public enum VoiceMastering {
         Biquad.lowPass(high, rate: 48_000).run(Biquad.highPass(low, rate: 48_000).run(x))
     }
 
-    /// 48 kHz mono in, the same length out.
-    public static func master(_ samples: [Float], target: Double = -16) -> [Float] {
+    /// 48 kHz mono in, the same length out. `treble`: decibels added above 3.5 kHz.
+    public static func master(_ samples: [Float], target: Double = -16, treble: Double = 0) -> [Float] {
         guard samples.contains(where: { abs($0) > 0.001 }) else { return samples }
         let rate = 48_000.0
-        let y = Biquad.peak(2_700, gain: 1, q: 0.8, rate: rate).run(Biquad.highPass(72, rate: rate).run(samples.map(Double.init)))
+        var y = Biquad.peak(2_700, gain: 1, q: 0.8, rate: rate).run(Biquad.highPass(72, rate: rate).run(samples.map(Double.init)))
+        if treble != 0 { y = Biquad.highShelf(3_500, gain: treble, rate: rate).run(y) }
         guard let before = loudness(y), before > -55 else { return y.map(Float.init) }
         let ceiling = pow(10, -1.35 / 20), ms = 48
         let peaks = stride(from: 0, to: y.count, by: ms).map { s in y[s..<min(s + ms, y.count)].reduce(0) { max($0, abs($1)) } }

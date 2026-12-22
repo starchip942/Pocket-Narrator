@@ -8,8 +8,8 @@ import TTSCore
 /// Kokoro v1.0, the full model (hexgrad/Kokoro-82M as ONNX), run by sherpa-onnx (Apache-2.0) on the CPU.
 /// Free tier; must run on iPhone 11 (spec §2).
 ///
-/// Each part of a reading goes to the model in one pass with its whole context (up to Kokoro's 510 sounds), the
-/// way Kokoro is meant to run. The words are turned into Kokoro's sounds by Kokoro's own word guesser
+/// Each part of a reading goes to the model a few sentences at a time, and its own pauses are kept (KokoroPhrasing).
+/// The words are turned into Kokoro's sounds by Kokoro's own word guesser
 /// (misaki dictionaries, then a small neural model for the rest; WordGuesser), and sherpa-onnx gets those
 /// sounds directly, so no word is ever skipped.
 ///
@@ -103,7 +103,7 @@ final class KokoroEngine: SpeechEngine, @unchecked Sendable {
             lang: "en-us")
         let threads = max(1, min(4, ProcessInfo.processInfo.activeProcessorCount - 2))
         let modelConfig = sherpaOnnxOfflineTtsModelConfig(kokoro: kokoro, numThreads: threads)
-        var config = sherpaOnnxOfflineTtsConfig(model: modelConfig)
+        var config = sherpaOnnxOfflineTtsConfig(model: modelConfig, silenceScale: 1)
         let wrapper = SherpaOnnxOfflineTtsWrapper(config: &config)
         guard wrapper.tts != nil else { throw EngineError.missingFiles }
         tts = wrapper
@@ -132,75 +132,29 @@ final class KokoroEngine: SpeechEngine, @unchecked Sendable {
         guard let tts else { throw EngineError.notLoaded }
         let speaker = Self.speakers.firstIndex(of: voice) ?? Self.speakers.firstIndex(of: defaultVoiceID) ?? 0
         let safeSpeaker = min(speaker, max(0, Int(tts.numSpeakers) - 1))
-        guard let marked = WordGuesser.shared.marked(for: text) else {
+        guard let sounds = WordGuesser.shared.phonemes(for: text) else {
             // No word guesser: sherpa-onnx reads the text itself with the word list (load() made sure there is one).
-            let config = SherpaOnnxGenerationConfigSwift(speed: speed, sid: safeSpeaker)
+            let config = SherpaOnnxGenerationConfigSwift(silenceScale: 1, speed: speed, sid: safeSpeaker)
             let samples = tts.generateWithConfig(text: text, config: config, callback: nil, arg: nil).samples
             if samples.isEmpty, text.contains(where: \.isLetter) { throw EngineError.generationFailed }
             return samples
         }
-        // Drop sounds the model doesn't know, keeping the capitals' positions in step.
-        var kept: [Character] = []
-        var newIndex: [Int] = []
-        for c in marked.sounds {
-            newIndex.append(kept.count)
-            if symbols.isEmpty || symbols.contains(c) { kept.append(c) }
-        }
-        newIndex.append(kept.count)
-        let emphasized = marked.emphasized.map { newIndex[$0.lowerBound]..<newIndex[$0.upperBound] }
-
-        // The whole part in one pass (short pieces sound muffled), then PauseShaper lengthens Kokoro's own short
-        // gaps at punctuation and lifts the words in capitals.
+        // Sounds the model doesn't know are dropped.
+        let known = symbols.isEmpty ? sounds : sounds.filter(symbols.contains)
         var out: [Float] = []
-        var offset = 0
-        let all = String(kept)
-        for pass in Self.passes(all) {
-            let start = all.distance(from: all.startIndex, to: all.range(of: pass, range: all.index(all.startIndex, offsetBy: offset)..<all.endIndex)?.lowerBound ?? all.startIndex)
-            offset = start + pass.count
-            let local = emphasized.compactMap { r -> Range<Int>? in
-                let lo = max(r.lowerBound, start) - start, hi = min(r.upperBound, start + pass.count) - start
-                return lo < hi ? lo..<hi : nil
-            }
-            var config = SherpaOnnxGenerationConfigSwift(speed: speed, sid: safeSpeaker)
+        for pass in KokoroPhrasing.passes(known) {
+            // silenceScale 1: sherpa-onnx otherwise cuts every pause over 0.2 s down to a fifth.
+            var config = SherpaOnnxGenerationConfigSwift(silenceScale: 1, speed: speed, sid: safeSpeaker)
             config.phonemeCodepoints = [pass.unicodeScalars.map { Int32($0.value) }]
-            let raw = Self.trimSilence(tts.generateWithConfig(text: "", config: config, callback: nil, arg: nil).samples,
-                                       sampleRate: modelRate)
-            out += PauseShaper.shape(raw, sampleRate: modelRate, sounds: pass, emphasized: local, speed: speed)
-            let pause = PauseShaper.trailingPause(for: pass) / Double(max(0.5, speed))
-            out += [Float](repeating: 0, count: Int(Double(modelRate) * pause))
+            let raw = tts.generateWithConfig(text: "", config: config, callback: nil, arg: nil).samples
+            out += AudioMath.withEdgeFades(KokoroPhrasing.trimmed(raw, sampleRate: modelRate), sampleRate: modelRate)
+            out += [Float](repeating: 0, count: Int(Double(modelRate) * KokoroPhrasing.pause(after: pass) / Double(max(0.5, speed))))
         }
         if out.isEmpty, text.contains(where: \.isLetter) { throw EngineError.generationFailed }
         return out
     }
 
-    /// Cuts the quiet start and end of a pass (keeping 20 ms), so the pauses between clauses are the ones we chose.
-    static func trimSilence(_ samples: [Float], sampleRate: Int, threshold: Float = 0.006) -> [Float] {
-        guard let first = samples.firstIndex(where: { abs($0) > threshold }),
-              let last = samples.lastIndex(where: { abs($0) > threshold }) else { return [] }
-        let margin = sampleRate / 50
-        return Array(samples[max(0, first - margin)...min(samples.count - 1, last + margin)])
-    }
-
     // MARK: - Helpers
-
-    /// Kokoro takes at most 510 sounds per pass. Parts of a reading are short enough already (300 characters);
-    /// this only splits a rare long one, at a pause or a space, never inside a word.
-    static func passes(_ sounds: String, limit: Int = 500) -> [String] {
-        var rest = Substring(sounds.trimmingCharacters(in: .whitespaces))
-        var out: [String] = []
-        while rest.count > limit {
-            let window = rest.prefix(limit)
-            let cut = window.lastIndex(where: { ".!?;:,".contains($0) }).map { rest.index(after: $0) }
-                ?? window.lastIndex(of: " ")
-                ?? window.endIndex
-            let piece = rest[..<cut].trimmingCharacters(in: .whitespaces)
-            if !piece.isEmpty { out.append(piece) }
-            rest = rest[cut...].drop { $0 == " " }
-        }
-        let last = rest.trimmingCharacters(in: .whitespaces)
-        if !last.isEmpty { out.append(last) }
-        return out
-    }
 
     /// tokens.txt: one sound and its number per line ("ˈ 156"); the space sound's line starts with a space.
     static func readSymbols(_ url: URL) -> Set<Character> {

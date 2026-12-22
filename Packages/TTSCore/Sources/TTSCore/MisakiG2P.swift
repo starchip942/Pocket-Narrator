@@ -23,15 +23,20 @@ public final class MisakiG2P: @unchecked Sendable {
 
     private let golds: [String: Entry]
     private let silvers: [String: Entry]
+    /// Everyday names and words the two dictionaries leave out ("kevin", "iphone"), in lowercase
+    /// (Resources/Words/extra_words.json, made by scripts/make_extra_words.py).
+    private let extras: [String: String]
 
-    public init(gold: [String: Entry], silver: [String: Entry]) {
+    public init(gold: [String: Entry], silver: [String: Entry], extras: [String: String] = [:]) {
+        self.extras = extras
         golds = Self.grow(gold)
         silvers = Self.grow(silver)
     }
 
     /// Loads us_gold.json / us_silver.json (misaki's format).
-    public convenience init(goldJSON: Data, silverJSON: Data) throws {
-        self.init(gold: try Self.parse(goldJSON), silver: try Self.parse(silverJSON))
+    public convenience init(goldJSON: Data, silverJSON: Data, extrasJSON: Data? = nil) throws {
+        let extras = try extrasJSON.map { try JSONSerialization.jsonObject(with: $0) as? [String: String] ?? [:] }
+        self.init(gold: try Self.parse(goldJSON), silver: try Self.parse(silverJSON), extras: extras ?? [:])
     }
 
     public static func parse(_ data: Data) throws -> [String: Entry] {
@@ -126,7 +131,16 @@ public final class MisakiG2P: @unchecked Sendable {
         // What follows decides: "p.m. Then" ends a sentence, "9 a.m. sharp" and "U.S. Army" don't.
         guard let next = text[i...].first(where: { !$0.isWhitespace }), !text[i...].prefix(while: \.isWhitespace).contains(where: \.isNewline)
         else { return withoutDot }
-        return last.isLowercase && next.isUppercase ? withoutDot : i
+        return last.isLowercase && next.isUppercase && !goesOn(text[i...]) ? withoutDot : i
+    }
+
+    /// "9 a.m. EST", "5 p.m. Monday", "3 p.m. Eastern": a capital that doesn't start a sentence.
+    static func goesOn(_ rest: Substring) -> Bool {
+        let next = String(rest.drop(while: \.isWhitespace).prefix { $0.isLetter || $0 == "." })
+        if next.count >= 2, next == next.uppercased() { return true }
+        return ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Eastern", "Pacific", "Central", "Mountain",
+                "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+            .contains(next.trimmingCharacters(in: ["."]))
     }
 
     /// Kokoro sounds for `text`. `tags` gives a Penn tag per token from `tokenize` (or nil for none).
@@ -134,23 +148,6 @@ public final class MisakiG2P: @unchecked Sendable {
     public func phonemize(_ text: String, tags: [String?]? = nil, fallback: ((String) -> String?)? = nil) -> String {
         let (tokens, sounds) = tokenSounds(text, tags: tags, fallback: fallback)
         return Self.join(tokens.indices, tokens, sounds)
-    }
-
-    /// Like `phonemize`, plus where the words written in capitals are ("I said STOP"), as character offsets in
-    /// the returned sounds, so they can be said a little louder (PauseShaper).
-    public func marked(_ text: String, tags: [String?]? = nil, fallback: ((String) -> String?)? = nil)
-        -> (sounds: String, emphasized: [Range<Int>]) {
-        let (tokens, sounds) = tokenSounds(text, tags: tags, fallback: fallback)
-        var ranges: [Range<Int>] = []
-        let joined = Self.join(tokens.indices, tokens, sounds) { index, start, end in
-            guard !tokens[index].isPunctuation, self.isShouting(tokens[index].text) else { return }
-            if let last = ranges.last, start - last.upperBound <= 1 {
-                ranges[ranges.count - 1] = last.lowerBound..<end // one stretch for "NOT EVER"
-            } else {
-                ranges.append(start..<end)
-            }
-        }
-        return (joined, ranges)
     }
 
     /// A word in capitals that is a normal word ("STOP", "NEVER"), not initials or a name in capitals ("NASA", "FBI").
@@ -162,8 +159,7 @@ public final class MisakiG2P: @unchecked Sendable {
         return golds[lower] != nil || silvers[lower] != nil
     }
 
-    static func join(_ range: Range<Int>, _ tokens: [Token], _ sounds: [String],
-                     placed: ((Int, Int, Int) -> Void)? = nil) -> String {
+    static func join(_ range: Range<Int>, _ tokens: [Token], _ sounds: [String]) -> String {
         var out = ""
         for index in range {
             // A sign that isn't spoken ("and/or", "3–7") still separates the words around it.
@@ -172,9 +168,7 @@ public final class MisakiG2P: @unchecked Sendable {
                    index + 1 < range.upperBound, !tokens[index + 1].isPunctuation, !out.isEmpty, out.last != " " { out += " " }
                 continue
             }
-            let start = out.count
             out += sounds[index]
-            if !sounds[index].isEmpty { placed?(index, start, out.count) }
             if tokens[index].spaceAfter, !out.isEmpty, out.last != " " { out += " " }
         }
         // misaki (Kokoro v1.0): flap T and glottal stop t.
@@ -195,8 +189,8 @@ public final class MisakiG2P: @unchecked Sendable {
             } else if token.isPunctuation {
                 ps = Self.punctuation(token.text, spacedBothSides: index > 0 && tokens[index - 1].spaceAfter && token.spaceAfter)
             } else {
-                let tag = tags.flatMap { index < $0.count ? $0[index] : nil }
-                ps = word(token.text, tag: tag, ctx: ctx, fallback: fallback)
+                let tag = refined(tags.flatMap { index < $0.count ? $0[index] : nil }, at: index, in: tokens)
+                ps = homograph(at: index, in: tokens) ?? word(token.text, tag: tag, ctx: ctx, fallback: fallback)
             }
             sounds[index] = ps ?? ""
             ctx = Self.nextContext(ctx, ps: ps, text: token.text)
@@ -241,14 +235,19 @@ public final class MisakiG2P: @unchecked Sendable {
 
     func word(_ raw: String, tag: String?, ctx: Context, fallback: ((String) -> String?)?) -> String? {
         let text = raw.replacingOccurrences(of: "’", with: "'").precomposedStringWithCompatibilityMapping
+        if let ps = extraCapitals(text) { return ps }
         if let ps = lexiconWord(text, tag: tag, ctx: ctx) { return ps }
+        if let ps = extraWord(text) { return ps }
+        // "naïveté", "Zoë": without the accents the dictionaries may know it.
+        let plain = text.folding(options: .diacriticInsensitive, locale: nil)
+        if plain != text, let ps = lexiconWord(plain, tag: tag, ctx: ctx) ?? extraWord(plain) { return ps }
         // Hyphenated: read each part, then soften stress the way misaki does inside one word.
         if text.contains("-") {
             let parts = text.split(separator: "-").map(String.init)
             var pieces: [(text: String, ps: String)] = []
             var piecesCtx = ctx
             for part in parts.reversed() {
-                guard let ps = lexiconWord(part, tag: tag, ctx: piecesCtx) ?? fallback?(part.lowercased()) else { continue }
+                guard let ps = lexiconWord(part, tag: tag, ctx: piecesCtx) ?? extraWord(part) ?? fallback?(part.lowercased()) else { continue }
                 pieces.insert((part, ps), at: 0)
                 piecesCtx = Self.nextContext(piecesCtx, ps: ps, text: part)
             }
@@ -260,6 +259,24 @@ public final class MisakiG2P: @unchecked Sendable {
             return Self.applyStress(guess, stress)
         }
         return nil
+    }
+
+    /// A word from the extra list, also with "'s", "s'" or a plural "s" ("Kevin's", "iPhones").
+    public func extraWord(_ word: String) -> String? {
+        let w = word.lowercased()
+        if let ps = extras[w] { return ps }
+        if w.hasSuffix("'s") || w.hasSuffix("s'") { return plural(extras[String(w.dropLast(2))]) }
+        if w.count > 3, w.hasSuffix("s") { return plural(extras[String(w.dropLast())]) }
+        return nil
+    }
+
+    /// "MICROSOFT", "JPEG": words written in capitals, which would otherwise be spelled letter by letter.
+    /// Up to four letters are nearly always initials, apart from these.
+    func extraCapitals(_ word: String) -> String? {
+        guard word.count > 1, word == word.uppercased(), word != word.lowercased(), golds[word] == nil, golds[word.lowercased()] == nil,
+              word.count > 4 || ["JPEG", "JPG", "GIF", "GIFS", "WAV", "ASAP", "SQL", "JSON", "SIRI", "NIKE", "SONY", "IKEA", "UBER", "EBAY",
+                                 "PAUL", "RYAN", "MATT", "LOL", "OK", "WIFI", "MEME", "LEGO"].contains(word) else { return nil }
+        return extraWord(word)
     }
 
     static func capStress(_ word: String) -> Double? {
@@ -290,6 +307,12 @@ public final class MisakiG2P: @unchecked Sendable {
         if let ed = stemED(word, tag, stress, ctx) { return ed }
         if let ing = stemING(word, tag, stress ?? 0.5, ctx) { return ing }
         return nil
+    }
+
+    /// Whether the dictionary gives `word` its own sounds for a word class ("record": NOUN and VERB).
+    func hasReading(_ word: String, _ kind: String) -> Bool {
+        if case .byTag(let m)? = golds[word] ?? golds[word.lowercased()] { return m[kind] != nil }
+        return false
     }
 
     private func goldString(_ key: String, _ tag: String = "DEFAULT") -> String? {
@@ -445,6 +468,8 @@ public final class MisakiG2P: @unchecked Sendable {
             stem = String(word.dropLast())
         } else if word.count > 4, word.hasSuffix("ed"), !word.hasSuffix("eed"), isKnown(String(word.dropLast(2)), tag) {
             stem = String(word.dropLast(2))
+        } else if word.count > 4, word.hasSuffix("ied"), isKnown(String(word.dropLast(3)) + "y", tag) {
+            stem = String(word.dropLast(3)) + "y" // "copied"
         } else {
             return nil
         }

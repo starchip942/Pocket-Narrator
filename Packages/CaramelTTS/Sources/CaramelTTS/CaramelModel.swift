@@ -112,9 +112,12 @@ public final class CaramelModel: @unchecked Sendable {
         defer { Memory.clearCache() } // parts differ in length, so their buffers can't be used again
         let voice = voices[speaker]!
         var candidates = try withError { try generate(text, voice, tone, takes: max(1, min(4, takes)), steps: steps, seed: seed, errors: $0) }
-        // A version that never came to an end rambled on: make another one and let the two compete.
-        if !candidates.contains(where: { $0.1 }) {
-            candidates += try withError { try generate(text, voice, tone, takes: 1, steps: steps, seed: seed + 100, errors: $0) }
+        // About 1 in 30 versions rambles on or drags: make another one, at most twice, and keep the best.
+        func fine(_ take: (MLXArray, Bool)) -> Bool {
+            take.1 && CaramelVoice.isNormalPace(text, seconds: Double(take.0.dim(1)) * 0.04)
+        }
+        for again in 1...2 where !candidates.contains(where: fine) {
+            candidates += try withError { try generate(text, voice, tone, takes: 1, steps: steps, seed: seed + 100 * UInt64(again), errors: $0) }
         }
         var made: [CaramelTake] = []
         for (latents, stopped) in candidates {
@@ -123,26 +126,27 @@ public final class CaramelModel: @unchecked Sendable {
                 let audio = try vocoder.decode(latents, errors: errors), plain = latents.asType(.float32).reshaped([-1])
                 eval(plain)
                 try errors.check()
-                made.append(CaramelTake(latents: plain.asArray(Float.self), audio: audio, stopped: stopped))
+                made.append(CaramelTake(latents: plain.asArray(Float.self), audio: audio, stopped: stopped && fine((latents, stopped))))
             }
         }
         guard let best = try CaramelTake.best(of: made, timbre: voice.timbre), !best.audio.isEmpty else { throw CaramelError.noAudio }
         return VoiceMastering.master(best.audio)
     }
 
-    /// Guidance: how strongly each flow step follows the text. The first step is skipped, as in the original.
+    /// How random each version is (1 in the original), and how strongly each flow step follows the text (1.25 rising to
+    /// 1.8 in the original). With the original's values about 1 version in 10 came out slurred, creaky or with an odd
+    /// melody; with these, none of 48 did (docs/PRO-MODELS.md). Less randomness than 0.85 makes it drag.
+    static let randomness: Float = 0.9
+    static let guidance = 2.0
+
+    /// The time steps and guidance of the flow model. The first step is skipped, as in the original.
     static func schedule(steps: Int) -> (times: [Double], weights: [Double], first: Int) {
         let times = (0...steps).map { i -> Double in
             let t = 1 - Double(i) / Double(steps)
             return t + (Foundation.cos(.pi / 2 * t) - 1 + t)
         }
         let first = max(1, Int(Double(steps + 1) * 0.04))
-        let weights = (0..<steps).map { i -> Double in
-            guard i >= first else { return 0 }
-            let u = Double(i - first) / Double(max(1, steps - first - 1))
-            return 1.25 + 0.55 * (1 - Foundation.cos(.pi * u)) / 2
-        }
-        return (times, weights, first)
+        return (times, (0..<steps).map { $0 < first ? 0 : guidance }, first)
     }
 
     private func timeEmbedding(_ t: Double) -> MLXArray {
@@ -204,7 +208,7 @@ public final class CaramelModel: @unchecked Sendable {
         let ids = tokenizer.encode(CaramelVoice.prompt(text, tone: tone)) + [CaramelTokenizer.audioStart]
         let voiceLength = voice.baseKeys.dim(3), prefix = voiceLength + ids.count
         // At most six steps per token: a reading that goes on longer has lost its way.
-        var most = min(4_096, 6 * (ids.count - 1) + 10), length = 512
+        var most = min(4_096, 6 * (ids.count - 1) + 10, CaramelVoice.mostSteps(for: text)), length = 512
         while length < prefix + most + 4 { length *= 2 }
         length = min(length, config.max_length)
         guard prefix + 8 < length else { throw CaramelError.noAudio }
@@ -224,7 +228,7 @@ public final class CaramelModel: @unchecked Sendable {
         var before = MLXArray.zeros([takes, p, dim], dtype: .bfloat16)
         let noise = concatenated((0..<takes).map { take -> MLXArray in
             MLXRandom.seed(seed + UInt64(take))
-            return MLXRandom.normal([most, 1, p, dim], dtype: .bfloat16)
+            return MLXRandom.normal([most, 1, p, dim], dtype: .bfloat16) * MLXArray(Self.randomness).asType(.bfloat16)
         }, axis: 1)
 
         let plan = Self.schedule(steps: steps)

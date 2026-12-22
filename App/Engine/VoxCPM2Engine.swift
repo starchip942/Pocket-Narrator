@@ -1,5 +1,5 @@
 // VoxCPM2 engine (Pro, 48 kHz) on MLX, through soniqo/speech-swift's VoxCPM2TTS module (Apache-2.0).
-// Runs on the Apple GPU of iPhones, iPads and Macs with enough memory (iOS 18+). Weights (Apache-2.0):
+// Runs on the Apple GPU of iPhones and iPads with enough memory (iOS 18+). Weights (Apache-2.0):
 // aufklarer/VoxCPM2-MLX-int8 (8-bit) and aufklarer/VoxCPM2-MLX-bf16 (FP16), pinned in RemoteFiles.swift.
 #if canImport(VoxCPM2TTS)
 import Foundation
@@ -73,7 +73,7 @@ final class VoxCPM2Engine: SpeechEngine, @unchecked Sendable {
                 seed: Self.seed(for: voice)
             )
             guard !audio.isEmpty else { throw EngineError.generationFailed }
-            return audio
+            return VoiceMastering.master(audio)
         }
         let voiceID = VoiceCatalog.voxcpm2.contains { $0.id == voice } ? voice : defaultVoiceID
         let reference = try reference(for: voiceID)
@@ -86,7 +86,8 @@ final class VoxCPM2Engine: SpeechEngine, @unchecked Sendable {
             seed: Self.seed(for: voiceID)
         )
         guard !audio.isEmpty else { throw EngineError.generationFailed }
-        return audio
+        // The model speaks very quietly, and these voices have sharp s sounds.
+        return VoiceMastering.master(audio, treble: -6)
     }
 
     /// A recording from "Your voices" (16 kHz) and what was said in it. Nil when the voice is gone.

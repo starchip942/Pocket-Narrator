@@ -43,3 +43,27 @@ again and costs nothing in the score.
 same space as before. Speed on an iPhone isn't measured yet; the work is small next to Kokoro's own.
 
 NISQA is a prediction, not listeners. The owner compared all three by ear on Dec 22, 2026 and chose LavaSR.
+
+
+## Pauses and passes (Dec 22, 2026)
+
+Reported: "12 pm" sounded wrong and some words were cut. The model gives the length of every sound, so each added pause
+could be checked against the word it landed in (6 texts, 4 voices):
+
+- sherpa-onnx's `silence_scale` is 0.2 by default: every silence over 0.2 s is cut to a fifth, about 1.1 s per reading.
+- The old PauseShaper put 63 pauses back; **26 were inside a word or phrase**, up to 0.41 s, often in "twelve p.m.",
+  "at five", "picked up". A p, t or k is as quiet as a comma.
+
+Ways of running it, 17 texts, 3 voices (NISQA-TTS and UTMOS predict how natural speech sounds, 1 to 5):
+
+| | Adam | Heart | Michael |
+|---|---|---|---|
+| Before | 4.22 / 4.13 | 4.18 / 4.35 | 4.38 / 3.86 |
+| One pass per sentence, joined raw (kokoroweb.app) | 4.20 / 4.14 | 4.17 / 4.31 | 4.33 / 3.91 |
+| Whole part, natural pauses | 4.38 / 4.25 | 4.26 / 4.39 | 4.38 / 3.99 |
+| **Sentences in small groups, natural pauses (now)** | 4.33 / 4.25 | 4.24 / 4.40 | 4.45 / 3.97 |
+
+kokoroweb.app runs the same model on the GPU in FP32. Its advantage was only that it leaves the audio alone.
+Whisper large-v3-turbo hears every time, date and price in the test texts correctly.
+
+Tried and dropped: style vectors meant for longer texts on very short lines ("Hello."): no better.

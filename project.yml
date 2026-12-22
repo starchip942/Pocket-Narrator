@@ -7,7 +7,6 @@ options:
   bundleIdPrefix: com.metesahin
   deploymentTarget:
     iOS: "26.0"     # Kokoro comes in Apple-hosted asset packs (Background Assets, iOS 26)
-    macOS: "26.0"   # ZONOS's engine package needs macOS 26; MLX needs Apple silicon anyway
   createIntermediateGroups: true
 
 settings:
@@ -52,8 +51,6 @@ targets:
       - path: App
         excludes:
           - PrivacyInfo.xcprivacy
-          - Info-macOS.plist
-          - PocketNarratorMac.entitlements
       # Apple's privacy manifest (required-reason APIs), always copied into the app.
       - path: App/PrivacyInfo.xcprivacy
         buildPhase: resources
@@ -68,6 +65,10 @@ targets:
         buildPhase: resources
       # Reference clips the VoxCPM2 voices are cloned from (VoiceCatalog.voxcpm2).
       - path: Resources/VoiceRefs
+        type: folder
+        buildPhase: resources
+      # Kokoro sounds for everyday names and words its own dictionaries lack (scripts/make_extra_words.py).
+      - path: Resources/Words
         type: folder
         buildPhase: resources
     dependencies:
@@ -127,7 +128,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.metesahin.pocketnarrator
         TARGETED_DEVICE_FAMILY: "1,2"
-        # The Mac gets the native app (PocketNarratorMac below), not the iPad app on a Mac.
+        # iPhone and iPad only: no Mac version of any kind.
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
         SUPPORTS_MACCATALYST: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -138,85 +139,13 @@ targets:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) $(PN_FLAGS)
         DEVELOPMENT_TEAM: "C295W4CBW6"
 
-  # Native Mac app: the same SwiftUI code (iOS-only bits are behind #if os(iOS)), a sidebar instead of the tab bar,
-  # exports straight to Downloads, no ads. Same bundle ID as the iOS app, so it's one App Store listing and one
-  # Pro subscription across iPhone, iPad and Mac (Universal Purchase).
-  PocketNarratorMac:
-    type: application
-    platform: macOS
-    sources:
-      - path: App
-        excludes:
-          - PrivacyInfo.xcprivacy
-          - OfflineVoices.entitlements
-          - PocketNarratorMac.entitlements
-          - Info.plist
-      - path: App/PrivacyInfo.xcprivacy
-        buildPhase: resources
-      - path: BundledModels
-        type: folder
-        optional: true
-        buildPhase: resources
-      - path: Resources/Samples
-        type: folder
-        buildPhase: resources
-      - path: Resources/VoiceRefs
-        type: folder
-        buildPhase: resources
-    dependencies:
-      - target: AssetDownloaderMac
-        embed: true
-      - package: TTSCore
-      - package: speech-swift
-        product: KokoroTTS
-      - package: speech-swift
-        product: VoxCPM2TTS
-      - package: CaramelTTS
-      - package: sherpa-onnx
-        product: sherpa-onnx
-      - package: LAME
-        product: LAME
-    postBuildScripts:
-      - name: Fix embedded frameworks' minimum OS version
-        script: '"${SRCROOT}/scripts/fix_framework_min_os.sh"'
-        basedOnDependencyAnalysis: false
-    info:
-      path: App/Info-macOS.plist
-      properties:
-        CFBundleDisplayName: Pocket Narrator
-        CFBundleName: Pocket Narrator
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        LSApplicationCategoryType: public.app-category.productivity
-        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
-        ITSAppUsesNonExemptEncryption: false
-        # Kokoro's versions are Apple-hosted asset packs; FP16 installs with the app (scripts/make_asset_packs.py).
-        BAAppGroupID: group.com.metesahin.pocketnarrator
-        BAHasManagedAssetPacks: true
-        BAUsesAppleHosting: true
-        NSMicrophoneUsageDescription: "To make a voice from your recording. The recording stays on this device."
-        NSSpeechRecognitionUsageDescription: "To write down the words in your voice recording, on this device, so the copied voice sounds closer to you."
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.metesahin.pocketnarrator
-        PRODUCT_NAME: Pocket Narrator
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        CODE_SIGN_STYLE: Automatic
-        CODE_SIGN_ENTITLEMENTS: App/PocketNarratorMac.entitlements
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) $(PN_FLAGS)
-        ENABLE_HARDENED_RUNTIME: YES
-        # Apple silicon only: MLX needs it, and Kokoro's code uses Float16, which Intel Macs can't compile.
-        ARCHS: arm64
-        DEVELOPMENT_TEAM: "C295W4CBW6"
-
-
-  # Downloads Kokoro's asset packs in the background (Background Assets, Apple-hosted). Same bundle ID on both platforms.
+  # Downloads Kokoro's asset packs in the background (Background Assets, Apple-hosted).
   AssetDownloader:
     type: extensionkit-extension
     platform: iOS
     sources:
       - path: Extensions/AssetDownloader
-        excludes: ["*.entitlements", "Info-macOS.plist"]
+        excludes: ["*.entitlements"]
     info:
       path: Extensions/AssetDownloader/Info.plist
       properties:
@@ -234,30 +163,6 @@ targets:
         DEVELOPMENT_TEAM: "C295W4CBW6"
         TARGETED_DEVICE_FAMILY: "1,2"
 
-  AssetDownloaderMac:
-    type: extensionkit-extension
-    platform: macOS
-    sources:
-      - path: Extensions/AssetDownloader
-        excludes: ["*.entitlements", "Info.plist"]
-    info:
-      path: Extensions/AssetDownloader/Info-macOS.plist
-      properties:
-        CFBundleDisplayName: Pocket Narrator Downloader
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        EXAppExtensionAttributes:
-          EXExtensionPointIdentifier: com.apple.background-asset-downloader-extension
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.metesahin.pocketnarrator.AssetDownloader
-        PRODUCT_NAME: AssetDownloader
-        CODE_SIGN_STYLE: Automatic
-        CODE_SIGN_ENTITLEMENTS: Extensions/AssetDownloader/AssetDownloaderMac.entitlements
-        ENABLE_HARDENED_RUNTIME: YES
-        ARCHS: arm64
-        DEVELOPMENT_TEAM: "C295W4CBW6"
-
 schemes:
   OfflineVoices:
     build:
@@ -266,15 +171,6 @@ schemes:
     run:
       config: Debug
       # Lets the Pro subscription (7-day free trial, then $4.99 a month) be tested in the simulator with no App Store account.
-      storeKitConfiguration: StoreKit/Products.storekit
-    archive:
-      config: Release
-  PocketNarratorMac:
-    build:
-      targets:
-        PocketNarratorMac: all
-    run:
-      config: Debug
       storeKitConfiguration: StoreKit/Products.storekit
     archive:
       config: Release

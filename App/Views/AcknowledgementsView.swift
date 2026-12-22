@@ -18,6 +18,8 @@ struct AcknowledgementsView: View {
              url: "https://huggingface.co/aufklarer/Kokoro-82M-CoreML"),
         Item(name: "LavaSR", use: "Adds the high sounds Kokoro lacks, by Yatharth Sharma. Runs on our own Swift version of its code",
              license: "Apache-2.0", url: "https://github.com/ysharma3501/LavaSR"),
+        Item(name: "CMU Pronouncing Dictionary", use: "Sounds for everyday names and words, by Carnegie Mellon University. Copyright (C) 1993-2015 Carnegie Mellon University",
+             license: "BSD-2-Clause", url: "https://github.com/cmusphinx/cmudict"),
         Item(name: "speech-swift", use: "Kokoro's word guesser and the VoxCPM2 engine, by soniqo", license: "Apache-2.0",
              url: "https://github.com/soniqo/speech-swift"),
         Item(name: "swift-transformers", use: "Model file helpers, by Hugging Face", license: "Apache-2.0",

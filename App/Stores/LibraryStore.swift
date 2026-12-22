@@ -128,7 +128,6 @@ final class ClipPlayer: NSObject, AVAudioPlayerDelegate {
 
     override init() {
         super.init()
-        #if os(iOS)
         let center = NotificationCenter.default
         center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
@@ -144,10 +143,8 @@ final class ClipPlayer: NSObject, AVAudioPlayerDelegate {
                 self.togglePause()
             }
         }
-        #endif
     }
 
-    #if os(iOS)
     private func interruption(began: Bool, options: UInt) {
         guard let player else { return }
         if began {
@@ -163,17 +160,14 @@ final class ClipPlayer: NSObject, AVAudioPlayerDelegate {
         }
         updateLockScreen()
     }
-    #endif
 
     /// `title`/`artist`: show it on the lock screen (Library recordings). Samples pass nothing.
     func toggle(_ url: URL, title: String? = nil, artist: String? = nil) {
         if playingURL == url { stop(); return }
         stop()
         do {
-            #if os(iOS)
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
             try AVAudioSession.sharedInstance().setActive(true)
-            #endif
             let p = try AVAudioPlayer(contentsOf: url)
             p.delegate = self
             guard p.play() else { return }
@@ -191,9 +185,7 @@ final class ClipPlayer: NSObject, AVAudioPlayerDelegate {
         guard let player else { return }
         interrupted = false
         if isPaused {
-            #if os(iOS)
             try? AVAudioSession.sharedInstance().setActive(true)
-            #endif
             isPaused = !player.play() // can't during a phone call
         } else {
             player.pause()
@@ -214,10 +206,8 @@ final class ClipPlayer: NSObject, AVAudioPlayerDelegate {
         isPaused = false
         lockScreen = nil
         NowPlaying.shared.clear(owner: self)
-        #if os(iOS)
         // Hands the audio back, so music that was interrupted can carry on.
         if !sessionInUse() { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
-        #endif
     }
 
     private func updateLockScreen() {

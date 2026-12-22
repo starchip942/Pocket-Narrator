@@ -5,7 +5,7 @@ import Foundation
 enum Draft {
     /// Longer texts aren't kept: opening the app with one could freeze it, every time.
     nonisolated static let maxBytes = 8_000_000
-    /// The latest text, for a screen that's rebuilt before the file is written (the Mac's sidebar).
+    /// The latest text, for a screen that's rebuilt before the file is written.
     private static var latest: String?
 
     static func load() -> String {

@@ -2,6 +2,34 @@ import XCTest
 @testable import TTSCore
 
 final class CaramelTests: XCTestCase {
+    func testMasteringLiftsAQuietVoiceAndSoftensTreble() {
+        func tone(_ f: Double) -> [Float] { (0..<96_000).map { Float(0.01 * sin(2 * .pi * f * Double($0) / 48_000)) } }
+        let mixed = zip(tone(400), tone(9_000)).map { $0 + $1 }
+        func level(_ x: [Float], _ f: Double) -> Double {
+            var re = 0.0, im = 0.0
+            for (i, v) in x.enumerated() { re += Double(v) * cos(2 * .pi * f * Double(i) / 48_000); im += Double(v) * sin(2 * .pi * f * Double(i) / 48_000) }
+            return 20 * log10((re * re + im * im).squareRoot())
+        }
+        let plain = VoiceMastering.master(mixed), soft = VoiceMastering.master(mixed, treble: -6)
+        XCTAssertGreaterThan(level(plain, 400) - level(mixed, 400), 10)
+        XCTAssertEqual((level(soft, 9_000) - level(soft, 400)) - (level(plain, 9_000) - level(plain, 400)), -6, accuracy: 0.4)
+    }
+
+    func testStuckVersionsAreNoticed() {
+        let text = String(repeating: "word ", count: 20)
+        XCTAssertTrue(CaramelVoice.isNormalPace(text, seconds: 6))
+        XCTAssertFalse(CaramelVoice.isNormalPace(text, seconds: 14))
+        XCTAssertFalse(CaramelVoice.isNormalPace(text, seconds: 2))
+        XCTAssertTrue(CaramelVoice.isNormalPace("Hello.", seconds: 2))
+        XCTAssertEqual(CaramelVoice.mostSteps(for: text), 108) // 17 seconds
+    }
+
+    func testTheModelAlwaysGetsAnEnding() {
+        XCTAssertEqual(CaramelVoice.prompt("Chapter one", tone: .normal), "Chapter one.")
+        XCTAssertEqual(CaramelVoice.prompt("Ready?", tone: .normal), "Ready?")
+        XCTAssertEqual(CaramelVoice.prompt("He said \"go.\"", tone: .normal), "He said \"go.\"")
+    }
+
     func testVoiceIDs() {
         XCTAssertEqual(CaramelVoice.id(.female, .normal), "female")
         XCTAssertEqual(CaramelVoice.id(.male, .happy), "male-happy")
@@ -18,10 +46,10 @@ final class CaramelTests: XCTestCase {
 
     func testBracketsAtTheStartAreReadNotTakenAsAnInstruction() {
         XCTAssertEqual(CaramelVoice.prompt("Hello.", tone: .normal), "Hello.")
-        XCTAssertEqual(CaramelVoice.prompt("Hello.", tone: .happy), "(warm, smiling, cheerful tone)Hello.")
+        XCTAssertEqual(CaramelVoice.prompt("Hello.", tone: .happy), "(happy, speaking clearly)Hello.")
         XCTAssertEqual(CaramelVoice.prompt("(Quietly) he left.", tone: .normal), "Quietly, he left.")
         XCTAssertEqual(CaramelVoice.prompt("(See page 4).", tone: .normal), "See page 4.")
-        XCTAssertEqual(CaramelVoice.prompt("(never closed", tone: .normal), "never closed")
+        XCTAssertEqual(CaramelVoice.prompt("(never closed", tone: .normal), "never closed.")
         XCTAssertEqual(CaramelVoice.prompt("He left (quietly).", tone: .normal), "He left (quietly).")
     }
 

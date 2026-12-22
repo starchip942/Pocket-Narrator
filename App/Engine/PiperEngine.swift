@@ -82,7 +82,8 @@ final class PiperEngine: SpeechEngine, @unchecked Sendable {
         let vits = sherpaOnnxOfflineTtsVitsModelConfig(model: modelURL.path, lexicon: lexiconURL.path, tokens: tokensURL.path)
         let threads = max(1, min(4, ProcessInfo.processInfo.activeProcessorCount - 2))
         let modelConfig = sherpaOnnxOfflineTtsModelConfig(vits: vits, numThreads: threads)
-        var config = sherpaOnnxOfflineTtsConfig(model: modelConfig)
+        // silenceScale 1 keeps the voice's own pauses (the default cuts them to a fifth).
+        var config = sherpaOnnxOfflineTtsConfig(model: modelConfig, silenceScale: 1)
         let wrapper = SherpaOnnxOfflineTtsWrapper(config: &config)
         guard wrapper.tts != nil else { throw EngineError.missingFiles }
         return wrapper
@@ -142,7 +143,8 @@ final class PiperEngine: SpeechEngine, @unchecked Sendable {
     func synthesize(_ text: String, voice: String, speed: Float) throws -> [Float] {
         guard let tts else { throw EngineError.notLoaded }
         let speaker = min(max(0, Int(voice) ?? 0), max(0, Int(tts.numSpeakers) - 1))
-        let samples = tts.generate(text: text, sid: speaker, speed: speed).samples
+        let config = SherpaOnnxGenerationConfigSwift(silenceScale: 1, speed: speed, sid: speaker)
+        let samples = tts.generateWithConfig(text: text, config: config, callback: nil, arg: nil).samples
         if samples.isEmpty, text.contains(where: \.isLetter) { throw EngineError.generationFailed }
         return samples
     }

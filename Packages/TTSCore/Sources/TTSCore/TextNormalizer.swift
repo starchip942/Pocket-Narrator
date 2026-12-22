@@ -5,14 +5,20 @@ import Foundation
 /// before it's split into parts; the Library keeps the original text.
 public enum TextNormalizer {
     public static func normalize(_ text: String) -> String {
-        var s = asciiDigits(text)
+        var s = cleanMarkup(asciiDigits(text))
+        s = replaceShorthand(s)
+        s = replaceNamesAndPlaces(s)
         s = replaceAbbreviations(s)
+        s = replaceRomanNumerals(s)
         s = replaceAddresses(s)
+        s = replaceMath(s)
+        s = replaceLabels(s)
+        s = replaceDates(s)
         s = replacePhoneNumbersAndDates(s)
         s = replaceRangesAndFractions(s)
         s = replaceMoney(s)
         s = replace(s, #"(?<![\w.])-(?=\d|\.\d)"#) { _ in "minus " }
-        s = replaceTimes(s)
+        s = replaceTimeZones(replaceTimes(s))
         s = replaceUnits(s)
         s = replace(s, #"\b(\d+)(st|nd|rd|th)\b"#) { m in
             if let n = Int(m[1]!) { return ordinalWords(n) }
@@ -69,10 +75,10 @@ public enum TextNormalizer {
         var s = replace(text, #"(?<![\w+])\+(\d{1,3}(?:[ .-]?\(?\d{2,4}\)?){2,5})(?![\w-])"#) { m in
             "plus " + groups(m[1]!.split(whereSeparator: { !$0.isNumber }).map(String.init))
         }
-        s = replace(s, #"(?<![\w.,$£€-])(?:(\d)[-. ])?(?:\((\d{3})\)\s?|(\d{3})[-. ])(\d{3})[-. ](\d{4})(?![\w-]|[.,]\d)"#) { m in
+        s = replace(s, #"(?<![\w.,$£€₺¥₹₩-])(?:(\d)[-. ])?(?:\((\d{3})\)\s?|(\d{3})[-. ])(\d{3})[-. ](\d{4})(?![\w-]|[.,]\d)"#) { m in
             groups([m[1], m[2] ?? m[3], m[4], m[5]])
         }
-        s = replace(s, #"(?<![\w.,$£€/-])(\d{3})-(\d{4})(?![\w/-]|[.,]\d)"#) { m in
+        s = replace(s, #"(?<![\w.,$£€₺¥₹₩/-])(\d{3})-(\d{4})(?![\w/-]|[.,]\d)"#) { m in
             // "500-1000 words" is a range; "555-1234" is a phone number.
             m[1]!.hasSuffix("0") && m[2]!.hasSuffix("0") ? m[0]! : groups([m[1], m[2]])
         }
@@ -131,9 +137,9 @@ public enum TextNormalizer {
         }
         // "9am-5pm", "9:30–10:30", then plain numbers: "3–7", "10-15 minutes", "1990-2000". Not "1-2-3".
         s = replace(s, #"(?<=\d0)(s)[-–—](?=\d)"#) { _ in "s to " } // "1920s-1930s"
-        s = replace(s, #"(?<=\d)(\s?(?:[AaPp]\.?[Mm]\.?|%))\s?[-–—]\s?(?=[$£€]?\d)"#) { m in m[1]! + " to " }
+        s = replace(s, #"(?<=\d)(\s?(?:[AaPp]\.?[Mm]\.?|%))\s?[-–—]\s?(?=[$£€₺¥₹₩]?\d)"#) { m in m[1]! + " to " }
         s = replace(s, #"(\b\d{1,2}:\d{2})\s?[-–—]\s?(?=\d{1,2}(?::\d{2}|\s?[AaPp]\.?[Mm]))"#) { m in m[1]! + " to " }
-        s = replace(s, #"(?<![\w/:–—-]|\d[.,])(\d+(?:[.,]\d+)*[KkMB]?)(?:-|\s?[–—]\s?)(?=[$£€]?\d+(?:[.,]\d+)*(?![\d/:]|[-–—]\d))"#) { m in
+        s = replace(s, #"(?<![\w/:–—-]|\d[.,])(\d+(?:[.,]\d+)*[KkMB]?)(?:-|\s?[–—]\s?)(?=[$£€₺¥₹₩]?\d+(?:[.,]\d+)*(?![\d/:]|[-–—]\d))"#) { m in
             m[1]! + " to "
         }
         return s
@@ -144,22 +150,37 @@ public enum TextNormalizer {
     private static let scaleNames = ["k": "thousand", "K": "thousand", "m": "million", "M": "million", "b": "billion",
                                      "B": "billion", "bn": "billion", "Bn": "billion", "BN": "billion", "tn": "trillion", "T": "trillion"]
 
+    private static let currencies = ["$": ("dollar", "dollars"), "£": ("pound", "pounds"), "€": ("euro", "euros"), "₺": ("lira", "lira"),
+                                     "¥": ("yen", "yen"), "₹": ("rupee", "rupees"), "₩": ("won", "won")]
+    private static let coins = ["£": ("penny", "pence"), "₺": ("kurush", "kurush"), "₹": ("paisa", "paise")]
+
     private static func replaceMoney(_ text: String) -> String {
+        // "US$40", "40 USD", "189,99 TL" (a decimal comma), "€1.299,99", "5¢".
+        var s = replace(text, #"\b(?:USD?|CAD?|AUD?|NZD?|HKD?)\$(?=\d)"#) { _ in "$" }
+        s = replace(s, #"(?<![\w.,])(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})\s?(TL|TRY|₺|€|EUR)(?!\w)"#) { m in
+            m[1]!.replacingOccurrences(of: ".", with: "") + "." + m[2]! + " " + m[3]!
+        }
+        s = replace(s, #"([₺€])\s?(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})(?!\d)"#) { m in m[1]! + m[2]!.replacingOccurrences(of: ".", with: "") + "." + m[3]! }
+        let codes = ["TL": "₺", "TRY": "₺", "USD": "$", "EUR": "€", "GBP": "£", "JPY": "¥", "INR": "₹"]
+        s = replace(s, #"(?<![\w.,$£€₺¥₹₩])(\d+(?:[.,]\d+)*)\s?(TL|TRY|USD|EUR|GBP|JPY|INR)\b"#) { m in codes[m[2]!]! + m[1]! }
+        s = replace(s, #"\b(TRY|USD|EUR|GBP|JPY|INR)\s?(?=\d)"#) { m in codes[m[1]!]! }
+        s = replace(s, #"(?<![\w.,])(\d+)\s?¢"#) { m in "\(words(Int(m[1]!) ?? 0)) \(m[1] == "1" ? "cent" : "cents")" }
         // "50 €", "50€" → "€50".
-        var s = replace(text, #"(?<![\w.,$£€])(\d+(?:[.,]\d+)*)\s?([€£])(?!\s?\d)"#) { m in m[2]! + m[1]! }
-        s = replace(s, #"(?<![\w])(-)?([$£€])\s?(-)?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?:\s?(thousand|million|billion|trillion)\b|(bn|Bn|BN|tn|[kKmMbBT])\b)?"#) { m in
+        s = replace(s, #"(?<![\w.,$£€₺¥₹₩])(\d+(?:[.,]\d+)*)\s?([€£₺¥₹₩])(?!\s?\d)"#) { m in m[2]! + m[1]! }
+        s = replace(s, #"(?<![\w])(-)?([$£€₺¥₹₩])\s?(-)?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?:\s?(thousand|million|billion|trillion)\b|(bn|Bn|BN|tn|[kKmMbBT])\b)?"#) { m in
             let minus = m[1] != nil || m[3] != nil ? "minus " : ""
             let symbol = m[2]!, whole = digits(m[4]!), decimals = m[5]
             // Too long for a number: read it digit by digit.
             let wholeWords = whole.map(words) ?? digitWords(m[4]!)
-            let unit: (String, String) = symbol == "£" ? ("pound", "pounds") : symbol == "€" ? ("euro", "euros") : ("dollar", "dollars")
+            let unit = currencies[symbol] ?? ("dollar", "dollars")
+            let coin = coins[symbol] ?? ("cent", "cents")
             if let scale = m[6] ?? m[7].flatMap({ scaleNames[$0] }) {
                 // "$2.5 million", "$2.5M" → "two point five million dollars"
                 return "\(minus)\(wholeWords)\(decimals.map { " point " + digitWords($0) } ?? "") \(scale) \(unit.1)"
             }
             if let decimals, decimals.count > 2 { return "\(minus)\(wholeWords) point \(digitWords(decimals)) \(unit.1)" }
             let cents = decimals.flatMap { Int($0.count == 1 ? $0 + "0" : $0) } ?? 0
-            let centWords = "\(words(cents)) \(symbol == "£" ? (cents == 1 ? "penny" : "pence") : (cents == 1 ? "cent" : "cents"))"
+            let centWords = "\(words(cents)) \(cents == 1 ? coin.0 : coin.1)"
             if whole == 0, cents > 0 { return minus + centWords }
             return "\(minus)\(wholeWords) \(whole == 1 ? unit.0 : unit.1)" + (cents > 0 ? " and " + centWords : "")
         }
@@ -202,11 +223,24 @@ public enum TextNormalizer {
         "MB": ("megabyte", "megabytes"), "GB": ("gigabyte", "gigabytes"), "TB": ("terabyte", "terabytes"),
         "hr": ("hour", "hours"), "hrs": ("hour", "hours"), "min": ("minute", "minutes"), "mins": ("minute", "minutes"),
         "sec": ("second", "seconds"), "secs": ("second", "seconds"), "kcal": ("kilocalorie", "kilocalories"),
+        "tbsp": ("tablespoon", "tablespoons"), "tsp": ("teaspoon", "teaspoons"), "fps": ("frame per second", "frames per second"),
+        "FPS": ("frame per second", "frames per second"), "Mbps": ("megabit per second", "megabits per second"),
+        "Gbps": ("gigabit per second", "gigabits per second"), "MB/s": ("megabyte per second", "megabytes per second"),
+        "GB/s": ("gigabyte per second", "gigabytes per second"), "m/s": ("meter per second", "meters per second"),
+        "kW": ("kilowatt", "kilowatts"), "kWh": ("kilowatt hour", "kilowatt hours"), "mAh": ("milliamp hour", "milliamp hours"),
+        "TWh": ("terawatt hour", "terawatt hours"), "MW": ("megawatt", "megawatts"), "GW": ("gigawatt", "gigawatts"),
+        "dB": ("decibel", "decibels"), "ms": ("millisecond", "milliseconds"), "μm": ("micrometer", "micrometers"),
+        "µm": ("micrometer", "micrometers"), "nm": ("nanometer", "nanometers"), "yrs": ("year", "years"), "yr": ("year", "years"),
+        "wks": ("week", "weeks"), "wk": ("week", "weeks"), "yds": ("yard", "yards"), "yd": ("yard", "yards"), "mi": ("mile", "miles"),
+        "psi": ("P.S.I", "P.S.I"), "rpm": ("R.P.M", "R.P.M"), "RPM": ("R.P.M", "R.P.M"), "mpg": ("mile per gallon", "miles per gallon"),
+        "gal": ("gallon", "gallons"), "qt": ("quart", "quarts"), "pt": ("point", "points"), "pts": ("point", "points"),
+        "hp": ("horsepower", "horsepower"), "sq ft": ("square foot", "square feet"), "sq. ft.": ("square foot", "square feet"),
+        "fl oz": ("fluid ounce", "fluid ounces"), "m": ("meter", "meters"), "g": ("gram", "grams"),
         "°C": ("degree Celsius", "degrees Celsius"), "°F": ("degree Fahrenheit", "degrees Fahrenheit"), "°": ("degree", "degrees"),
     ]
     /// These are also words or names when they stand alone, so only right against the number ("5m", not "5 m").
     private static let attachedUnits: [String: (String, String)] = [
-        "m": ("meter", "meters"), "g": ("gram", "grams"), "h": ("hour", "hours"),
+        "h": ("hour", "hours"), "W": ("watt", "watts"), "V": ("volt", "volts"), "L": ("liter", "liters"),
         "k": ("thousand", "thousand"), "K": ("thousand", "thousand"), "M": ("million", "million"), "B": ("billion", "billion"),
     ]
 
@@ -216,10 +250,16 @@ public enum TextNormalizer {
             d.keys.sorted { ($0.count, $0) > ($1.count, $1) }.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|")
         }
         var s = replace(text, #"(?<![\w.])([3-8])['’]\s?(\d{1,2})(?:["”]|(?!\w))"#) { m in "\(m[1]!) foot \(m[2]!)" } // 5'10"
+        // "6 ft 2 in", "6ft2".
+        s = replace(s, #"(?<![\w.,])(\d)\s?ft\.?\s?(\d{1,2})(?:\s?in\b\.?|(?!\w))"#) { m in "\(words(Int(m[1]!)!)) foot \(words(Int(m[2]!)!))" }
+        // "5m views" is five million; "5m" alone is five meters.
+        s = replace(s, #"(?<=\d)m(?=\s+(?:views|people|users|followers|subscribers|subs|downloads|dollars|copies|customers|players|streams|plays|likes|fans|jobs|homes|members|viewers|visitors|units)\b)"#) { _ in "M" }
+        // "6-8 hrs", "5-min break".
+        s = replace(s, #"(?<=\d)-(?=(?:min|sec|hr|lb|kg|km|cm|mm|ft|mph|oz|GB|TB|MB|yr|m)\b)"#) { _ in " " }
         s = replace(s, #"(?<=\d)\s?[x×]\s?(?=\d)"#) { _ in " by " } // 1920x1080
         s = replace(s, #"(?<=\d)x\b"#) { _ in " times" } // 3x faster
         s = replace(s, number + #"\s?%"#) { m in "\(numberWords(m[1]!)) percent" }
-        s = replace(s, number + #"\s?("# + alternatives(units) + #")(?![\w/])"#) { m in
+        s = replace(s, number + #"\s?("# + alternatives(units) + #")(?![\w/])(?:\.(?=\s+[a-z0-9(]))?"#) { m in
             let unit = units[m[2]!]!
             return "\(numberWords(m[1]!)) \(m[1]! == "1" ? unit.0 : unit.1)"
         }
@@ -272,7 +312,7 @@ public enum TextNormalizer {
         s = replace(s, #"\bSt\.(?=\s+[A-Z])"#) { _ in "Saint" }
         s = replace(s, #"\bSt\.(\s*$|\s*\n)?"#) { m in m[1].map { "Street." + $0 } ?? "Street" }
         s = replace(s, #"\bNo\.\s?(?=\d)|(?<![\w&])#(?=\d)"#) { _ in "number " }
-        s = replace(s, #"(?<![\w~])~\s?(?=[$£€]?\d)"#) { _ in "about " }
+        s = replace(s, #"(?<![\w~])~\s?(?=[$£€₺¥₹₩]?\d)"#) { _ in "about " }
         for (pattern, long) in phrases {
             // A short form that ends the sentence keeps the full stop.
             s = replace(s, pattern + #"(?=(\s+[A-Z]|\s*$)?)"#, options: long == "et cetera" ? [] : [.caseInsensitive]) { m in
@@ -378,7 +418,7 @@ public enum TextNormalizer {
     // MARK: Regex helper
 
     /// Replaces every match; `transform` gets the capture groups (index 0 is the whole match, nil if unmatched).
-    private static func replace(_ text: String, _ pattern: String, options: NSRegularExpression.Options = [],
+    static func replace(_ text: String, _ pattern: String, options: NSRegularExpression.Options = [],
                                 _ transform: ([String?]) -> String) -> String {
         guard let regex = try? NSRegularExpression(pattern: pattern, options: options) else { return text }
         let ns = text as NSString

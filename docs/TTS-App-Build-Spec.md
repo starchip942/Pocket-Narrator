@@ -16,7 +16,7 @@ Selling points (use them in the store listing and onboarding):
 - **Works offline.**
 - **Private.** Text never leaves the device.
 
-Phase 1 is local-only. No cloud voices, no API, no Mac app (those are later phases, see §13).
+Phase 1 is local-only. No cloud voices, no API (those are later phases, see §13). iPhone and iPad only: no Mac app.
 
 ---
 
@@ -26,7 +26,7 @@ Phase 1 is local-only. No cloud voices, no API, no Mac app (those are later phas
 |---|---|---|---|---|---|
 | **Free** | Kokoro-82M (`hexgrad/Kokoro-82M`) | Apache-2.0 | 24 kHz | Free | **Must support iPhone 11 and later** |
 | **Paid** | ZONOS3-Mini (`Zyphra/ZONOS3-Mini`) | Apache-2.0 (weights) | 44.1 kHz | **Pro unlock** | Mid-range and newer (gate by RAM, see §4) |
-| **Paid** | VoxCPM2 (`openbmb/VoxCPM2`, ~2B) | Apache-2.0 | 48 kHz | **Pro unlock** | Devices with 8 GB of memory or more (8-bit), 12 GB or a Mac (FP16). **No FP32 option** (too large) |
+| **Paid** | VoxCPM2 (`openbmb/VoxCPM2`, ~2B) | Apache-2.0 | 48 kHz | **Pro unlock** | Devices with 8 GB of memory or more (8-bit), 12 GB (FP16). **No FP32 option** (too large) |
 
 Removed and not to be added: LuxTTS (owner rejected quality), Phonon, Pocket TTS, Higgs TTS 3, any model with a
 non-commercial or prohibited-use license.
@@ -42,7 +42,7 @@ its license and its authors.
 - ZONOS3-Mini: `mlx-community/ZONOS3-Mini-swift-ptq` (MLX Swift). The official repo `github.com/Zyphra/ZONOS3-Mini`
   has `tools/convert_gguf.py` and PyTorch weights for producing other precisions. 27 built-in voices, 10 English
   (Wyatt, Savannah, Rupert, Imogen, Cillian, Jett, Thaddeus, Willow, Morgana, Sakura).
-- VoxCPM2: `aufklarer/VoxCPM2-MLX-int8` and `-bf16` (MLX, run by soniqo/speech-swift's VoxCPM2TTS on iPhone, iPad and Mac, Apache-2.0).
+- VoxCPM2: `aufklarer/VoxCPM2-MLX-int8` and `-bf16` (MLX, run by soniqo/speech-swift's VoxCPM2TTS on iPhone and iPad, Apache-2.0).
 
 ---
 
@@ -235,7 +235,6 @@ standard iOS components, no gradients/glows/indigo, plain specific copy.
 ## 13. Later phases (don't build now)
 
 - Apple **Shortcuts / App Intents**: "Speak text with <voice> → audio file".
-- **Mac version** with a local OpenAI-compatible API for developers.
 - **Cloud voices** with pay-as-you-go credits (consumable IAP, ~2.5–3x markup over API cost, credits must not
   expire). Provider shortlist: Qwen-Audio-3.0-TTS or hosted Apache-2.0 models. Skip ElevenLabs unless they approve
   reselling in writing.
