@@ -151,7 +151,9 @@ public final class CaramelModel: @unchecked Sendable {
 
     private func timeEmbedding(_ t: Double) -> MLXArray {
         let half = config.flow.hidden_size / 2
-        let angles = (0..<half).map { 1_000 * t * exp(-Double($0) * log(10_000) / Double(half - 1)) }
+        // Types spelled out: on a busy build machine the compiler gave up working them out.
+        let longest: Double = log(10_000), last = Double(half - 1)
+        let angles: [Double] = (0..<half).map { (i: Int) -> Double in 1_000 * t * exp(-Double(i) * longest / last) }
         return MLXArray((angles.map(Foundation.sin) + angles.map(Foundation.cos)).map(Float.init), [1, config.flow.hidden_size]).asType(.bfloat16)
     }
 
