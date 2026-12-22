@@ -20,8 +20,9 @@ final class WordGuesser: @unchecked Sendable {
     private var phonemizer: KokoroPhonemizer?
     private var symbols: [Int: String] = [:]
     #endif
-    /// Kokoro's own way of reading English (misaki), for whole passages.
+    /// Kokoro's own way of reading English (misaki), for whole passages. Only the accent used last is kept in memory.
     private var misaki: MisakiG2P?
+    private var misakiAccent: Bool?
 
     /// Kokoro's model folder (bundled, or downloaded in builds without the bundled copy).
     func setKokoroDirectory(_ url: URL?) {
@@ -61,12 +62,13 @@ final class WordGuesser: @unchecked Sendable {
 
     /// Kokoro's sounds for a whole passage, punctuation included ("həlˈO, wˈɜɹld."), or nil when the guesser
     /// can't load. Kokoro reads these directly, so its dictionary and neural guesser decide every word.
-    func phonemes(for text: String) -> String? {
+    /// `british`: for Kokoro's British voices, which learned British sounds.
+    func phonemes(for text: String, british: Bool = false) -> String? {
         #if canImport(KokoroTTS)
         lock.lock()
         defer { lock.unlock() }
         guard let phonemizer = loadIfNeeded() else { return nil }
-        guard let misaki = loadMisaki() else { return nil }
+        guard let misaki = loadMisaki(british: british) else { return nil }
         let symbols = self.symbols
         let sounds = misaki.phonemize(text, tags: Self.tags(for: text)) { word in
             // Words the dictionaries can't build: the small neural guesser.
@@ -132,13 +134,17 @@ final class WordGuesser: @unchecked Sendable {
     }
 
     /// Call with the lock held.
-    private func loadMisaki() -> MisakiG2P? {
-        if misaki == nil, let dir = directory,
-           let gold = try? Data(contentsOf: dir.appendingPathComponent("us_gold.json")),
-           let silver = try? Data(contentsOf: dir.appendingPathComponent("us_silver.json")) {
-            misaki = try? MisakiG2P(goldJSON: gold, silverJSON: silver, extrasJSON: Self.extraWords())
-        }
-        return misaki
+    private func loadMisaki(british: Bool = false) -> MisakiG2P? {
+        if let misaki, misakiAccent == british { return misaki }
+        guard let dir = directory else { return nil }
+        let accent = british ? "gb" : "us"
+        guard let gold = try? Data(contentsOf: dir.appendingPathComponent("\(accent)_gold.json")),
+              let silver = try? Data(contentsOf: dir.appendingPathComponent("\(accent)_silver.json")),
+              let loaded = try? MisakiG2P(goldJSON: gold, silverJSON: silver, extrasJSON: Self.extraWords(), british: british)
+        else { return british ? loadMisaki() : nil } // American sounds rather than none
+        misaki = loaded
+        misakiAccent = british
+        return loaded
     }
 
     #if canImport(KokoroTTS)

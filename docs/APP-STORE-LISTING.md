@@ -13,7 +13,7 @@ Read any text aloud
 
 ## Promotional text (170 characters max)
 
-New in Pro: Caramel 2, our best voice yet, in six tones. Paste any text and hear it read. Private, no account, no filters. Great for videos and long reads.
+New in Pro: Caramel 2, our best voice yet. Paste any text and hear it read. Private, no account, no filters. Great for videos and long reads.
 
 ## Description (4,000 characters max)
 
@@ -25,7 +25,7 @@ No filters. It reads whatever you give it, word for word.
 
 Free and unlimited. Kokoro's 54 voices are free, and you can make as many readings as you like, up to 5,000 characters each.
 
-Pro. Pro starts with Caramel 2, the best voice in the app: a woman and a man who sound like real people, each in six tones, from calm and thoughtful to excited. Pro also adds 8 more natural voices, readings of any length, and your own voice made from a short recording. Pro is an auto-renewable subscription at $4.99 per month or $29.99 per year, charged to your Apple Account. Pro voices are optional downloads, and the app shows each size first. Some Pro voices need a newer iPhone or iPad, and the app tells you if yours can't run one.
+Pro. Pro starts with Caramel 2, the best voice in the app: a woman and a man who sound like real people. Pro also adds 8 more natural voices, readings of any length, and your own voice made from a short recording. Pro is an auto-renewable subscription at $4.99 per month or $29.99 per year, charged to your Apple Account. Pro voices are optional downloads, and the app shows each size first. Some Pro voices need a newer iPhone or iPad, and the app tells you if yours can't run one.
 
 Try before you pay. New subscribers get 7 days free. You can also watch an optional ad for one free try of a Pro voice, up to 500 characters.
 

@@ -41,9 +41,8 @@ final class Caramel2Engine: SpeechEngine, @unchecked Sendable {
     /// The speed setting doesn't apply: the model sets its own pace.
     func synthesize(_ text: String, voice: String, speed: Float) async throws -> [Float] {
         guard let tts else { throw EngineError.notLoaded }
-        let (speaker, tone) = CaramelVoice.parse(voice)
         // One version of each part: up to four and picking the cleanest read no more accurately, and took longer.
-        return try tts.speak(text, speaker: speaker, tone: tone)
+        return try tts.speak(text, speaker: CaramelVoice.speaker(voice))
     }
 }
 #endif

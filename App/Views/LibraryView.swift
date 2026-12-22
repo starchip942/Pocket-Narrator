@@ -70,7 +70,8 @@ struct LibraryView: View {
     private func row(_ record: GenerationRecord) -> some View {
         let url = library.fileURL(for: record)
         let playing = clips.playingURL == url
-        let voiceName = VoiceCatalog.voices(for: record.model).first { $0.id == record.voice }?.name ?? record.voice
+        let voiceID = VoiceCatalog.current(record.voice, for: record.model)
+        let voiceName = VoiceCatalog.voices(for: record.model).first { $0.id == voiceID }?.name ?? record.voice
         return Button {
             clips.toggle(url, title: record.title, artist: voiceName)
         } label: {

@@ -146,7 +146,7 @@ final class PiperEngine: SpeechEngine, @unchecked Sendable {
         let config = SherpaOnnxGenerationConfigSwift(silenceScale: 1, speed: speed, sid: speaker)
         let samples = tts.generateWithConfig(text: text, config: config, callback: nil, arg: nil).samples
         if samples.isEmpty, text.contains(where: \.isLetter) { throw EngineError.generationFailed }
-        return samples
+        return VoiceMastering.master(samples, sampleRate: sampleRate)
     }
 }
 #endif

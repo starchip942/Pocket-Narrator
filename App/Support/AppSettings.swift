@@ -16,8 +16,8 @@ final class AppSettings {
         wifiOnlyDownloads = defaults.object(forKey: Keys.wifiOnly) as? Bool ?? true
         startedWithProDefault = defaults.bool(forKey: Keys.proDefault)
         hasSeenOnboarding = defaults.bool(forKey: Keys.onboarding)
-        favoriteVoices = defaults.stringArray(forKey: Keys.favorites) ?? []
-        recentVoices = defaults.stringArray(forKey: Keys.recents) ?? []
+        favoriteVoices = Self.currentKeys(defaults.stringArray(forKey: Keys.favorites) ?? [])
+        recentVoices = Self.currentKeys(defaults.stringArray(forKey: Keys.recents) ?? [])
         completedReadings = defaults.integer(forKey: Keys.completed)
         selectedImportID = defaults.string(forKey: Keys.importID)
         importVoices = defaults.dictionary(forKey: Keys.importVoices) as? [String: String] ?? [:]
@@ -30,7 +30,7 @@ final class AppSettings {
                ModelCatalog.variant(model, p) != nil {
                 precisions[model] = p
             }
-            if let v = defaults.string(forKey: Keys.voice(model)) { voices[model] = v }
+            if let v = defaults.string(forKey: Keys.voice(model)) { voices[model] = VoiceCatalog.current(v, for: model) }
             let cps = defaults.double(forKey: Keys.charsPerSecond(model))
             if cps > 0 { speeds[model] = cps }
         }
@@ -116,6 +116,16 @@ final class AppSettings {
     }
 
     static func voiceKey(_ model: ModelID, _ voice: String) -> String { "\(model.rawValue):\(voice)" }
+
+    /// Saved keys with today's voice IDs, each once.
+    private static func currentKeys(_ keys: [String]) -> [String] {
+        var seen = Set<String>()
+        return keys.map { key in
+            let parts = key.split(separator: ":", maxSplits: 1).map(String.init)
+            guard parts.count == 2, let model = ModelID(rawValue: parts[0]) else { return key }
+            return voiceKey(model, VoiceCatalog.current(parts[1], for: model))
+        }.filter { seen.insert($0).inserted }
+    }
 
     func isFavorite(_ model: ModelID, _ voice: String) -> Bool {
         favoriteVoices.contains(Self.voiceKey(model, voice))

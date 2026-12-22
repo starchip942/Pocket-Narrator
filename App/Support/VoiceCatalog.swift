@@ -13,9 +13,9 @@ enum VoiceCatalog {
         }
     }
 
-    /// Different speakers: Caramel 2's tones are one voice speaking in different ways.
-    static func speakerCount(for model: ModelID) -> Int {
-        model == .caramel2 ? CaramelVoice.Speaker.allCases.count : voices(for: model).count
+    /// A saved voice ID as it is today: Caramel 2's old tones ("male-happy") are now its plain voices.
+    static func current(_ id: String, for model: ModelID) -> String {
+        model == .caramel2 ? CaramelVoice.speaker(id).rawValue : id
     }
 
     /// Voices grouped for display: English first, then other accents alphabetically.
@@ -34,29 +34,17 @@ enum VoiceCatalog {
         switch model {
         case .kokoro: return "am_adam"
         case .zonos3Mini: return "savannah"
-        case .caramel2: return CaramelVoice.id(.female, .normal)
+        case .caramel2: return CaramelVoice.Speaker.female.rawValue
         case .voxcpm2: return "arthur"
         }
     }
 
-    // MARK: Caramel 2: two speakers, each in six tones (TTSCore/CaramelText.swift)
+    // MARK: Caramel 2 (TTSCore/CaramelText.swift)
 
-    static let caramel: [VoiceOption] = CaramelVoice.Speaker.allCases.flatMap { speaker in
-        CaramelVoice.Tone.allCases.map { tone in
-            let name = speaker == .female ? "Female" : "Male"
-            let detail: String
-            switch tone {
-            case .normal: detail = "Natural"
-            case .happy: detail = "Happy"
-            case .excited: detail = "Excited"
-            case .thinking: detail = "Thoughtful"
-            case .serious: detail = "Serious"
-            case .shout: detail = "Shouting"
-            }
-            return VoiceOption(id: CaramelVoice.id(speaker, tone), name: tone == .normal ? name : "\(name), \(detail)",
-                               detail: detail, group: name)
-        }
-    }
+    static let caramel = [
+        VoiceOption(id: CaramelVoice.Speaker.female.rawValue, name: "Female", detail: "Natural", group: "English"),
+        VoiceOption(id: CaramelVoice.Speaker.male.rawValue, name: "Male", detail: "Natural", group: "English"),
+    ]
 
     // MARK: VoxCPM2
 
