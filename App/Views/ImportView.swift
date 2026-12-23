@@ -29,6 +29,7 @@ struct ImportView: View {
                 addSection
             }
             .scrollContentBackground(.hidden)
+            .readableWidth()
         }
         .navigationTitle("Your Voices")
         .inlineTitle()
@@ -317,6 +318,7 @@ struct NewVoiceSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .readableWidth()
             .background(Theme.background)
             .navigationTitle("New Voice")
             .inlineTitle()

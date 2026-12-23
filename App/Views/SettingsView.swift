@@ -77,6 +77,7 @@ struct SettingsView: View {
                 .skyRow()
             }
             .scrollContentBackground(.hidden)
+            .readableWidth()
             .onAppear { models.refresh() }
         }
     }
@@ -103,6 +104,7 @@ struct PrecisionView: View {
                 .skyRow()
             }
             .scrollContentBackground(.hidden)
+            .readableWidth()
         }
         .navigationTitle(model.displayName)
         .inlineTitle()

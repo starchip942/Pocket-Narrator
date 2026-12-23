@@ -40,6 +40,7 @@ struct MyModelsView: View {
                 .skyRow()
             }
             .scrollContentBackground(.hidden)
+            .readableWidth()
         }
         .navigationTitle("Downloaded Models")
         .onAppear { models.refresh() }

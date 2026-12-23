@@ -25,6 +25,7 @@ struct VoicesView: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .readableWidth()
         }
     }
 }

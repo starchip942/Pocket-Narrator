@@ -5,6 +5,7 @@ import TTSCore
 struct StarryScreen<Content: View>: View {
     let title: String
     @ViewBuilder var content: Content
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         NavigationStack {
@@ -13,10 +14,29 @@ struct StarryScreen<Content: View>: View {
                 content
             }
             .navigationTitle(title)
+            // iPad: a centred title over the centred list, like Create.
+            .navigationBarTitleDisplayMode(sizeClass == .regular ? .inline : .automatic)
             .toolbar {
                 ToolbarItem(placement: .trailingBar) { ProDiamondButton() }
             }
         }
+    }
+}
+
+extension View {
+    /// Keeps a list as wide as Create's text box on iPad, instead of stretching its rows across the whole screen.
+    func readableWidth() -> some View { modifier(ReadableWidth()) }
+}
+
+private struct ReadableWidth: ViewModifier {
+    static let width: CGFloat = 668
+    @State private var available: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            // nil: the list's own margins.
+            .contentMargins(.horizontal, available > Self.width + 32 ? (available - Self.width) / 2 : nil, for: .scrollContent)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { available = $0 }
     }
 }
 
