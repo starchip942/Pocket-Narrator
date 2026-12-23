@@ -1,3 +1,4 @@
+import GameController
 import StoreKit
 import SwiftUI
 import TTSCore
@@ -20,6 +21,8 @@ struct HomeView: View {
     @State private var choosingVoice = false
     @FocusState private var editorFocused: Bool
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// A Magic Keyboard or another hardware keyboard is connected.
+    @State private var hasHardwareKeyboard = GCKeyboard.coalesced != nil
     @State private var draftLoaded = false
     @State private var undoable = UndoableText()
 
@@ -61,6 +64,13 @@ struct HomeView: View {
                     .presentationDetents(sizeClass == .regular ? [.large] : [.medium, .large])
                     .presentationDragIndicator(.visible)
             }
+            .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in hasHardwareKeyboard = true }
+            .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect)) { _ in
+                hasHardwareKeyboard = GCKeyboard.coalesced != nil
+            }
+            .onChange(of: [editorFocused, hasHardwareKeyboard]) {
+                if editorFocused, Platform.isPad { undoable.showShortcuts(!hasHardwareKeyboard) }
+            }
             .sensoryFeedback(.impact(weight: .light), trigger: canStop)
             .onChange(of: controller.wantsReview) { _, wants in
                 guard wants else { return }
@@ -75,6 +85,9 @@ struct HomeView: View {
                 guard !draftLoaded else { return }
                 draftLoaded = true
                 if text.isEmpty { text = Draft.load() }
+            }
+            .onChange(of: text) { _, new in
+                if !new.isEmpty { settings.offersExample = false }
             }
             .task(id: text) {
                 // Save shortly after typing stops, so the text is still here next time.
@@ -153,13 +166,13 @@ struct HomeView: View {
         .animation(.easeOut(duration: 0.15), value: editorFocused)
     }
 
-    /// Over the empty text box: what to do, and a short text to try the voices with.
+    /// Over the empty text box: what to do, and the first time the app is open, a short text to try the voices with.
     private var placeholder: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Type or paste text, or import a file.")
                 .foregroundStyle(Theme.secondaryText)
                 .allowsHitTesting(false)
-            if !editorFocused {
+            if settings.offersExample, !editorFocused {
                 Button("Try an example") { text = Self.example }
                     .buttonStyle(.borderless)
                     .frame(minHeight: 44)
@@ -170,7 +183,7 @@ struct HomeView: View {
         .padding(.top, 14)
     }
 
-    private static let example = "The fog lifted slowly over the harbour as the first boats slipped out past the old lighthouse. Somewhere in town, a bakery opened its doors."
+    private static let example = "The fog lifted slowly as the first boats slipped out past the old lighthouse. Somewhere in town, a bakery opened its doors, and the smell of warm bread drifted down to the water. Mara pulled her coat tighter and started walking toward the cliffs."
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .leadingBar) {
@@ -187,9 +200,12 @@ struct HomeView: View {
                 .accessibilityLabel("Import a text, PDF or RTF file")
             ProDiamondButton(opensAtLaunch: StoreDemo.showsPro)
         }
-        ToolbarItemGroup(placement: .keyboard) {
-            Spacer()
-            Button("Done") { editorFocused = false }
+        // iPad's keyboard has its own key for this, and with a Magic Keyboard this would be a bar over the tab bar.
+        if !Platform.isPad {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { editorFocused = false }
+            }
         }
     }
 

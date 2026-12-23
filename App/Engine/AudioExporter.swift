@@ -22,7 +22,7 @@ enum AudioExporter {
         supportedFormats.contains(format) ? format : .aac192
     }
 
-    static func export(_ source: URL, as format: ExportFormat, named baseName: String) async throws -> URL {
+    static func export(_ source: URL, as format: ExportFormat, sampleRate rate: ExportSampleRate, named baseName: String) async throws -> URL {
         let safeName = baseName.components(separatedBy: CharacterSet.alphanumerics.union(.whitespaces).inverted)
             .joined().trimmingCharacters(in: .whitespaces)
         let name = (safeName.isEmpty ? "Speech" : String(safeName.prefix(40))) + "." + usable(format).fileExtension
@@ -33,15 +33,15 @@ enum AudioExporter {
 
         let format = usable(format)
         try await Task.detached(priority: .userInitiated) {
-            let input = try AVAudioFile(forReading: source)
-            let sampleRate = input.processingFormat.sampleRate
+            let input = try ExportReader(source, sampleRate: Double(rate.rawValue))
+            let sampleRate = input.format.sampleRate
             #if canImport(LAME)
             if format == .mp3 {
                 try MP3Encoder.encode(input, to: destination)
                 return
             }
             #endif
-            let settings: [String: Any]
+            var settings: [String: Any]
             switch format {
             case .mp3:
                 throw CocoaError(.featureUnsupported)
@@ -50,9 +50,9 @@ enum AudioExporter {
                     AVFormatIDKey: kAudioFormatMPEG4AAC,
                     AVSampleRateKey: sampleRate,
                     AVNumberOfChannelsKey: 1,
-                    // AAC allows at most ~6 bits per sample per channel: 144 kbps at 24 kHz, 192 kbps at 44.1/48 kHz.
-                    AVEncoderBitRateKey: ExportFormat.aacBitRate(sampleRate: Int(sampleRate)),
                 ]
+                // Without one, the encoder picks its own.
+                if let rate = aacBitRate(sampleRate: sampleRate) { settings[AVEncoderBitRateKey] = rate }
             case .alac:
                 settings = [
                     AVFormatIDKey: kAudioFormatAppleLossless,
@@ -70,34 +70,93 @@ enum AudioExporter {
                     AVLinearPCMIsBigEndianKey: false,
                 ]
             }
-            let output: AVAudioFile
-            do {
-                output = try AVAudioFile(forWriting: destination, settings: settings,
+            let output = try AVAudioFile(forWriting: destination, settings: settings,
                                          commonFormat: .pcmFormatFloat32, interleaved: false)
-            } catch where format == .aac192 {
-                // Some devices refuse the max AAC rate at 24 kHz; 128 kbps is the spec's floor and always works.
-                var fallback = settings
-                fallback[AVEncoderBitRateKey] = 128_000
-                output = try AVAudioFile(forWriting: destination, settings: fallback,
-                                         commonFormat: .pcmFormatFloat32, interleaved: false)
-            }
-            let block = AVAudioFrameCount(sampleRate)
-            guard let buffer = AVAudioPCMBuffer(pcmFormat: input.processingFormat, frameCapacity: block) else {
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: input.format, frameCapacity: AVAudioFrameCount(sampleRate)) else {
                 throw CocoaError(.fileWriteUnknown)
             }
-            while input.framePosition < input.length {
+            while try input.read(into: buffer) {
                 try Task.checkCancellation()
-                try input.read(into: buffer, frameCount: block)
-                if buffer.frameLength == 0 { break }
                 try output.write(from: buffer)
             }
         }.value
         return destination
     }
 
+    /// The highest mono AAC bit rate this device's encoder takes at this sample rate, up to 192 kbps. Asking for more
+    /// makes the export fail, and the limit at 24 kHz is well below the one at 44.1 and 48 kHz.
+    private static func aacBitRate(sampleRate: Double) -> Int? {
+        guard let pcm = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false),
+              let aac = AVAudioFormat(settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 1]),
+              let rates = AVAudioConverter(from: pcm, to: aac)?.applicableEncodeBitRates else { return nil }
+        let wanted = ExportFormat.aacBitRate(sampleRate: Int(sampleRate))
+        return rates.map(\.intValue).filter { $0 > 0 && $0 <= wanted }.max()
+    }
+
     /// Size estimate shown before exporting.
     static func estimatedSize(durationSeconds: Double, sampleRate: Int, format: ExportFormat) -> Int64 {
-        Int64(durationSeconds * Double(format.estimatedBytesPerSecond(sampleRate: sampleRate)))
+        if format == .aac192, let rate = aacBitRate(sampleRate: Double(sampleRate)) { return Int64(durationSeconds * Double(rate) / 8) }
+        return Int64(durationSeconds * Double(format.estimatedBytesPerSecond(sampleRate: sampleRate)))
+    }
+}
+
+/// Reads a recording block by block at the sample rate of the export.
+private final class ExportReader {
+    let format: AVAudioFormat
+    private let file: AVAudioFile
+    /// Nil when the recording already has that rate.
+    private let converter: AVAudioConverter?
+    private let source: AVAudioPCMBuffer
+
+    init(_ url: URL, sampleRate: Double) throws {
+        file = try AVAudioFile(forReading: url)
+        let input = file.processingFormat
+        guard let source = AVAudioPCMBuffer(pcmFormat: input, frameCapacity: AVAudioFrameCount(input.sampleRate)) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        self.source = source
+        if input.sampleRate == sampleRate {
+            format = input
+            converter = nil
+        } else {
+            guard let output = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false),
+                  let converter = AVAudioConverter(from: input, to: output) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            converter.sampleRateConverterQuality = AVAudioQuality.max.rawValue
+            format = output
+            self.converter = converter
+        }
+    }
+
+    /// Fills the buffer with the next block. False at the end.
+    func read(into buffer: AVAudioPCMBuffer) throws -> Bool {
+        guard let converter else {
+            guard file.framePosition < file.length else { return false }
+            try file.read(into: buffer)
+            return buffer.frameLength > 0
+        }
+        var readError: Error?
+        var convertError: NSError?
+        let result = converter.convert(to: buffer, error: &convertError) { [file, source] _, status in
+            do {
+                if file.framePosition < file.length {
+                    try file.read(into: source)
+                    if source.frameLength > 0 {
+                        status.pointee = .haveData
+                        return source
+                    }
+                }
+            } catch {
+                readError = error
+            }
+            status.pointee = .endOfStream
+            return nil
+        }
+        if let readError { throw readError }
+        if let convertError { throw convertError }
+        guard result != .error else { throw CocoaError(.fileReadCorruptFile) }
+        return buffer.frameLength > 0
     }
 }
 
@@ -110,10 +169,10 @@ enum MP3Encoder {
         var errorDescription: String? { "The MP3 couldn't be made. Try another format." }
     }
 
-    static func encode(_ input: AVAudioFile, to destination: URL) throws {
+    fileprivate static func encode(_ input: ExportReader, to destination: URL) throws {
         guard let lame = lame_init() else { throw Failure.setup }
         defer { lame_close(lame) }
-        let rate = Int32(input.processingFormat.sampleRate)
+        let rate = Int32(input.format.sampleRate)
         lame_set_in_samplerate(lame, rate)
         lame_set_out_samplerate(lame, rate)
         lame_set_num_channels(lame, 1)
@@ -128,16 +187,14 @@ enum MP3Encoder {
         defer { try? handle.close() }
 
         let block: AVAudioFrameCount = 16_384
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: input.processingFormat, frameCapacity: block) else {
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: input.format, frameCapacity: block) else {
             throw Failure.setup
         }
         let capacity = Int(block) * 5 / 4 + 7_200 // LAME's worst case for one block
         var out = [UInt8](repeating: 0, count: capacity)
-        while input.framePosition < input.length {
+        while try input.read(into: buffer) {
             try Task.checkCancellation()
-            try input.read(into: buffer, frameCount: block)
             let frames = Int32(buffer.frameLength)
-            if frames == 0 { break }
             let samples = buffer.floatChannelData![0]
             let written = out.withUnsafeMutableBufferPointer { dst in
                 lame_encode_buffer_ieee_float(lame, samples, samples, frames, dst.baseAddress, Int32(capacity))

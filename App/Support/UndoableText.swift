@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 final class UndoableText {
     private let marker = UIView()
+    private var shortcuts: (leading: [UIBarButtonItemGroup], trailing: [UIBarButtonItemGroup])?
 
     /// Goes behind the TextEditor, to find the text view inside it.
     var finder: some View { Finder(marker: marker) }
@@ -18,6 +19,16 @@ final class UndoableText {
         view.replace(all, withText: new)
         view.selectedRange = NSRange(location: 0, length: 0)
         return view.text
+    }
+
+    /// iPad's undo, redo and paste buttons. They sit on the on-screen keyboard, or in a bar that floats over the
+    /// screen's bottom edge, covering the tab bar, when a hardware keyboard is used (which has ⌘Z and ⌘V for them).
+    /// Without them that bar doesn't show.
+    func showShortcuts(_ show: Bool) {
+        guard let item = textView?.inputAssistantItem else { return }
+        if shortcuts == nil { shortcuts = (item.leadingBarButtonGroups, item.trailingBarButtonGroups) }
+        item.leadingBarButtonGroups = show ? shortcuts?.leading ?? [] : []
+        item.trailingBarButtonGroups = show ? shortcuts?.trailing ?? [] : []
     }
 
     /// The text view nearest to the marker.

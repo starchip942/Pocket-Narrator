@@ -50,6 +50,12 @@ final class AccessTests: XCTestCase {
         XCTAssertEqual(policy.decision(for: .zonos3Mini, characterCount: 10), .locked)
     }
 
+    func testExportSampleRates() {
+        XCTAssertEqual(ExportSampleRate.default.rawValue, ModelID.kokoro.sampleRate)
+        XCTAssertEqual(ExportSampleRate(rawValue: 44_100)?.label, "44.1 kHz")
+        XCTAssertNil(ExportSampleRate(rawValue: 0), "nothing saved yet")
+    }
+
     func testExportFormats() {
         XCTAssertEqual(ExportFormat.default, .mp3)
         XCTAssertEqual(ExportFormat.mp3.fileExtension, "mp3")
