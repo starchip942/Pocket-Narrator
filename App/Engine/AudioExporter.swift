@@ -41,7 +41,7 @@ enum AudioExporter {
                 return
             }
             #endif
-            let settings: [String: Any]
+            var settings: [String: Any]
             switch format {
             case .mp3:
                 throw CocoaError(.featureUnsupported)
@@ -50,9 +50,9 @@ enum AudioExporter {
                     AVFormatIDKey: kAudioFormatMPEG4AAC,
                     AVSampleRateKey: sampleRate,
                     AVNumberOfChannelsKey: 1,
-                    // AAC allows at most ~6 bits per sample per channel: 144 kbps at 24 kHz, 192 kbps at 44.1/48 kHz.
-                    AVEncoderBitRateKey: ExportFormat.aacBitRate(sampleRate: Int(sampleRate)),
                 ]
+                // Without one, the encoder picks its own.
+                if let rate = aacBitRate(sampleRate: sampleRate) { settings[AVEncoderBitRateKey] = rate }
             case .alac:
                 settings = [
                     AVFormatIDKey: kAudioFormatAppleLossless,
@@ -70,17 +70,8 @@ enum AudioExporter {
                     AVLinearPCMIsBigEndianKey: false,
                 ]
             }
-            let output: AVAudioFile
-            do {
-                output = try AVAudioFile(forWriting: destination, settings: settings,
+            let output = try AVAudioFile(forWriting: destination, settings: settings,
                                          commonFormat: .pcmFormatFloat32, interleaved: false)
-            } catch where format == .aac192 {
-                // Some devices refuse the max AAC rate at 24 kHz; 128 kbps is the spec's floor and always works.
-                var fallback = settings
-                fallback[AVEncoderBitRateKey] = 128_000
-                output = try AVAudioFile(forWriting: destination, settings: fallback,
-                                         commonFormat: .pcmFormatFloat32, interleaved: false)
-            }
             guard let buffer = AVAudioPCMBuffer(pcmFormat: input.format, frameCapacity: AVAudioFrameCount(sampleRate)) else {
                 throw CocoaError(.fileWriteUnknown)
             }
@@ -92,9 +83,20 @@ enum AudioExporter {
         return destination
     }
 
+    /// The highest mono AAC bit rate this device's encoder takes at this sample rate, up to 192 kbps. Asking for more
+    /// makes the export fail, and the limit at 24 kHz is well below the one at 44.1 and 48 kHz.
+    private static func aacBitRate(sampleRate: Double) -> Int? {
+        guard let pcm = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false),
+              let aac = AVAudioFormat(settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 1]),
+              let rates = AVAudioConverter(from: pcm, to: aac)?.applicableEncodeBitRates else { return nil }
+        let wanted = ExportFormat.aacBitRate(sampleRate: Int(sampleRate))
+        return rates.map(\.intValue).filter { $0 > 0 && $0 <= wanted }.max()
+    }
+
     /// Size estimate shown before exporting.
     static func estimatedSize(durationSeconds: Double, sampleRate: Int, format: ExportFormat) -> Int64 {
-        Int64(durationSeconds * Double(format.estimatedBytesPerSecond(sampleRate: sampleRate)))
+        if format == .aac192, let rate = aacBitRate(sampleRate: Double(sampleRate)) { return Int64(durationSeconds * Double(rate) / 8) }
+        return Int64(durationSeconds * Double(format.estimatedBytesPerSecond(sampleRate: sampleRate)))
     }
 }
 
