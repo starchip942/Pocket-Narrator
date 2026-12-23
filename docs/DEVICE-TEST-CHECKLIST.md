@@ -54,4 +54,5 @@ Use a Sandbox account for purchases (App Store Connect > Users and Access > Sand
 
 ## Library and export
 - [ ] Export as MP3, M4A, WAV and Apple Lossless; open each in Files.
+- [ ] Voice settings: change the file type and sample rate, close the app, reopen: still set, and an export uses them.
 - [ ] Share to Messages/AirDrop. Delete a recording.

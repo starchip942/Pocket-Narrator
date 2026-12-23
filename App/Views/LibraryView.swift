@@ -55,7 +55,7 @@ struct LibraryView: View {
                 let preferred = settings.exportFormat
                 ForEach([preferred] + AudioExporter.supportedFormats.filter { $0 != preferred }) { format in
                     let size = AudioExporter.estimatedSize(durationSeconds: record.durationSeconds,
-                                                           sampleRate: record.model.sampleRate, format: format)
+                                                           sampleRate: settings.exportSampleRate.rawValue, format: format)
                     Button("\(format.label), about \(SizeFormatter.string(fromBytes: size))") { export(record, as: format) }
                 }
             }
@@ -111,7 +111,8 @@ struct LibraryView: View {
     private func export(_ record: GenerationRecord, as format: ExportFormat) {
         Task {
             do {
-                let url = try await AudioExporter.export(library.fileURL(for: record), as: format, named: record.title)
+                let url = try await AudioExporter.export(library.fileURL(for: record), as: format,
+                                                         sampleRate: settings.exportSampleRate, named: record.title)
                 exportedFile = ExportedFile(url: url)
             } catch {
                 exportError = error.localizedDescription

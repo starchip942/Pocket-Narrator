@@ -31,6 +31,7 @@ struct VoicePickerSheet: View {
                     importedSection
                 } else {
                     speedSection
+                    ExportSection()
                     VoiceQualitySection()
                 }
             }

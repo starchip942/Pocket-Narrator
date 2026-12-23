@@ -65,6 +65,25 @@ public struct AccessPolicy: Sendable {
     }
 }
 
+/// The sample rate of exported files. The Library keeps every recording as it was made.
+public enum ExportSampleRate: Int, CaseIterable, Codable, Sendable, Identifiable {
+    case khz48 = 48_000
+    case khz44 = 44_100
+    case khz24 = 24_000
+
+    public var id: Int { rawValue }
+    /// What today's voices make, so nothing is lost.
+    public static let `default`: ExportSampleRate = .khz48
+
+    public var label: String {
+        switch self {
+        case .khz48: return "48 kHz"
+        case .khz44: return "44.1 kHz"
+        case .khz24: return "24 kHz"
+        }
+    }
+}
+
 /// Export choices (spec §6). MP3 is the default because every phone, editor and website takes it.
 public enum ExportFormat: String, CaseIterable, Codable, Sendable, Identifiable {
     case mp3

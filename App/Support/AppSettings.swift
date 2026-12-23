@@ -13,6 +13,7 @@ final class AppSettings {
         selectedModel = EngineRegistry.isIncluded(savedModel) ? savedModel : .kokoro
         speed = defaults.object(forKey: Keys.speed) as? Double ?? 1.0
         exportFormat = AudioExporter.usable(defaults.string(forKey: Keys.export).flatMap(ExportFormat.init(rawValue:)) ?? .default)
+        exportSampleRate = ExportSampleRate(rawValue: defaults.integer(forKey: Keys.exportRate)) ?? .default
         wifiOnlyDownloads = defaults.object(forKey: Keys.wifiOnly) as? Bool ?? true
         startedWithProDefault = defaults.bool(forKey: Keys.proDefault)
         hasSeenOnboarding = defaults.bool(forKey: Keys.onboarding)
@@ -90,6 +91,10 @@ final class AppSettings {
 
     var exportFormat: ExportFormat {
         didSet { defaults.set(exportFormat.rawValue, forKey: Keys.export) }
+    }
+
+    var exportSampleRate: ExportSampleRate {
+        didSet { defaults.set(exportSampleRate.rawValue, forKey: Keys.exportRate) }
     }
 
     var wifiOnlyDownloads: Bool {
@@ -215,6 +220,7 @@ final class AppSettings {
         static let model = "selectedModel"
         static let speed = "speed"
         static let export = "exportFormat"
+        static let exportRate = "exportSampleRate"
         static let wifiOnly = "wifiOnlyDownloads"
         static let proDefault = "startedWithProDefault"
         static let onboarding = "hasSeenOnboarding"

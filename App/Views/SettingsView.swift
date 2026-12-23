@@ -37,12 +37,7 @@ struct SettingsView: View {
 
                 VoiceQualitySection()
 
-                Section("Audio") {
-                    Picker("Export format", selection: $settings.exportFormat) {
-                        ForEach(AudioExporter.supportedFormats) { Text($0.label).tag($0) }
-                    }
-                }
-                .skyRow()
+                ExportSection()
 
                 Section {
                     NavigationLink("Downloaded models") { MyModelsView() }
@@ -69,6 +64,28 @@ struct SettingsView: View {
             .readableWidth()
             .onAppear { models.refresh() }
         }
+    }
+}
+
+/// The file type and sample rate of exported files. In Settings, and in the voice sheet's Voice settings.
+struct ExportSection: View {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+        Section {
+            Picker("File type", selection: $settings.exportFormat) {
+                ForEach(AudioExporter.supportedFormats) { Text($0.label).tag($0) }
+            }
+            Picker("Sample rate", selection: $settings.exportSampleRate) {
+                ForEach(ExportSampleRate.allCases) { Text($0.label).tag($0) }
+            }
+        } header: {
+            Text("Exported files")
+        } footer: {
+            Text("Used when you export from the Library. 48 kHz sounds best, 24 kHz makes smaller files.")
+        }
+        .skyRow()
     }
 }
 
