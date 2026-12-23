@@ -66,6 +66,44 @@ struct NewBadge: View {
     }
 }
 
+/// A model's name as a list row; tapping it opens or folds what's below it.
+struct ModelHeaderRow: View {
+    let model: ModelID
+    let expanded: Bool
+    /// Under the name, for example the chosen voice.
+    var detail: String? = nil
+    /// What opening it shows, for VoiceOver.
+    let contents: String
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text(model.displayName).font(.title3.bold()).foregroundStyle(Theme.primaryText)
+                        if model.tier == .pro { ProBadge() }
+                        if model == .proDefault { NewBadge() }
+                    }
+                    if let detail {
+                        Text(detail).font(.subheadline).foregroundStyle(Theme.accent)
+                    }
+                }
+                Spacer()
+                Image(systemName: "chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.secondaryText)
+                    .rotationEffect(.degrees(expanded ? 0 : -90))
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(expanded ? "Open" : "Closed")
+        .accessibilityHint(expanded ? "Hides \(contents)" : "Shows \(contents)")
+    }
+}
+
 /// Plays a bundled sample clip; hidden when the voice has none.
 struct SampleButton: View {
     let model: ModelID

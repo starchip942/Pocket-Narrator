@@ -69,25 +69,9 @@ struct ModelSection: View {
 
     /// The model's name; tapping it opens or folds the rest.
     private var headerRow: some View {
-        Button {
+        ModelHeaderRow(model: model, expanded: expanded, contents: "this model's voices and download") {
             withAnimation(.snappy(duration: 0.25)) { expanded.toggle() }
-        } label: {
-            HStack(spacing: 8) {
-                Text(model.displayName).font(.title3.bold()).foregroundStyle(Theme.primaryText)
-                if model.tier == .pro { ProBadge() }
-                if model == .proDefault { NewBadge() }
-                Spacer()
-                Image(systemName: "chevron.down")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.secondaryText)
-                    .rotationEffect(.degrees(expanded ? 0 : -90))
-            }
-            .padding(.vertical, 4)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityValue(expanded ? "Open" : "Closed")
-        .accessibilityHint(expanded ? "Hides this model's voices and download" : "Shows this model's voices and download")
     }
 
     /// One row: hear the default voice, or open the sheet with every voice.

@@ -35,18 +35,7 @@ struct SettingsView: View {
                     .skyRow()
                 }
 
-                Section {
-                    ForEach(ModelID.available) { model in
-                        NavigationLink { PrecisionView(model: model) } label: {
-                            LabeledContent(model.displayName, value: settings.precision(for: model).shortLabel)
-                        }
-                    }
-                } header: {
-                    Text("Voice quality")
-                } footer: {
-                    Text("High Quality is right for almost everyone. Compact uses less space and memory.")
-                }
-                .skyRow()
+                VoiceQualitySection()
 
                 Section("Audio") {
                     Picker("Export format", selection: $settings.exportFormat) {
@@ -80,6 +69,26 @@ struct SettingsView: View {
             .readableWidth()
             .onAppear { models.refresh() }
         }
+    }
+}
+
+/// Each model's quality. In Settings, and in the voice sheet's Voice settings.
+struct VoiceQualitySection: View {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        Section {
+            ForEach(ModelID.available) { model in
+                NavigationLink { PrecisionView(model: model) } label: {
+                    LabeledContent(model.displayName, value: settings.precision(for: model).shortLabel)
+                }
+            }
+        } header: {
+            Text("Voice quality")
+        } footer: {
+            Text("High Quality is right for almost everyone. Compact uses less space and memory.")
+        }
+        .skyRow()
     }
 }
 

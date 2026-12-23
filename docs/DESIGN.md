@@ -56,7 +56,7 @@ Based on Apple's HIG "Writing" guidance and its WWDC writing sessions.
 | Screen | Structure |
 |---|---|
 | Create (tab) | Inline title, Clear (left) and Import (right). A rounded text box (about 40% of the screen height, 60% on iPad; empty, it offers "Try an example", only the first time the app is opened) with a counter row: "count / limit" for free users (5,000 for Kokoro, 500 on an ad try), turning orange when over, plus the time estimate. Under the box: status line (progress with pause), then the voice button and play/stop. |
-| Voice (sheet) | Grouped list per model: name, PRO mark, sample rate; voices with sample buttons; one Speed row at the top, above the voices. |
+| Voice (sheet) | A switch at the top: Voices or Voice settings. Voices: the models stacked, each with its name, PRO mark and, for the one in use, the chosen voice; tapping one opens its voices below it, one model at a time. Voice settings: Speed and Voice quality. |
 | Voices | One folded section per model (tap the name to open): voices with samples, size row, Download / Get Pro / Watch an ad. |
 | Library | Rows with a round play button, title, "4:12 · Heart · 2 minutes ago". Swipe for Export / Delete. Empty state uses `ContentUnavailableView`. |
 | Settings | Pro, precision per model (drill-in with size + memory per option), audio, storage, about. |
