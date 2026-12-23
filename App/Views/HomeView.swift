@@ -1,3 +1,4 @@
+import GameController
 import StoreKit
 import SwiftUI
 import TTSCore
@@ -20,6 +21,8 @@ struct HomeView: View {
     @State private var choosingVoice = false
     @FocusState private var editorFocused: Bool
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// A Magic Keyboard or another hardware keyboard is connected.
+    @State private var hasHardwareKeyboard = GCKeyboard.coalesced != nil
     @State private var draftLoaded = false
     @State private var undoable = UndoableText()
 
@@ -60,6 +63,13 @@ struct HomeView: View {
                     // Half height shows almost no voices on iPad.
                     .presentationDetents(sizeClass == .regular ? [.large] : [.medium, .large])
                     .presentationDragIndicator(.visible)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in hasHardwareKeyboard = true }
+            .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect)) { _ in
+                hasHardwareKeyboard = GCKeyboard.coalesced != nil
+            }
+            .onChange(of: [editorFocused, hasHardwareKeyboard]) {
+                if editorFocused, Platform.isPad { undoable.showShortcuts(!hasHardwareKeyboard) }
             }
             .sensoryFeedback(.impact(weight: .light), trigger: canStop)
             .onChange(of: controller.wantsReview) { _, wants in
@@ -190,9 +200,12 @@ struct HomeView: View {
                 .accessibilityLabel("Import a text, PDF or RTF file")
             ProDiamondButton(opensAtLaunch: StoreDemo.showsPro)
         }
-        ToolbarItemGroup(placement: .keyboard) {
-            Spacer()
-            Button("Done") { editorFocused = false }
+        // iPad's keyboard has its own key for this, and with a Magic Keyboard this would be a bar over the tab bar.
+        if !Platform.isPad {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { editorFocused = false }
+            }
         }
     }
 

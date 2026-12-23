@@ -16,6 +16,7 @@ Use a Sandbox account for purchases (App Store Connect > Users and Access > Sand
       Change the voice or speed: it's made again.
 - [ ] Type a text, Clear, then swipe left with three fingers: the text is back. The same after importing a file over it.
 - [ ] New install: the empty text box offers "Try an example". After using it and Clear, or after reopening the app, it's gone.
+- [ ] iPad with a Magic Keyboard: tap the text box, type, switch tabs. The tab bar stays on the bottom edge.
 - [ ] Voice button on Create: tap each model, its voices open below it and the last one closes. Voice settings has Speed and quality.
 - [ ] Pick a voice whose model isn't downloaded, Play: the message has a Download button, shows the progress, and closes when it's done.
 

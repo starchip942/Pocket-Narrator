@@ -78,7 +78,7 @@ struct RootView: View {
     @Environment(ModelStore.self) private var models
     @Environment(ProStore.self) private var pro
     @State private var selection: AppTab = RootView.firstTab
-    /// Like the system tab bar, ours goes under the keyboard instead of riding on top of it.
+    /// The on-screen keyboard is up. Like the system tab bar, ours goes under the keyboard instead of riding on top of it.
     @State private var keyboardShown = false
 
     private var sections: some View {
@@ -133,6 +133,9 @@ struct RootView: View {
                 AppTabBar(selection: $selection)
             }
         }
+            // With a Magic Keyboard, iPad keeps room for its thin shortcut bar as long as the text box has the focus.
+            // That lifted the tab bar off the bottom edge.
+            .ignoresSafeArea(Platform.isPad && !keyboardShown ? .keyboard : [], edges: .bottom)
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
                 // A hardware keyboard on iPad only shows a thin shortcut bar; keep the tab bar then.
                 let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect

@@ -3,9 +3,9 @@ import UIKit
 
 enum Platform {
     /// "iPhone" or "iPad", for on-screen text.
-    static var deviceName: String {
-        UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
-    }
+    static var deviceName: String { isPad ? "iPad" : "iPhone" }
+
+    static var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 }
 
 extension View {
