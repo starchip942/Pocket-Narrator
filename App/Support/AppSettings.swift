@@ -16,6 +16,7 @@ final class AppSettings {
         wifiOnlyDownloads = defaults.object(forKey: Keys.wifiOnly) as? Bool ?? true
         startedWithProDefault = defaults.bool(forKey: Keys.proDefault)
         hasSeenOnboarding = defaults.bool(forKey: Keys.onboarding)
+        offersExample = !defaults.bool(forKey: Keys.onboarding)
         favoriteVoices = Self.currentKeys(defaults.stringArray(forKey: Keys.favorites) ?? [])
         recentVoices = Self.currentKeys(defaults.stringArray(forKey: Keys.recents) ?? [])
         completedReadings = defaults.integer(forKey: Keys.completed)
@@ -103,6 +104,10 @@ final class AppSettings {
     var hasSeenOnboarding: Bool {
         didSet { defaults.set(hasSeenOnboarding, forKey: Keys.onboarding) }
     }
+
+    /// The empty text box offers an example text. Only while the app is open for the first time (it started with the
+    /// welcome screen), and only until there has been a text. Not saved, so later launches never offer it.
+    var offersExample: Bool
 
     // MARK: Favorite and recent voices ("model:voice" keys)
 

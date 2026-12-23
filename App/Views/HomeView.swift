@@ -76,6 +76,9 @@ struct HomeView: View {
                 draftLoaded = true
                 if text.isEmpty { text = Draft.load() }
             }
+            .onChange(of: text) { _, new in
+                if !new.isEmpty { settings.offersExample = false }
+            }
             .task(id: text) {
                 // Save shortly after typing stops, so the text is still here next time.
                 guard draftLoaded else { return }
@@ -153,13 +156,13 @@ struct HomeView: View {
         .animation(.easeOut(duration: 0.15), value: editorFocused)
     }
 
-    /// Over the empty text box: what to do, and a short text to try the voices with.
+    /// Over the empty text box: what to do, and the first time the app is open, a short text to try the voices with.
     private var placeholder: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Type or paste text, or import a file.")
                 .foregroundStyle(Theme.secondaryText)
                 .allowsHitTesting(false)
-            if !editorFocused {
+            if settings.offersExample, !editorFocused {
                 Button("Try an example") { text = Self.example }
                     .buttonStyle(.borderless)
                     .frame(minHeight: 44)
@@ -170,7 +173,7 @@ struct HomeView: View {
         .padding(.top, 14)
     }
 
-    private static let example = "The fog lifted slowly over the harbour as the first boats slipped out past the old lighthouse. Somewhere in town, a bakery opened its doors."
+    private static let example = "The fog lifted slowly as the first boats slipped out past the old lighthouse. Somewhere in town, a bakery opened its doors, and the smell of warm bread drifted down to the water. Mara pulled her coat tighter and started walking toward the cliffs."
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .leadingBar) {
