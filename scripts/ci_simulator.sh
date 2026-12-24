@@ -61,10 +61,10 @@ for tab in speak voices library settings; do
   if xcrun simctl spawn "$UDID" launchctl list | grep "$BUNDLE_ID" > /dev/null; then echo "$tab: running"; else echo "$tab: NOT RUNNING"; fi \
     | tee -a build/screenshots/app-status.txt
 done
-# Waits up to 3 minutes for a finished reading by a model ($1) in the Library's index ($DATA), and describes it.
+# Waits for a finished reading by a model ($1), up to 3 minutes or $2 tries of 3 seconds, in the Library's index ($DATA), and describes it.
 wait_for_reading() {
   local reading
-  for _ in $(seq 60); do
+  for _ in $(seq "${2:-60}"); do
     sleep 3
     reading=$(python3 - "$DATA/Library/Generations" "$1" <<'PY'
 import json, os, sys
@@ -95,26 +95,20 @@ READING=$(wait_for_reading kokoro)
 xcrun simctl io "$UDID" screenshot build/screenshots/first-reading.png
 echo "First reading without a download: ${READING:-NONE}" | tee -a build/screenshots/app-status.txt
 
-# Phonon (Pro) has to read too. Its files are put where the app downloads them, from Gradium's own release.
+# Phonon (Pro) has to read too, after the app downloads it (117 MB) from Hugging Face like it does for everyone.
 xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
-curl -sSfL --retry 3 -o build/phonon.zip https://github.com/gradium-ai/xn-ptts/releases/download/v0.10.1/phonon-31m-en-coreml.zip
-echo "4019f3cda8e9922872243e5fdbcf33b359ff47f09b66050d7715f993450a4d14  build/phonon.zip" | shasum -a 256 -c -
-rm -rf build/phonon && unzip -q build/phonon.zip -d build/phonon
-PHONON="$DATA/Library/Application Support/Models/phonon-fp16"
-rm -rf "$PHONON" && mkdir -p "$(dirname "$PHONON")"
-cp -R build/phonon/phonon-31m-en "$PHONON"
-touch "$PHONON/.complete"
-xcrun simctl launch "$UDID" "$BUNDLE_ID" -hasSeenOnboarding YES -UnlockPro YES -selectedModel phonon \
+xcrun simctl launch "$UDID" "$BUNDLE_ID" -hasSeenOnboarding YES -UnlockPro YES -selectedModel phonon -DownloadAtLaunch YES \
   -ReadAtLaunch "Hello from the small voice. It costs \$5, and it reads on phones the big ones don't fit on."
-PHONON_READING=$(wait_for_reading phonon)
+PHONON_READING=$(wait_for_reading phonon 160)
 xcrun simctl io "$UDID" screenshot build/screenshots/phonon-reading.png
 echo "Phonon: ${PHONON_READING:-NONE}" | tee -a build/screenshots/app-status.txt
+du -sh "$DATA/Library/Application Support/Models/phonon-fp16" | tee -a build/screenshots/app-status.txt || true
 cp "$DATA"/Library/Generations/*.caf build/screenshots/ 2>/dev/null || true
 
 # Crash reports and the app's own log, for anything that went wrong above.
 cp ~/Library/Logs/DiagnosticReports/*OfflineVoices* build/screenshots/ 2>/dev/null || true
 cp ~/Library/Logs/DiagnosticReports/*Pocket* build/screenshots/ 2>/dev/null || true
-xcrun simctl spawn "$UDID" log show --last 6m --style compact \
+xcrun simctl spawn "$UDID" log show --last 12m --style compact \
   --predicate "process == \"OfflineVoices\" AND (messageType == error OR messageType == fault)" \
   > build/screenshots/app-errors.log 2>&1 || true
 cp build/xcodebuild.log build/screenshots/ || true

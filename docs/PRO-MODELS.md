@@ -87,7 +87,7 @@ Added Dec 24, 2026: the owner asked for a light Pro model, smaller than Kokoro (
 | | |
 |---|---|
 | Model | `gradium/phonon-31m-en` @ `92741c5b…` by Gradium, Apache-2.0, English only. Don't swap in Phonon 4.5m, 6.8m, 13m or 40m: those are CC BY-NC, not for paid apps |
-| Files | Gradium's own Core ML export, `phonon-31m-en-coreml.zip` from the xn-ptts 0.10.1 release, 117 MB, FP16. The app can't unzip, so it downloads the same files one by one from `HydroLabs/phonon-31m-en-coreml` |
+| Files | Gradium's own Core ML export, `phonon-31m-en-coreml.zip` from the xn-ptts 0.10.1 release, 117 MB, FP16. The app can't unzip, so it downloads the same files one by one from `HydroLabs/phonon-31m-en-coreml` @ `b197f65c…`, an unchanged public copy made with `scripts/publish_phonon.py` |
 | Engine | Swift package `gradium-ai/xn-ptts` 0.10.1, product `ptts`, module `PhononTTS` (MIT or Apache-2.0): a prebuilt Rust core on Core ML, mostly on the Neural Engine, not the GPU |
 | App code | `App/Engine/PhononEngine.swift` |
 | Voices | 41 of the 42 English ones in `gradium/phonon-voices` (Apache-2.0): 15 American, 15 British, 11 characters. Left out: Morwenna of the Deep, a seductive voice. No voice cloning, no speed setting |
@@ -99,7 +99,7 @@ Added Dec 24, 2026: the owner asked for a light Pro model, smaller than Kokoro (
 - **First use** prepares the model on the device (about 10 seconds on an iPhone 16 Pro, says Gradium) and keeps that copy, so it
   takes about twice the download in storage.
 - **Pauses:** every pass ends with 0.55 to 0.75 seconds of silence. The engine trims it to Kokoro's pauses.
-- **Not tested on a device yet.** CI has it read a sentence in the simulator, which has no Neural Engine.
+- **Not tested on a device yet.** In the simulator, CI has the app download it and read a sentence. The simulator has no Neural Engine.
 
 ## VoxCPM2 (48 kHz)
 

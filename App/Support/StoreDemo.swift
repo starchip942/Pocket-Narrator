@@ -3,17 +3,20 @@ import Foundation
 /// App Store screenshots made in CI (scripts/ci_store_shots.sh) launch Debug builds with `-StoreDemo YES`:
 /// prices are shown without the App Store, and Kokoro's section is open. `-ShowPro YES` opens the Pro page.
 /// `-ReadAtLaunch "text"` reads the text once the app is open (scripts/ci_simulator.sh checks that Kokoro works
-/// without any download). `-UnlockPro YES` opens Pro, so CI can read with a Pro voice too. Release builds ignore all of them.
+/// without any download). `-UnlockPro YES` opens Pro, so CI can read with a Pro voice too, and
+/// `-DownloadAtLaunch YES` downloads the chosen voice first. Release builds ignore all of them.
 enum StoreDemo {
     #if DEBUG
     static let isOn = UserDefaults.standard.bool(forKey: "StoreDemo")
     static let showsPro = UserDefaults.standard.bool(forKey: "ShowPro")
     static let unlocksPro = UserDefaults.standard.bool(forKey: "UnlockPro")
+    static let downloadsVoice = UserDefaults.standard.bool(forKey: "DownloadAtLaunch")
     static let textToRead = UserDefaults.standard.string(forKey: "ReadAtLaunch")
     #else
     static let isOn = false
     static let showsPro = false
     static let unlocksPro = false
+    static let downloadsVoice = false
     static let textToRead: String? = nil
     #endif
 }

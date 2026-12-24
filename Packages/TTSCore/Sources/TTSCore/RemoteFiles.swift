@@ -80,9 +80,9 @@ public struct RemoteSource: Equatable, Sendable {
                 patterns: ["config.json", "tokenizer.json", "model.safetensors", "vocoder.safetensors", "voices.safetensors",
                            "NOTICE", "LICENSE"])
         case (.phonon, .fp16):
-            // An unchanged copy of phonon-31m-en-coreml.zip from Gradium's xn-ptts release 0.10.1 (docs/PRO-MODELS.md).
+            // An unchanged copy of phonon-31m-en-coreml.zip from Gradium's xn-ptts release 0.10.1 (scripts/publish_phonon.py).
             return RemoteSource(
-                repo: "HydroLabs/phonon-31m-en-coreml", revision: "0000000000000000000000000000000000000000",
+                repo: "HydroLabs/phonon-31m-en-coreml", revision: "b197f65c1f7356da1ee3e8c2740061a74cbfb8c9",
                 patterns: ["bundle.json", "tokenizer.json", "host.safetensors", "*.mlpackage/*", "voices/*", "LICENSE"])
         case (.zonos3Mini, .int8):
             return RemoteSource(
