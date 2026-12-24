@@ -14,9 +14,14 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate, @unchecked Se
     var backgroundCompletionHandler: (() -> Void)?
 
     private lazy var session: URLSession = {
+        #if targetEnvironment(simulator)
+        // CI's simulator doesn't run the system's background download service, so every download would fail there.
+        let config = URLSessionConfiguration.default
+        #else
         let config = URLSessionConfiguration.background(withIdentifier: Self.sessionID)
         config.isDiscretionary = false
         config.sessionSendsLaunchEvents = true
+        #endif
         config.timeoutIntervalForResource = 60 * 60 * 6
         return URLSession(configuration: config, delegate: self, delegateQueue: nil)
     }()

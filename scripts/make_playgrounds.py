@@ -29,6 +29,7 @@ SPEECH_SWIFT_REV = "e2fbb6d3de66ab5cb60440608ce1567e12778e87"  # same as project
 
 # Engines and files Playgrounds can't build. They're compiled out anyway (#if canImport), so this only tidies.
 SKIP_APP_FILES = {"Engine/Zonos3Engine.swift", "Engine/VoxCPM2Engine.swift", "Engine/Caramel2Engine.swift",
+                  "Engine/PhononEngine.swift",
                   "Engine/PiperEngine.swift"}
 # Kokoro files we need. The +Protocols / +Memory extensions only tie it to speech-swift's own protocols.
 KOKORO_FILES = [

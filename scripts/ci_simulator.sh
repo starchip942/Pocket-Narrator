@@ -61,6 +61,29 @@ for tab in speak voices library settings; do
   if xcrun simctl spawn "$UDID" launchctl list | grep "$BUNDLE_ID" > /dev/null; then echo "$tab: running"; else echo "$tab: NOT RUNNING"; fi \
     | tee -a build/screenshots/app-status.txt
 done
+# Waits for a finished reading by a model ($1), up to 3 minutes or $2 tries of 3 seconds, in the Library's index ($DATA), and describes it.
+wait_for_reading() {
+  local reading
+  for _ in $(seq "${2:-60}"); do
+    sleep 3
+    reading=$(python3 - "$DATA/Library/Generations" "$1" <<'PY'
+import json, os, sys
+folder, model = sys.argv[1:]
+try:
+    records = json.load(open(os.path.join(folder, "index.json")))["records"]
+except (OSError, ValueError):
+    sys.exit()
+for r in records:
+    if r["model"] == model and r["isComplete"] and r["durationSeconds"] > 1:
+        size = os.path.getsize(os.path.join(folder, r["fileName"]))
+        print(f'{r["model"]} {r["precision"]} {r["voice"]}: {r["durationSeconds"]:.1f} s, {size} bytes')
+PY
+)
+    [ -n "$reading" ] && break
+  done
+  echo "$reading"
+}
+
 # Kokoro has to read right after installing, with nothing downloaded: Apple's reviewers get no asset packs, and neither
 # does the simulator. A finished reading shows up in the Library's index.
 xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
@@ -68,31 +91,24 @@ xcrun simctl uninstall "$UDID" "$BUNDLE_ID"
 xcrun simctl install "$UDID" "$APP"
 xcrun simctl launch "$UDID" "$BUNDLE_ID" -hasSeenOnboarding YES -ReadAtLaunch "Hello from a phone that has downloaded nothing at all."
 DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data)
-READING=""
-for _ in $(seq 60); do
-  sleep 3
-  READING=$(python3 - "$DATA/Library/Generations" <<'PY'
-import json, os, sys
-folder = sys.argv[1]
-try:
-    records = json.load(open(os.path.join(folder, "index.json")))["records"]
-except (OSError, ValueError):
-    sys.exit()
-for r in records:
-    if r["isComplete"] and r["durationSeconds"] > 1:
-        size = os.path.getsize(os.path.join(folder, r["fileName"]))
-        print(f'{r["model"]} {r["precision"]} {r["voice"]}: {r["durationSeconds"]:.1f} s, {size} bytes')
-PY
-)
-  [ -n "$READING" ] && break
-done
+READING=$(wait_for_reading kokoro)
 xcrun simctl io "$UDID" screenshot build/screenshots/first-reading.png
 echo "First reading without a download: ${READING:-NONE}" | tee -a build/screenshots/app-status.txt
+
+# Phonon (Pro) has to read too, after the app downloads it (117 MB) from Hugging Face like it does for everyone.
+xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+xcrun simctl launch "$UDID" "$BUNDLE_ID" -hasSeenOnboarding YES -UnlockPro YES -selectedModel phonon -DownloadAtLaunch YES \
+  -ReadAtLaunch "Hello from the small voice. It costs \$5, and it reads on phones the big ones don't fit on."
+PHONON_READING=$(wait_for_reading phonon 160)
+xcrun simctl io "$UDID" screenshot build/screenshots/phonon-reading.png
+echo "Phonon: ${PHONON_READING:-NONE}" | tee -a build/screenshots/app-status.txt
+du -sh "$DATA/Library/Application Support/Models/phonon-fp16" | tee -a build/screenshots/app-status.txt || true
+cp "$DATA"/Library/Generations/*.caf build/screenshots/ 2>/dev/null || true
 
 # Crash reports and the app's own log, for anything that went wrong above.
 cp ~/Library/Logs/DiagnosticReports/*OfflineVoices* build/screenshots/ 2>/dev/null || true
 cp ~/Library/Logs/DiagnosticReports/*Pocket* build/screenshots/ 2>/dev/null || true
-xcrun simctl spawn "$UDID" log show --last 6m --style compact \
+xcrun simctl spawn "$UDID" log show --last 12m --style compact \
   --predicate "process == \"OfflineVoices\" AND (messageType == error OR messageType == fault)" \
   > build/screenshots/app-errors.log 2>&1 || true
 cp build/xcodebuild.log build/screenshots/ || true
@@ -103,5 +119,9 @@ if grep -q "NOT RUNNING" build/screenshots/app-status.txt; then
 fi
 if [ -z "$READING" ]; then
   echo "::error::Kokoro made no audio in a fresh install (see first-reading.png and app-errors.log)"
+  exit 1
+fi
+if [ -z "$PHONON_READING" ]; then
+  echo "::error::Phonon made no audio (see phonon-reading.png and app-errors.log)"
   exit 1
 fi
