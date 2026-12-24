@@ -23,7 +23,7 @@ final class ProStore {
     /// The selected plan's product, once the App Store has answered.
     var product: Product? { products[plan] }
     /// True while the subscription (or its free trial) is active.
-    private(set) var ownsPro = false
+    private(set) var ownsPro = StoreDemo.unlocksPro
     /// True if this Apple Account can still get the free trial. Assumed until the App Store says otherwise.
     private(set) var trialEligible = true
     /// For subscribers: "Free trial until 21 Dec 2026, then $4.99 a month." / "Renews on 14 Jan 2027." …
@@ -169,7 +169,7 @@ final class ProStore {
         if AppConfig.hasTestUnlock, !canTestUnlock, case .verified(let app)? = try? await AppTransaction.shared {
             canTestUnlock = app.environment != .production
         }
-        ownsPro = active != nil || (canTestUnlock && testUnlock)
+        ownsPro = active != nil || (canTestUnlock && testUnlock) || StoreDemo.unlocksPro
         await refreshStatus(active)
     }
 

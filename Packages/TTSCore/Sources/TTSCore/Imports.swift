@@ -274,6 +274,7 @@ public enum ImportInspector {
         if name.contains("kokoro") { return "Kokoro" }
         if name.contains("voxcpm2") { return "VoxCPM2" }
         if name.contains("caramel-2") { return "Caramel 2" }
+        if name.contains("phonon-31m-en") { return "Phonon" }
         return nil
     }
 

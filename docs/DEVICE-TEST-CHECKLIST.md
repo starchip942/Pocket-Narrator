@@ -28,6 +28,8 @@ Use a Sandbox account for purchases (App Store Connect > Users and Access > Sand
 - [ ] Pro page: Caramel 2 is at the top, its samples play, and Download works once Pro is unlocked. When it's ready it becomes the voice by itself.
 - [ ] Caramel 2: a short sentence, a full page, and both voices. Note how long a page takes on each device.
 - [ ] Caramel 2: leave the app in the middle of a reading and come back; it carries on and nothing crashes.
+- [ ] Phonon: download it (117 MB). The first reading takes a little longer; later ones start quickly. Try an American, a British and a character voice.
+- [ ] Phonon: a full page on the oldest iPhone you have. Leave the app halfway; it carries on or picks up when you return.
 - [ ] Download VoxCPM2 (on an iPad Pro or recent iPhone); yellow/red memory badges look right for the device.
 - [ ] Read a paragraph with each Pro voice; delete a model and download it again.
 - [ ] iPhone 11 (or the oldest you have): Kokoro reads a long text without crashing.

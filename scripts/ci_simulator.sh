@@ -61,6 +61,29 @@ for tab in speak voices library settings; do
   if xcrun simctl spawn "$UDID" launchctl list | grep "$BUNDLE_ID" > /dev/null; then echo "$tab: running"; else echo "$tab: NOT RUNNING"; fi \
     | tee -a build/screenshots/app-status.txt
 done
+# Waits up to 3 minutes for a finished reading by a model ($1) in the Library's index ($DATA), and describes it.
+wait_for_reading() {
+  local reading
+  for _ in $(seq 60); do
+    sleep 3
+    reading=$(python3 - "$DATA/Library/Generations" "$1" <<'PY'
+import json, os, sys
+folder, model = sys.argv[1:]
+try:
+    records = json.load(open(os.path.join(folder, "index.json")))["records"]
+except (OSError, ValueError):
+    sys.exit()
+for r in records:
+    if r["model"] == model and r["isComplete"] and r["durationSeconds"] > 1:
+        size = os.path.getsize(os.path.join(folder, r["fileName"]))
+        print(f'{r["model"]} {r["precision"]} {r["voice"]}: {r["durationSeconds"]:.1f} s, {size} bytes')
+PY
+)
+    [ -n "$reading" ] && break
+  done
+  echo "$reading"
+}
+
 # Kokoro has to read right after installing, with nothing downloaded: Apple's reviewers get no asset packs, and neither
 # does the simulator. A finished reading shows up in the Library's index.
 xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
@@ -68,26 +91,25 @@ xcrun simctl uninstall "$UDID" "$BUNDLE_ID"
 xcrun simctl install "$UDID" "$APP"
 xcrun simctl launch "$UDID" "$BUNDLE_ID" -hasSeenOnboarding YES -ReadAtLaunch "Hello from a phone that has downloaded nothing at all."
 DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data)
-READING=""
-for _ in $(seq 60); do
-  sleep 3
-  READING=$(python3 - "$DATA/Library/Generations" <<'PY'
-import json, os, sys
-folder = sys.argv[1]
-try:
-    records = json.load(open(os.path.join(folder, "index.json")))["records"]
-except (OSError, ValueError):
-    sys.exit()
-for r in records:
-    if r["isComplete"] and r["durationSeconds"] > 1:
-        size = os.path.getsize(os.path.join(folder, r["fileName"]))
-        print(f'{r["model"]} {r["precision"]} {r["voice"]}: {r["durationSeconds"]:.1f} s, {size} bytes')
-PY
-)
-  [ -n "$READING" ] && break
-done
+READING=$(wait_for_reading kokoro)
 xcrun simctl io "$UDID" screenshot build/screenshots/first-reading.png
 echo "First reading without a download: ${READING:-NONE}" | tee -a build/screenshots/app-status.txt
+
+# Phonon (Pro) has to read too. Its files are put where the app downloads them, from Gradium's own release.
+xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+curl -sSfL --retry 3 -o build/phonon.zip https://github.com/gradium-ai/xn-ptts/releases/download/v0.10.1/phonon-31m-en-coreml.zip
+echo "4019f3cda8e9922872243e5fdbcf33b359ff47f09b66050d7715f993450a4d14  build/phonon.zip" | shasum -a 256 -c -
+rm -rf build/phonon && unzip -q build/phonon.zip -d build/phonon
+PHONON="$DATA/Library/Application Support/Models/phonon-fp16"
+rm -rf "$PHONON" && mkdir -p "$(dirname "$PHONON")"
+cp -R build/phonon/phonon-31m-en "$PHONON"
+touch "$PHONON/.complete"
+xcrun simctl launch "$UDID" "$BUNDLE_ID" -hasSeenOnboarding YES -UnlockPro YES -selectedModel phonon \
+  -ReadAtLaunch "Hello from the small voice. It costs \$5, and it reads on phones the big ones don't fit on."
+PHONON_READING=$(wait_for_reading phonon)
+xcrun simctl io "$UDID" screenshot build/screenshots/phonon-reading.png
+echo "Phonon: ${PHONON_READING:-NONE}" | tee -a build/screenshots/app-status.txt
+cp "$DATA"/Library/Generations/*.caf build/screenshots/ 2>/dev/null || true
 
 # Crash reports and the app's own log, for anything that went wrong above.
 cp ~/Library/Logs/DiagnosticReports/*OfflineVoices* build/screenshots/ 2>/dev/null || true
@@ -103,5 +125,9 @@ if grep -q "NOT RUNNING" build/screenshots/app-status.txt; then
 fi
 if [ -z "$READING" ]; then
   echo "::error::Kokoro made no audio in a fresh install (see first-reading.png and app-errors.log)"
+  exit 1
+fi
+if [ -z "$PHONON_READING" ]; then
+  echo "::error::Phonon made no audio (see phonon-reading.png and app-errors.log)"
   exit 1
 fi

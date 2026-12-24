@@ -23,7 +23,7 @@ PLANS = [
      "Pro (Monthly)", "Every voice, no length limit, imports, no ads"),
 ]
 REVIEW_NOTE = (
-    "Pro unlocks the Caramel 2 and VoxCPM2 voices, readings longer than 5,000 characters, the reading queue, voice cloning "
+    "Pro unlocks the Caramel 2, Phonon and VoxCPM2 voices, readings longer than 5,000 characters, the reading queue, voice cloning "
     "from a short recording, importing voice models, and removes the rewarded ad. The paywall opens from the "
     "gold gem button at the top right of every tab. Both plans start with a 1-week free trial.")
 

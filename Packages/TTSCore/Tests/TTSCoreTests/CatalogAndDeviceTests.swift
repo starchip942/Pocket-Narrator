@@ -15,7 +15,8 @@ final class CatalogAndDeviceTests: XCTestCase {
 
     func testEveryModelHasFP16AndFP8() {
         XCTAssertEqual(ModelCatalog.supportedPrecisions(for: .caramel2), [.fp16]) // published in BF16 only
-        for model in ModelID.allCases where model != .caramel2 {
+        XCTAssertEqual(ModelCatalog.supportedPrecisions(for: .phonon), [.fp16]) // its Core ML files are FP16
+        for model in ModelID.allCases where ![.caramel2, .phonon].contains(model) {
             XCTAssertNotNil(ModelCatalog.variant(model, .fp16), "\(model)")
             XCTAssertNotNil(ModelCatalog.variant(model, .int8), "\(model)")
         }
@@ -123,6 +124,21 @@ final class CatalogAndDeviceTests: XCTestCase {
         XCTAssertEqual(source.revision.count, 40)
         let listing = #"{"siblings": [{"rfilename": "caramel.py"}, {"rfilename": "config.json"}, {"rfilename": "NOTICE"}, {"rfilename": "model.safetensors"}, {"rfilename": "cover.png"}]}"#
         XCTAssertEqual(try source.files(fromListing: Data(listing.utf8)).map(\.path), ["NOTICE", "config.json", "model.safetensors"])
+    }
+
+    func testPhononRunsOnTheSmallestDevice() throws {
+        let phonon = ModelCatalog.variant(.phonon, .fp16)!
+        XCTAssertEqual(ModelID.phonon.tier, .pro)
+        let iPhone11 = DeviceCapability(physicalMemoryBytes: 4 * gb, availableMemoryBytes: 2 * gb, freeDiskBytes: 10 * gb)
+        XCTAssertEqual(iPhone11.memoryFit(for: phonon), .comfortable)
+        XCTAssertEqual(iPhone11.verdict(for: phonon, alreadyInstalled: false), .ok)
+        let source = try XCTUnwrap(RemoteSource.forVariant(phonon))
+        XCTAssertEqual(source.revision.count, 40)
+        let listing = #"{"siblings": [{"rfilename": "README.md"}, {"rfilename": "bundle.json"}, {"rfilename": "flow-c1200.mlpackage/Data/com.apple.CoreML/weights/weight.bin"}, {"rfilename": "voices/Fairy Godmother.safetensors"}]}"#
+        let files = try source.files(fromListing: Data(listing.utf8))
+        XCTAssertEqual(files.map(\.path), ["bundle.json", "flow-c1200.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+                                           "voices/Fairy Godmother.safetensors"])
+        XCTAssertTrue(files[2].url.absoluteString.hasSuffix("/voices/Fairy%20Godmother.safetensors"))
     }
 
     func testStorageCheckIncludesSafetyMargin() {
