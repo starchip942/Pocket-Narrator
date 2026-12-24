@@ -99,7 +99,8 @@ Added Dec 24, 2026: the owner asked for a light Pro model, smaller than Kokoro (
 - **First use** prepares the model on the device (about 10 seconds on an iPhone 16 Pro, says Gradium) and keeps that copy, so it
   takes about twice the download in storage.
 - **Pauses:** every pass ends with 0.55 to 0.75 seconds of silence. The engine trims it to Kokoro's pauses.
-- **Not tested on a device yet.** In the simulator, CI has the app download it and read a sentence. The simulator has no Neural Engine.
+- **Not tested on a device yet.** In the simulator, CI has the app download it and read a sentence. The simulator has no Neural
+  Engine, and downloads there without the system's background service, so downloading in the background is untested too.
 
 ## VoxCPM2 (48 kHz)
 
