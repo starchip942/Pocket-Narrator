@@ -19,6 +19,8 @@ final class AdsManager {
     private var isStarted = false
     /// Why there was no ad, or no reward.
     var message: String?
+    /// The model an ad was asked for in Voices, so `message` shows only there.
+    var askedFor: ModelID?
 
     /// True when the ads SDK is in this build.
     static var isAvailable: Bool {

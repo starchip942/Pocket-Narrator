@@ -26,13 +26,14 @@ enum AudioExporter {
         let safeName = baseName.components(separatedBy: CharacterSet.alphanumerics.union(.whitespaces).inverted)
             .joined().trimmingCharacters(in: .whitespaces)
         let name = (safeName.isEmpty ? "Speech" : String(safeName.prefix(40))) + "." + usable(format).fileExtension
+        // A folder of its own, so an export that was just cancelled can't touch this one's file.
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Exports", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let destination = dir.appendingPathComponent(name)
-        try? FileManager.default.removeItem(at: destination)
 
         let format = usable(format)
-        try await Task.detached(priority: .userInitiated) {
+        let work = Task<Void, Error>.detached(priority: .userInitiated) {
             let input = try ExportReader(source, sampleRate: Double(rate.rawValue))
             let sampleRate = input.format.sampleRate
             #if canImport(LAME)
@@ -79,7 +80,13 @@ enum AudioExporter {
                 try Task.checkCancellation()
                 try output.write(from: buffer)
             }
-        }.value
+        }
+        do {
+            try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+        } catch {
+            try? FileManager.default.removeItem(at: dir) // no half files
+            throw error
+        }
         return destination
     }
 

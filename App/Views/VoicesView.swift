@@ -116,6 +116,7 @@ struct ModelSection: View {
                 case .downloading(let progress)?:
                     ProgressView(value: progress.fraction)
                     Text(progress.label).font(.caption).monospacedDigit().foregroundStyle(Theme.secondaryText)
+                    WaitingForWiFi(variant: variant)
                 case .failed(let message)?:
                     Text(message).font(.footnote).foregroundStyle(Theme.warning)
                 case nil:
@@ -156,6 +157,7 @@ struct ModelSection: View {
                 if installed && AdsManager.isAvailable {
                     let credits = settings.trialCredits[model] ?? 0
                     Button(credits > 0 ? "Watch another ad (\(credits) \(credits == 1 ? "try" : "tries") left)" : "Watch an ad to try once") {
+                        ads.askedFor = model
                         Task { await ads.watch(onEarned: { settings.addTry(for: model) }) }
                     }
                     .disabled(settings.hasAllTries(for: model) || ads.isPreparing) // another ad would give nothing
@@ -165,7 +167,7 @@ struct ModelSection: View {
                     Text("One try is one playback of up to \(AccessPolicy.trialCharacterLimit.formatted()) characters.")
                         .font(.footnote).foregroundStyle(Theme.secondaryText)
                 }
-                if let message = ads.message {
+                if ads.askedFor == model, let message = ads.message {
                     Text(message).font(.footnote).foregroundStyle(Theme.secondaryText)
                 }
             }

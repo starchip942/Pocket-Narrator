@@ -240,6 +240,8 @@ final class ProStore {
             await loadProduct()
             await refreshEntitlement()
             message = ownsPro ? "Pro restored." : "No active Pro subscription was found for this Apple Account."
+        } catch StoreKitError.userCancelled {
+            // They closed the sign-in: nothing to say.
         } catch {
             message = "Restore failed: \(error.localizedDescription)"
         }

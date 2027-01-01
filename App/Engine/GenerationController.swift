@@ -54,7 +54,7 @@ final class GenerationController {
     /// Stops the GPU pass that's running and waits for it (set while there is one).
     @ObservationIgnored private var stopGPUPass: (() -> Void)?
     @ObservationIgnored private var passWasInterrupted = false
-    /// The system, not the person, stopped the queued text being read: it stays in the queue.
+    /// The reading was stopped, not the queued text removed: the text stays in the queue.
     private var keepStoppedItem = false
 
     /// How a job ended, for the queue.
@@ -350,6 +350,10 @@ final class GenerationController {
                         self.phase = .failed(message: "The voice for \u{201C}\(item.title)\u{201D} was deleted. Remove it from the queue, or add the voice again.")
                         ended = .notRun
                     }
+                } else if let voice = item.voice, voice.hasPrefix(CustomVoice.idPrefix),
+                          !CustomVoiceLibrary.load(from: AppPaths.customVoices).voices.contains(where: { $0.id == voice }) {
+                    self.phase = .failed(message: "The voice for \u{201C}\(item.title)\u{201D} was deleted. Remove it from the queue, or add it again with another voice.")
+                    ended = .notRun
                 } else {
                     ended = await self.run(text: item.text, model: item.model,
                                            voiceOverride: item.voice.map { VoiceCatalog.current($0, for: item.model) }, playWhenDone: false)
@@ -468,6 +472,7 @@ final class GenerationController {
     }
 
     private static let gettingReady = "Getting ready…"
+    private static let nothingToRead = "There's nothing in this text the voice can read. The voices read English."
 
     /// Starts a job. Busy from the tap on, so a second tap while a model is still loading can't start another one.
     private func begin(_ work: @escaping @MainActor (GenerationController) async -> Ended) {
@@ -565,7 +570,7 @@ final class GenerationController {
         }
     }
 
-    /// `keepQueued`: the system stopped it, so a queued text stays in the queue for later.
+    /// `keepQueued`: a queued text stays in the queue for later.
     func stop(keepQueued: Bool = false) {
         keepStoppedItem = keepQueued
         if !queue.waiting.isEmpty || runningQueueItem != nil { queue.isPaused = true }
@@ -597,7 +602,8 @@ final class GenerationController {
         guard !Task.isCancelled else { return .stopped }
 
         // An ad try is used only once the model has actually loaded (a failed load doesn't waste it).
-        if model.tier == .pro, !pro.ownsPro {
+        let usesTry = model.tier == .pro && !pro.ownsPro
+        if usesTry {
             var policy = accessPolicy()
             guard policy.consumeCredit(for: model) else { blocker = .needsPro(model); return .notRun }
             settings.trialCredits = policy.trialCredits
@@ -609,8 +615,11 @@ final class GenerationController {
             ?? engine.voices.first { $0.id == voice }?.name ?? voice
         let recipe = self.recipe(text: text, source: model.rawValue, voice: voice, precision: variant.precision,
                             hasSpeed: model.hasSpeedControl)
-        return await generate(text: text, engine: engine, voice: voice, voiceLabel: label, variant: variant,
-                              importedName: nil, speedKey: model, recipe: recipe, playWhenDone: playWhenDone)
+        let ended = await generate(text: text, engine: engine, voice: voice, voiceLabel: label, variant: variant,
+                                   importedName: nil, speedKey: model, recipe: recipe, playWhenDone: playWhenDone)
+        // It went wrong, and an ad was watched for it: the try comes back.
+        if usesTry, ended == .notRun { settings.addTry(for: model) }
+        return ended
     }
 
     /// Splits the text, generates chunk by chunk, saves, then plays. Shared by built-in and imported models.
@@ -625,10 +634,15 @@ final class GenerationController {
         // Busy from here on, so a second tap can't start another job while the text is prepared
         // (Piper voices may learn new words first, which takes a moment).
         phase = .loadingModel(progress: 1, status: Self.gettingReady)
-        let prepared = await engine.prepareText(TextNormalizer.normalize(text))
-        let chunks = TextChunker(maxCharacters: maxChars).chunks(for: prepared)
+        // Off the main thread: a whole book takes seconds, and the screen would freeze meanwhile.
+        let normalized = await Task.detached(priority: .userInitiated) { TextNormalizer.normalize(text) }.value
         guard !Task.isCancelled else { return .stopped }
-        guard !chunks.isEmpty else { phase = .idle; return .done }
+        engineUses += 1
+        let prepared = await engine.prepareText(normalized)
+        engineUses -= 1
+        let chunks = await Task.detached(priority: .userInitiated) { TextChunker(maxCharacters: maxChars).chunks(for: prepared) }.value
+        guard !Task.isCancelled else { return .stopped }
+        guard !chunks.isEmpty else { phase = .failed(message: Self.nothingToRead); return .notRun }
 
         let sampleRate = engine.sampleRate
         let speed = Float(settings.speed)
@@ -690,6 +704,8 @@ final class GenerationController {
                     saveRecord(complete: false)
                     return .notRun
                 }
+            case .failure where !TextChunker.hasLatinLetters(chunk.text):
+                break // a line in another script the voice can't say: the rest is still read
             case .failure(let error):
                 phase = .failed(message: "Generation failed: \(error.localizedDescription)")
                 endBackgroundTask()
@@ -703,7 +719,12 @@ final class GenerationController {
         if generationSeconds > 0.5, let speedKey {
             settings.recordSpeed(Double(generatedCharacters) / generationSeconds, for: speedKey)
         }
-        saveRecord(complete: true)
+        saveRecord(complete: true) // keeps nothing if nothing could be read
+        guard writer.framesWritten > 0 else {
+            phase = .failed(message: Self.nothingToRead)
+            endBackgroundTask()
+            return .notRun
+        }
         // One ad, one whole reading. A stopped or failed one doesn't use it up.
         if !pro.ownsPro, hasLongTextPass(for: text) { settings.longTextPass = nil }
         phase = .finished(record)

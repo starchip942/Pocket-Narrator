@@ -15,9 +15,11 @@ struct OfflineVoicesApp: App {
     @State private var controller: GenerationController
     @State private var imports: ImportStore
     @State private var customVoices: CustomVoiceStore
+    @State private var crashes = CrashReporter()
 
     init() {
         DownloadManager.shared.reconnect() // pick up downloads that finished while the app was closed
+        _ = NetworkWatch.shared // starts looking
         let settings = AppSettings()
         let models = ModelStore(settings: settings)
         let pro = ProStore()
@@ -52,6 +54,7 @@ struct OfflineVoicesApp: App {
                 .environment(controller)
                 .environment(imports)
                 .environment(customVoices)
+                .environment(crashes)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
     }
@@ -77,6 +80,8 @@ struct RootView: View {
     @Environment(GenerationController.self) private var controller
     @Environment(ModelStore.self) private var models
     @Environment(ProStore.self) private var pro
+    @Environment(CrashReporter.self) private var crashes
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selection: AppTab = RootView.firstTab
     /// The on-screen keyboard is up. Like the system tab bar, ours goes under the keyboard instead of riding on top of it.
     @State private var keyboardShown = false
@@ -108,6 +113,22 @@ struct RootView: View {
         .sheet(item: $controller.blocker) { blocker in
             BlockerSheet(blocker: blocker)
                 .presentationDetents([.medium])
+        }
+        .alert("\(AppConfig.appName) closed unexpectedly", isPresented: Binding(
+            get: { crashes.isAsking && settings.hasSeenOnboarding && controller.blocker == nil },
+            set: { _ in } // the buttons decide
+        )) {
+            Button("Send") { crashes.send() }
+            Button("Don't Send", role: .cancel) { crashes.discard() }
+        } message: {
+            Text("Send a crash report to help fix it? It says where in the app it stopped, with the app version, iOS version and your device model. Your texts and recordings are never sent.")
+        }
+        .onChange(of: [settings.wifiOnlyDownloads, NetworkWatch.shared.onMobileData]) { models.followWiFiSetting() }
+        .onChange(of: scenePhase) { _, now in
+            guard now == .active else { return }
+            // Space may have been freed or a subscription may have ended while the app was away.
+            models.refresh()
+            Task { await pro.refreshEntitlement() }
         }
         .task {
             await controller.warmUpIfNeeded()

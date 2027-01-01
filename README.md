@@ -117,6 +117,7 @@ Files: `App/Engine/KokoroEngine.swift`, `App/Engine/WordGuesser.swift`, `TTSCore
 | GitHub repo | starchip942/Pocket-Narrator |
 | Website (Hugging Face static Space) | HydroLabs/pocket-narrator → https://hydrolabs-pocket-narrator.static.hf.space/index.html |
 | Privacy policy | https://hydrolabs-pocket-narrator.static.hf.space/privacy.html (source: docs/privacy-policy.md) |
+| Bug reports, suggestions and crash reports | Cloudflare Worker and D1 database, both `pocket-narrator-feedback` (source: server/feedback). The owner reads them on its private page |
 | Terms of Use | Apple's standard EULA |
 | Subscription group | "Pro" (display name "Pocket Narrator Pro"); yearly ID 6849150220, monthly ID 6849153649 |
 
@@ -152,6 +153,7 @@ docs/               APP-REVIEW-NOTES.md (review notes + App Privacy answers in P
                     privacy-policy.md, DESIGN.md, PRO-MODELS.md, VOICE-CLONING.md, IMPORTING.md, LAUNCH-DAY.md,
                     DEVICE-TEST-CHECKLIST.md, SETUP-GUIDE.md, TTS-App-Build-Spec.md (original spec, partly
                     outdated: this file wins), store/ (final App Store screenshots + subscription review image)
+server/feedback     receives bug reports, suggestions and crash reports: the Worker, its tests and the database tables
 tools/importlab     command-line tester for Hugging Face imports
 ```
 
@@ -176,9 +178,9 @@ Runner" means dispatch again.
 | asset-packs.yml | Builds the asset packs for Kokoro's FP32 and 8-bit versions with `xcrun ba-package` and uploads them (make_asset_packs.py, upload_asset_packs.py). |
 | app-store-setup.yml | Ubuntu, API only. Input `script`: setup_subscriptions.py, setup_listing.py, upload_screenshots.py, or check_release.py (changes nothing; shows what is still missing). |
 | store-shots.yml | Real App Store screenshots on iPhone 17 Pro Max + iPad Pro 13" simulators (scripts/ci_store_shots.sh, launch args `-StoreDemo YES -ScreenshotTab … -ShowPro YES`). Then `scripts/frame_store_shots.py` adds captions locally (Playwright). |
-| crashes.yml | Fetches TestFlight crash reports and lists builds (scripts/fetch_crashes.py). The 422 "Cannot add internal group" it prints is harmless. |
+| crashes.yml | Collects TestFlight crash reports and feedback, App Store reviews and hang reports, and lists builds (scripts/fetch_crashes.py). What people wrote is encrypted, because the repository is public. |
 
-Other scripts: `asc.py` (App Store Connect API client, PyJWT ES256), `fix_framework_min_os.sh` (fixes framework
+Other scripts: `symbolicate.py` (names the functions in a crash report from the app), `asc.py` (App Store Connect API client, PyJWT ES256), `fix_framework_min_os.sh` (fixes framework
 MinimumOSVersion, ITMS-90208), `set_identity.py` (fills
 IDs incl. AdMob in one go), `fetch_kokoro.py`, `make_icons.py`, `listing.json` (subtitle, promo text, keywords,
 description, review notes).

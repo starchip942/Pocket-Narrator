@@ -23,6 +23,8 @@ final class ModelStore {
     private var packCheck: Task<Void, Never>?
     /// Lets Cancel stop an asset-pack download.
     private var packProgress: [String: Progress] = [:]
+    /// The network rule each download began with.
+    private var startedOnWiFiOnly: [String: Bool] = [:]
     /// The latest download try per variant, so a cancelled one that ends late doesn't touch the next one.
     private var attempts: [String: UUID] = [:]
 
@@ -134,6 +136,7 @@ final class ModelStore {
               let source = RemoteSource.forVariant(variant) else { return }
         downloads[variant.id] = .downloading(DownloadProgress(totalBytes: variant.downloadBytes))
         let wifiOnly = settings.wifiOnlyDownloads
+        startedOnWiFiOnly[variant.id] = wifiOnly
         tasks[variant.id] = Task {
             do {
                 let files = try await DownloadManager.shared.listFiles(source)
@@ -191,6 +194,18 @@ final class ModelStore {
             packProgress[id] = nil
             tasks[id] = nil
             refresh()
+        }
+    }
+
+    /// On mobile data, a download that began before "Download on Wi-Fi only" was switched begins again: iOS keeps the
+    /// rule it began with, and would wait for Wi-Fi, or use mobile data, against the setting. Called when either changes.
+    func followWiFiSetting() {
+        guard NetworkWatch.shared.onMobileData else { return }
+        for variant in ModelCatalog.all where variant.assetPack == nil {
+            guard case .downloading? = downloads[variant.id],
+                  startedOnWiFiOnly[variant.id] != settings.wifiOnlyDownloads else { continue }
+            cancelDownload(variant)
+            download(variant)
         }
     }
 

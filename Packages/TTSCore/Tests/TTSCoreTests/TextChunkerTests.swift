@@ -81,4 +81,17 @@ final class TextChunkerTests: XCTestCase {
         let chunks = TextChunker().chunks(for: "One.\r\n\r\nTwo.")
         XCTAssertEqual(chunks.map(\.text), ["One.", "Two."])
     }
+
+    func testMarksOnTheirOwnAreLeftOut() {
+        let chunks = TextChunker().chunks(for: "The end of one scene.\n\n* * *\n\nThe next one.")
+        XCTAssertEqual(chunks.map(\.text), ["The end of one scene.", "The next one."])
+        XCTAssertEqual(chunks.map(\.index), [0, 1])
+        XCTAssertTrue(TextChunker().chunks(for: "... !?").isEmpty)
+    }
+
+    func testLatinLetters() {
+        XCTAssertTrue(TextChunker.hasLatinLetters("Zoë said こんにちは"))
+        XCTAssertFalse(TextChunker.hasLatinLetters("こんにちは。"))
+        XCTAssertFalse(TextChunker.hasLatinLetters("Привет, 42"))
+    }
 }
