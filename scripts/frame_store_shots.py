@@ -27,8 +27,9 @@ CAPTIONS = {
     "4-type": ("6-private", "Type it, paste it<br>or open a file", "Reads TXT, PDF and RTF"),
     "5-export": ("5-export", "Take the audio<br>with you", "MP3, AAC, Apple Lossless or WAV"),
 }
-# photo -> (headline, line under it) in a band along the bottom. The app only takes English Piper voices.
-EXTRA = {"3-voices": ("Bring your own model<br>from Hugging Face", "With Pro. English Piper voices.")}
+# photo -> (headline, line under it, footnote) in a band along the bottom. The app only takes English Piper voices;
+# the owner wants that said quietly.
+EXTRA = {"3-voices": ("Bring your own model<br>from Hugging Face", "With Pro", "Imports English Piper voices.")}
 SIZES = {"iphone": (1320, 2868), "ipad": (2064, 2752)}
 #         headline size, left margin, top, frame width, frame top, screen corner radius (in the capture's pixels), bezel
 LAYOUT = {"iphone": (158, 96, 150, 1150, 640, 186, 26), "ipad": (168, 262, 130, 1540, 640, 60, 38)}
@@ -53,7 +54,7 @@ def page(device, headline, sub, shot_b64, extra=None):
         island = ""
     band = ""
     if extra:
-        band = f"<div class=band><h2>{extra[0]}</h2><p>{extra[1]}</p></div>"
+        band = f"<div class=band><h2>{extra[0]}</h2><p>{extra[1]}</p><small>{extra[2]}</small></div>"
     return f"""<!DOCTYPE html><html><head><meta charset=utf-8><style>
 *{{box-sizing:border-box;margin:0;padding:0}}
 body{{width:{w}px;height:{h}px;overflow:hidden;background:{STARLIGHT};color:#000;font-family:'Inter Display';position:relative}}
@@ -67,6 +68,7 @@ i{{position:absolute;width:10px;border-radius:4px;background:#2a2a2c}}
 .screen img{{display:block;width:100%}}
 .band{{position:absolute;left:0;right:0;bottom:0;padding:{size * .42}px {left}px {size * .5}px;background:{STARLIGHT}}}
 h2{{font-size:{size * .62}px;line-height:1.04;font-weight:700;letter-spacing:-.03em}}
+small{{position:absolute;right:{left}px;bottom:{size * .56}px;font-size:{size * .18}px;color:rgba(0,0,0,.5)}}
 .band p{{margin-top:{size * .14}px}}
 b{{position:absolute;background:#000;border-radius:99px}}
 </style></head><body><div class=head><h1>{headline}</h1><p>{sub}</p></div>
