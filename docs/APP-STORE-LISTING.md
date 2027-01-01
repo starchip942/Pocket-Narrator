@@ -11,7 +11,7 @@ The texts below are copies of `scripts/listing.json`, which `setup_listing.py` u
 
 ## Subtitle (30 characters max)
 
-Free, Offline & Unlimited TTS
+Offline & Unlimited TTS
 
 ## Promotional text (170 characters max)
 

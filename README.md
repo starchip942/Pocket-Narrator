@@ -197,7 +197,7 @@ fix billing at github.com/settings/billing, or make the repo public again. The U
 Done via the API:
 - Subscriptions: group, both plans, prices in 175 territories, availability, 1-week free trial, localizations,
   **review screenshot (Pro page) on both: READY_TO_SUBMIT**.
-- Listing for version 1.0.0: subtitle "Free, Offline & Unlimited TTS" (the owner's own), promotional text, keywords, description, support +
+- Listing for version 1.0.0: subtitle "Offline & Unlimited TTS" (the owner's own, without "Free": guideline 2.3.7), promotional text, keywords, description, support +
   marketing URL, copyright "2026 ETHEM SAHIN", release after approval, categories Productivity / Utilities,
   privacy URL, content rights (uses third-party content), price free, age rating (26 answers, advertising yes),
   available in all territories except mainland China (owner's choice, Dec 22, 2026: Apple wants an AI filing there).
