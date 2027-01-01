@@ -27,13 +27,8 @@ def compare(where, live, field):
         print(f"  {where} {field}: same as listing.json")
         return
     print(f"  {where} {field}: DIFFERENT from listing.json ({len(live)} against {len(ours)} characters)")
-    old, new = set(live.split("\n")), set(ours.split("\n"))
     for line in live.split("\n"):
-        if line not in new:
-            print(f"    live: {line}")
-    for line in ours.split("\n"):
-        if line not in old:
-            print(f"    ours: {line}")
+        print(f"    live: {line}")
 
 
 def main():
