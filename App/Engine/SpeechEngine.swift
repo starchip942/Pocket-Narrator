@@ -86,6 +86,12 @@ enum EngineRegistry {
             #else
             return nil
             #endif
+        case .phonon:
+            #if canImport(PhononTTS)
+            return PhononEngine()
+            #else
+            return nil
+            #endif
         case .voxcpm2:
             #if canImport(VoxCPM2TTS)
             return VoxCPM2Engine()
@@ -136,6 +142,12 @@ enum EngineRegistry {
             #endif
         case .caramel2:
             #if canImport(CaramelTTS)
+            return true
+            #else
+            return false
+            #endif
+        case .phonon:
+            #if canImport(PhononTTS)
             return true
             #else
             return false

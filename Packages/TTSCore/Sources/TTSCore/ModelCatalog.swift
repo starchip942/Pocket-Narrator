@@ -5,6 +5,8 @@ public enum ModelID: String, CaseIterable, Codable, Sendable, Identifiable {
     case kokoro
     /// First of the Pro models: the best one, and the one Pro starts with.
     case caramel2
+    /// The light Pro model: smaller than Kokoro, for devices the big ones don't fit on.
+    case phonon
     case zonos3Mini
     case voxcpm2
 
@@ -14,6 +16,7 @@ public enum ModelID: String, CaseIterable, Codable, Sendable, Identifiable {
         switch self {
         case .kokoro: return "Kokoro"
         case .caramel2: return "Caramel 2"
+        case .phonon: return "Phonon"
         case .zonos3Mini: return "ZONOS3-Mini"
         case .voxcpm2: return "VoxCPM2"
         }
@@ -23,11 +26,11 @@ public enum ModelID: String, CaseIterable, Codable, Sendable, Identifiable {
         self == .kokoro ? .free : .pro
     }
 
-    /// What readings come out as. Never downsample (spec §6). Kokoro makes 24 kHz, which VoiceUpscaler turns into 48.
+    /// What readings come out as. Never downsample (spec §6). Kokoro and Phonon make 24 kHz, which VoiceUpscaler turns into 48.
     public var sampleRate: Int {
         switch self {
         case .zonos3Mini: return 44_100
-        case .kokoro, .caramel2, .voxcpm2: return 48_000
+        case .kokoro, .caramel2, .phonon, .voxcpm2: return 48_000
         }
     }
 
@@ -42,7 +45,7 @@ public enum ModelID: String, CaseIterable, Codable, Sendable, Identifiable {
     /// The model Pro starts with.
     public static let proDefault: ModelID = .caramel2
 
-    /// Caramel 2 and VoxCPM2 set their own pace; the speed setting doesn't apply to them.
+    /// Caramel 2, Phonon and VoxCPM2 set their own pace; the speed setting doesn't apply to them.
     public var hasSpeedControl: Bool { self == .kokoro || self == .zonos3Mini }
 
     public var tagline: String {
@@ -50,6 +53,7 @@ public enum ModelID: String, CaseIterable, Codable, Sendable, Identifiable {
         case .kokoro: return "Quick and clear. Free. 54 voices."
         case .zonos3Mini: return "Fuller and more expressive. 25 voices."
         case .caramel2: return "The most lifelike. 2 voices."
+        case .phonon: return "Small and quick. 41 voices."
         case .voxcpm2: return "Natural, and copies your own voice. 8 voices."
         }
     }
@@ -175,6 +179,11 @@ public enum ModelCatalog {
         // (Packages/CaramelTTS). The original peaked at 3.4 GB with four takes at once. It fits 8 GB devices.
         ModelVariant(model: .caramel2, precision: .fp16, downloadBytes: 2_390 * mb, ramBytes: 3_900 * mb,
                      source: .huggingFace(repo: "naklecha/caramel-2")),
+
+        // Phonon 31M (Gradium) as Core ML in FP16, with its 41 English voices. Gradium says speaking takes about 95 MB;
+        // the estimate adds the upscaler and loading. Runs on every device the app supports.
+        ModelVariant(model: .phonon, precision: .fp16, downloadBytes: 117 * mb, ramBytes: 500 * mb,
+                     source: .huggingFace(repo: "HydroLabs/phonon-31m-en-coreml")),
 
         ModelVariant(model: .zonos3Mini, precision: .fp32, downloadBytes: 3_200 * mb, ramBytes: 4_000 * mb, source: .notYetAvailable),
         ModelVariant(model: .zonos3Mini, precision: .fp16, downloadBytes: 1_600 * mb, ramBytes: 2_200 * mb, source: .notYetAvailable),

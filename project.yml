@@ -43,6 +43,11 @@ packages:
     url: https://github.com/k2-fsa/sherpa-onnx
     exactVersion: "2.0.4"
 
+  # Phonon, the light Pro voice (Core ML, Neural Engine). Prebuilt core from the same release; the model downloads in the app.
+  xn-ptts:
+    url: https://github.com/gradium-ai/xn-ptts
+    exactVersion: "0.10.1"
+
 targets:
   OfflineVoices:
     type: application
@@ -84,6 +89,8 @@ targets:
         embed: true
       - package: sherpa-onnx
         product: sherpa-onnx
+      - package: xn-ptts
+        product: ptts
       - package: LAME
         product: LAME
     postBuildScripts:

@@ -212,6 +212,7 @@ final class AppSettings {
         case .kokoro: return 120
         case .zonos3Mini: return 25
         case .caramel2: return 14
+        case .phonon: return 100
         case .voxcpm2: return 12
         }
     }

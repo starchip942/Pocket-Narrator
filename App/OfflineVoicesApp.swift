@@ -111,6 +111,10 @@ struct RootView: View {
         }
         .task {
             await controller.warmUpIfNeeded()
+            if StoreDemo.downloadsVoice, let variant = models.variantToShow(settings.selectedModel) {
+                models.download(variant)
+                while case .downloading = models.downloads[variant.id] { try? await Task.sleep(for: .seconds(1)) }
+            }
             if let text = StoreDemo.textToRead { controller.speak(text) }
         }
         .onChange(of: pro.ownsPro && models.variantToRun(.proDefault) != nil, initial: true) { _, ready in
