@@ -4,8 +4,82 @@ import Foundation
 /// "ten dollars" instead of "one zero dollar sign" or "Dr." as "D R". English only. Runs on the whole text
 /// before it's split into parts; the Library keeps the original text.
 public enum TextNormalizer {
+    /// Long texts go through in blocks: the patterns below can take time that grows with the square of the length on odd
+    /// text, and between blocks a stopped reading ends right away (what's returned then is unfinished).
     public static func normalize(_ text: String) -> String {
-        var s = cleanMarkup(asciiDigits(text))
+        var out = ""
+        for block in blocks(of: tidied(text)) {
+            if Task.isCancelled { break }
+            out += normalizeBlock(block)
+        }
+        return out
+    }
+
+    /// Runs of spaces become one, runs of blank lines one blank line, and long rows of one sign ("----------") are cut short.
+    /// None of them is ever said, and thousands of them froze the patterns.
+    static func tidied(_ text: String) -> String {
+        var out = String.UnicodeScalarView()
+        var spaces = false, newlines = 0, run = 0
+        var last: Unicode.Scalar?
+        var afterReturn = false
+        for u in text.unicodeScalars {
+            if u == "\n", afterReturn { afterReturn = false; continue } // Windows line ends
+            afterReturn = u == "\r"
+            switch u {
+            case "\n", "\r", "\u{2028}":
+                newlines += 1; spaces = false
+            case "\u{2029}":
+                newlines += 2; spaces = false
+            case _ where u.properties.isWhitespace && u != "\u{0B}" && u != "\u{0C}" && u != "\u{85}":
+                spaces = true
+            default:
+                if newlines > 0 { out.append(contentsOf: newlines > 1 ? "\n\n".unicodeScalars : "\n".unicodeScalars); last = nil }
+                else if spaces { out.append(" "); last = nil }
+                spaces = false; newlines = 0
+                run = u == last ? run + 1 : 1
+                last = u
+                if run > maxSignRun, isSign(u) { continue }
+                out.append(u)
+            }
+        }
+        if newlines > 0 { out.append("\n") } else if spaces { out.append(" ") }
+        return String(out)
+    }
+
+    private static let maxSignRun = 12
+    private static func isSign(_ u: Unicode.Scalar) -> Bool {
+        switch u.properties.generalCategory {
+        case .connectorPunctuation, .dashPunctuation, .openPunctuation, .closePunctuation, .initialPunctuation, .finalPunctuation,
+             .otherPunctuation, .mathSymbol, .currencySymbol, .modifierSymbol, .otherSymbol: return true
+        default: return false
+        }
+    }
+
+    /// Cuts a long text at blank lines, else at line ends, else after a sentence, else at a space. Joined, they are the text.
+    static func blocks(of text: String, target: Int = 2_000, limit: Int = 4_000) -> [Substring] {
+        var blocks: [Substring] = []
+        var rest = text[...]
+        while let end = rest.index(rest.startIndex, offsetBy: limit, limitedBy: rest.endIndex), end < rest.endIndex {
+            var blank: Substring.Index?, line: Substring.Index?, sentence: Substring.Index?, space: Substring.Index?
+            var before: Character = " "
+            var i = rest.index(rest.startIndex, offsetBy: target)
+            while i < end {
+                let c = rest[i], next = rest.index(after: i)
+                if c == "\n" { if before == "\n" { blank = next } else { line = next } }
+                if c == " " { if TextChunker.terminators.contains(before) { sentence = next } else { space = next } }
+                before = c
+                i = next
+            }
+            let cut = blank ?? line ?? sentence ?? space ?? end
+            blocks.append(rest[..<cut])
+            rest = rest[cut...]
+        }
+        if !rest.isEmpty { blocks.append(rest) }
+        return blocks
+    }
+
+    private static func normalizeBlock(_ block: Substring) -> String {
+        var s = cleanMarkup(asciiDigits(String(block)))
         s = replaceShorthand(s)
         s = replaceNamesAndPlaces(s)
         s = replaceAbbreviations(s)
@@ -252,6 +326,7 @@ public enum TextNormalizer {
         var s = replace(text, #"(?<![\w.])([3-8])['’]\s?(\d{1,2})(?:["”]|(?!\w))"#) { m in "\(m[1]!) foot \(m[2]!)" } // 5'10"
         // "6 ft 2 in", "6ft2".
         s = replace(s, #"(?<![\w.,])(\d)\s?ft\.?\s?(\d{1,2})(?:\s?in\b\.?|(?!\w))"#) { m in "\(words(Int(m[1]!)!)) foot \(words(Int(m[2]!)!))" }
+        s = replaceShortMinutes(s)
         // "5m views" is five million; "5m" alone is five meters.
         s = replace(s, #"(?<=\d)m(?=\s+(?:views|people|users|followers|subscribers|subs|downloads|dollars|copies|customers|players|streams|plays|likes|fans|jobs|homes|members|viewers|visitors|units)\b)"#) { _ in "M" }
         // "6-8 hrs", "5-min break".
@@ -269,6 +344,21 @@ public enum TextNormalizer {
             return "\(numberWords(m[1]!)) \(m[1]! == "1" ? unit.0 : unit.1)"
         }
         return s
+    }
+
+    /// "1h 30m", "Bake for 45m", "a 5m break": minutes. Any other "45m" is meters ("ran for 45m", "45m deep").
+    private static func replaceShortMinutes(_ text: String) -> String {
+        guard text.contains("m") else { return text }
+        var s = replace(text, #"\b(\d{1,3})\s?h(?:rs?)?\s?(\d{1,2})m\b"#) { m in "\(m[1]!)h \(m[2]!) min" }
+        s = replace(s, #"(?<![\w.,])(\d{1,3})m(?=\s+(?:ago|later|left|remaining|break|timer|nap|meeting|call|delay|session|workout|video|episode|read|early|late)\b)"#) { m in
+            m[1]! + " min"
+        }
+        let distance = #"\b(?:run|ran|runs|running|swim|swam|swims|swimming|walk|walks|walked|walking|sprint\w*|jog\w*|drive|drives|drove|row|rowed|crawl\w*|climb\w*|fell|falls?|dives?|dived|dove|jump\w*|threw|throws?|stretch\w*|extend\w*|continue\w*|tunnel\w*|race\w*|follow\w*|ahead|track|road|path|trail|wall|fence)\b"#
+        return replace(s, #"([^.!?\n]{0,80}\bfor (?:about |around |another |up to |only |just |at least )?)(\d{1,3})m\b(?!\s+(?:in|of|along|down|up|across|deep|high|wide|long|from|to the)\b)"#) { m in
+            guard let n = Int(m[2]!), n % 5 == 0 || n < 5, n <= 120,
+                  m[1]!.range(of: distance, options: [.regularExpression, .caseInsensitive]) == nil else { return m[0]! }
+            return m[1]! + m[2]! + " min"
+        }
     }
 
     // MARK: Symbols

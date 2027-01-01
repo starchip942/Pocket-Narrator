@@ -156,8 +156,9 @@ public struct TextChunker: Sendable {
         if sentence.count <= maxCharacters { return [sentence] }
         var pieces: [String] = []
         var rest = Substring(sentence)
-        while rest.count > maxCharacters {
-            let window = rest.prefix(maxCharacters)
+        // Not `rest.count`: counting all that's left for every piece takes minutes on a book without full stops.
+        while let end = rest.index(rest.startIndex, offsetBy: maxCharacters, limitedBy: rest.endIndex), end < rest.endIndex {
+            let window = rest[..<end]
             let cut = Self.bestCut(in: window, minimum: maxCharacters / 3)
             let piece = String(rest[..<cut]).trimmingSpaces()
             if !piece.isEmpty { pieces.append(piece) }

@@ -32,9 +32,12 @@ struct ProView: View {
     @State private var managing = false
     @State private var loadingPrices = true
 
-    /// Counted, so the page never promises voices this version doesn't have.
-    private static var proVoices: Int {
-        ModelID.available.filter { $0.tier == .pro }.reduce(0) { $0 + VoiceCatalog.voices(for: $1).count }
+    private static let proModels = ModelID.available.filter { $0.tier == .pro && EngineRegistry.isIncluded($0) }
+    private static let deviceName = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+
+    /// Counted, so the page never promises voices this version doesn't have or this device can't run.
+    private var proVoices: Int {
+        Self.proModels.filter { models.runsHere($0) }.reduce(0) { $0 + VoiceCatalog.voices(for: $1).count }
     }
 
     var body: some View {
@@ -47,6 +50,7 @@ struct ProView: View {
                 purchase
             }
             .scrollContentBackground(.hidden)
+            .defaultScrollAnchor(StoreDemo.memoryBytes == nil ? .top : .bottom) // CI looks at the plans
         }
         .inlineTitle()
         .task { await loadPrices() }
@@ -105,7 +109,10 @@ struct ProView: View {
                     SampleButton(model: model, voice: voice.id)
                 }
             }
-            if pro.ownsPro, let variant, !models.isInstalled(variant) { ModelDownload(variant: variant) }
+            if !models.runsHere(model) {
+                Text("It needs more memory than this \(Self.deviceName) has, so you can hear it here but not use it.")
+                    .font(.subheadline).foregroundStyle(Theme.warning)
+            } else if pro.ownsPro, let variant, !models.isInstalled(variant) { ModelDownload(variant: variant) }
         }
         .skyRow()
     }
@@ -113,13 +120,15 @@ struct ProView: View {
     private var benefits: some View {
         Section("What you get") {
             Benefit(icon: "person.wave.2", title: "More natural voices",
-                    detail: "\(Self.proVoices) more voices that sound closer to a real person.")
+                    detail: "\(proVoices) more voices that sound closer to a real person.")
             Benefit(icon: "text.alignleft", title: "No length limit",
                     detail: "Read a whole chapter in one go. Without Pro, a reading over 5,000 characters needs an ad.")
             Benefit(icon: "text.badge.plus", title: "Queue",
                     detail: "Line up texts and they're read one after another into your Library.")
             Benefit(icon: "waveform.badge.mic", title: "Your own voice",
-                    detail: "Record 10 to 30 seconds of someone speaking, with their permission, and it reads in that voice.")
+                    detail: models.canUseOwnVoice
+                        ? "Record 10 to 30 seconds of someone speaking, with their permission, and it reads in that voice."
+                        : "Not on this \(Self.deviceName): it needs more memory.")
             Benefit(icon: "square.and.arrow.down", title: "Import voice models",
                     detail: "Add voices from Hugging Face or from a file on your device.")
             Benefit(icon: "play.slash", title: "No ads",
@@ -128,8 +137,36 @@ struct ProView: View {
         .skyRow()
     }
 
+    /// Said right above the prices, before anyone pays: what this device can't run.
+    @ViewBuilder private var limits: some View {
+        let tooBig = Self.proModels.filter { !models.runsHere($0) }
+        if !tooBig.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("\(Self.names(tooBig)) \(tooBig.count == 1 ? "doesn't" : "don't") run on this \(Self.deviceName)",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.body.weight(.semibold)).foregroundStyle(Theme.warning)
+                Text(limitsDetail(tooBig)).font(.subheadline).foregroundStyle(Theme.secondaryText)
+            }
+            .padding(.vertical, 4)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func limitsDetail(_ tooBig: [ModelID]) -> String {
+        let works = Self.proModels.filter { models.runsHere($0) }
+        var text = tooBig.count == 1 ? "It needs more memory than this \(Self.deviceName) has." : "They need more memory than this \(Self.deviceName) has."
+        if !models.canUseOwnVoice { text += " Making your own voice doesn't work here either." }
+        if !works.isEmpty { text += " \(Self.names(works)) \(works.count == 1 ? "works" : "work"), and so does everything else in Pro." }
+        return text
+    }
+
+    private static func names(_ models: [ModelID]) -> String {
+        models.map(\.displayName).formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
+    }
+
     private var purchase: some View {
         Section {
+            limits
             if pro.ownsPro {
                 VStack(alignment: .leading, spacing: 4) {
                     Label("Pro is active", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.accent)
@@ -149,7 +186,7 @@ struct ProView: View {
                     Button("Try Again") { Task { await loadPrices() } }
                 }
             } else {
-                ForEach(ProStore.Plan.allCases) { plan in
+                ForEach(pro.plans) { plan in
                     planRow(plan)
                 }
                 Button(pro.buttonTitle) { Task { await pro.purchase() } }

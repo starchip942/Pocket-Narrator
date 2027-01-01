@@ -110,6 +110,37 @@ DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data)
 READING=$(wait_for_reading kokoro)
 xcrun simctl io "$UDID" screenshot build/screenshots/first-reading.png
 echo "First reading without a download: ${READING:-NONE}" | tee -a build/screenshots/app-status.txt
+# Apple's own audio tools have to be able to open the file the app wrote.
+AUDIO=$(afinfo "$(ls "$DATA"/Library/Generations/*.caf | head -1)" | grep "estimated duration" || true)
+echo "Apple's reader: ${AUDIO:-NONE}" | tee -a build/screenshots/app-status.txt
+
+# The app closed in the middle of a reading: what was made has to be in the Library when it opens again.
+xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+xcrun simctl launch "$UDID" "$BUNDLE_ID" -hasSeenOnboarding YES -ReadAtLaunch "$(python3 -c 'print("The harbor was quiet, and nobody saw the boat leave. " * 90)')"
+for i in $(seq 150); do
+  sleep 1
+  [ $((i % 10)) = 0 ] && ls -l "$DATA/Library/Generations" | grep "caf$" || true
+  [ -n "$(find "$DATA/Library/Generations" -name "*.caf" -newer build/screenshots/first-reading.png -size +600k)" ] && break
+done
+xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+ls -la "$DATA/Library/Generations"
+xcrun simctl launch "$UDID" "$BUNDLE_ID" -hasSeenOnboarding YES -ScreenshotTab library
+sleep 8
+xcrun simctl io "$UDID" screenshot build/screenshots/recovered-reading.png
+RECOVERED=$(python3 - "$DATA/Library/Generations/index.json" <<'PY'
+import json, sys
+for r in json.load(open(sys.argv[1]))["records"]:
+    if not r["isComplete"] and r["durationSeconds"] > 1:
+        print(f'{r["title"]!r}, {r["durationSeconds"]:.1f} s')
+PY
+)
+echo "Kept from a reading cut short: ${RECOVERED:-NONE}" | tee -a build/screenshots/app-status.txt
+
+# The Pro page on a device too small for the big voices says so above the prices.
+xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+xcrun simctl launch "$UDID" "$BUNDLE_ID" -hasSeenOnboarding YES -StoreDemo YES -ShowPro YES -MemoryGB 6
+sleep 12
+xcrun simctl io "$UDID" screenshot build/screenshots/pro-small-device.png
 
 # A text over the free limit has to bring up the offer: Pro, or one ad.
 xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
@@ -141,6 +172,14 @@ if grep -q "NOT RUNNING" build/screenshots/app-status.txt; then
 fi
 if [ -z "$READING" ]; then
   echo "::error::Kokoro made no audio in a fresh install (see first-reading.png and app-errors.log)"
+  exit 1
+fi
+if [ -z "$AUDIO" ]; then
+  echo "::error::Apple's audio tools can't open the reading the app saved"
+  exit 1
+fi
+if [ -z "$RECOVERED" ]; then
+  echo "::error::A reading cut short by the app closing wasn't kept (see recovered-reading.png)"
   exit 1
 fi
 if [ -z "$PHONON_READING" ]; then

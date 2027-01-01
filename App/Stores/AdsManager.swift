@@ -34,6 +34,8 @@ final class AdsManager {
     #if canImport(GoogleMobileAds)
     private var ad: RewardedAd?
     private var loadedAt = Date.distantPast
+    /// The last try reached Google, which had no ad. False when it failed for lack of a connection.
+    private var googleHadNoAd = false
     /// The SDK holds its delegate weakly.
     private var events: AdEvents?
     #endif
@@ -58,7 +60,9 @@ final class AdsManager {
         await load()
         guard isWanted() else { return }
         guard let ad else {
-            message = "No ad is available right now. Try again in a minute."
+            // No ad, no reward: the owner's choice, also while Google hasn't approved the app for ads yet.
+            message = googleHadNoAd ? "Google has no ad to show right now. Try again later."
+                : "The ad couldn't load. Check your connection and try again."
             return
         }
         self.ad = nil
@@ -108,8 +112,15 @@ final class AdsManager {
         guard isStarted, !isLoading, ad == nil else { return }
         isLoading = true
         defer { isLoading = false }
-        ad = try? await RewardedAd.load(with: AppConfig.rewardedAdUnitID, request: Request())
-        loadedAt = Date()
+        do {
+            ad = try await RewardedAd.load(with: AppConfig.rewardedAdUnitID, request: Request())
+            loadedAt = Date()
+        } catch {
+            let error = error as NSError
+            // GADErrorCode: 2 is a network error, 5 a timeout. The rest are Google's own answers, "no fill" above all.
+            googleHadNoAd = error.domain == "com.google.admob" && ![2, 5].contains(error.code)
+            print("Ad not loaded: \(error.domain) \(error.code) \(error.localizedDescription)")
+        }
     }
     #endif
 

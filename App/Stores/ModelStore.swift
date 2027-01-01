@@ -86,6 +86,14 @@ final class ModelStore {
         device.memoryFit(for: variant)
     }
 
+    /// At least one quality of this model fits in this device's memory.
+    func runsHere(_ model: ModelID) -> Bool {
+        ModelCatalog.variants(for: model).contains { $0.isAvailable && memoryFit(for: $0) != .tooLarge }
+    }
+
+    /// Your own voice is read by VoxCPM2 (or ZONOS3-Mini, in a version that has it).
+    var canUseOwnVoice: Bool { CustomVoiceStore.models.contains { EngineRegistry.isIncluded($0) && runsHere($0) } }
+
     /// Where a variant's files are: the app bundle, or Application Support for downloads.
     func directory(for variant: ModelVariant) -> URL? {
         if variant.isBundled, let bundled = bundledDirectory(variant) { return bundled }

@@ -31,7 +31,8 @@ voice, get a reading saved to the Library and exportable.
   cheated by changing the device clock). Pro = Caramel 2, Phonon and VoxCPM2 voices, no length limit, your own voice (record 10 to 30
   seconds), import voice models (Hugging Face link or files), the reading queue.
 - **Rewarded ads:** one ad = one Pro try, up to 500 characters, or one Kokoro reading over the free limit, which starts by
-  itself after the ad. That pass belongs to the one text and is used up when it has been read to the end. Both are in 1.0.
+  itself after the ad. That pass belongs to the one text and is used up when it has been read to the end or the person stops it. When there's no
+  ad, a message says so: no ad, no long reading and no Pro try (the owner's choice, Jan 1, 2027). Both are in 1.0.
 - Product IDs: `com.metesahin.pocketnarrator.pro.monthly`, `com.metesahin.pocketnarrator.pro.yearly`.
 - Limits live in `Packages/TTSCore/Sources/TTSCore/Access.swift` (`freeCharacterLimit = 5_000`,
   `trialCharacterLimit = 500`).
@@ -176,8 +177,13 @@ Runner" means dispatch again.
 | testflight.yml | Builds and uploads the app to TestFlight (fastlane, match `force: true`). Apple processing can take up to about 2 hours. |
 | ios.yml | Core tests + simulator build + screenshots (scripts/ci_simulator.sh). |
 | asset-packs.yml | Builds the asset packs for Kokoro's FP32 and 8-bit versions with `xcrun ba-package` and uploads them (make_asset_packs.py, upload_asset_packs.py). |
-| app-store-setup.yml | Ubuntu, API only. Input `script`: setup_subscriptions.py, setup_listing.py, upload_screenshots.py, or check_release.py (changes nothing; shows what is still missing). |
+<<<<<<< HEAD
+| app-store-setup.yml | Ubuntu, API only. Input `script`: setup_subscriptions.py, setup_listing.py, update_text.py (store text only), upload_screenshots.py, or check_release.py (changes nothing; shows what is still missing). |
 | store-shots.yml | Real App Store screenshots on iPhone 17 Pro Max + iPad Pro 13" simulators (scripts/ci_store_shots.sh, launch args `-StoreDemo YES -ScreenshotTab … -ShowPro YES`). Then `scripts/frame_store_shots.py` adds captions locally (Playwright). |
+=======
+| app-store-setup.yml | Ubuntu, API only. Input `script`: setup_subscriptions.py, setup_listing.py, upload_screenshots.py, or check_release.py (changes nothing; shows what is still missing). |
+| store-shots.yml | Real App Store screenshots on iPhone 17 Pro Max + iPad Pro 13" simulators (scripts/ci_store_shots.sh, launch args in StoreDemo.swift), or one of the two with the `device` input. Then `scripts/frame_store_shots.py` adds captions and the device frame locally (Playwright). |
+>>>>>>> e8c32d21262f310e7773763fb9c44979f725145e
 | crashes.yml | Collects TestFlight crash reports and feedback, App Store reviews and hang reports, and lists builds (scripts/fetch_crashes.py). What people wrote is encrypted, because the repository is public. |
 
 Other scripts: `symbolicate.py` (names the functions in a crash report from the app), `asc.py` (App Store Connect API client, PyJWT ES256), `fix_framework_min_os.sh` (fixes framework
@@ -201,7 +207,7 @@ fix billing at github.com/settings/billing, or make the repo public again. The U
 Done via the API:
 - Subscriptions: group, both plans, prices in 175 territories, availability, 1-week free trial, localizations,
   **review screenshot (Pro page) on both: READY_TO_SUBMIT**.
-- Listing for version 1.0.0: subtitle "Offline & Unlimited TTS" (the owner's own, without "Free": guideline 2.3.7), promotional text, keywords, description, support +
+- Listing for version 1.0.0: subtitle "Private, Unlimited Narration" (no "Free": guideline 2.3.7), promotional text, keywords, description, support +
   marketing URL, copyright "2026 ETHEM SAHIN", release after approval, categories Productivity / Utilities,
   privacy URL, content rights (uses third-party content), price free, age rating (26 answers, advertising yes),
   available in all territories except mainland China (owner's choice, Dec 22, 2026: Apple wants an AI filing there).

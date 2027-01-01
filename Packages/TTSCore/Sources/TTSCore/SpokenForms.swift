@@ -336,7 +336,13 @@ extension TextNormalizer {
     ]
 
     static func replaceShorthand(_ text: String) -> String {
-        var s = replace(text, #"(?<![\w./@#-])(idk|btw|imho|imo|tbh|omg|brb|ttyl|ikr|nvm|rn|smh|thx|pls|plz|ppl|bc|b/c|w/out|w/o|w/(?=\s|\w)|tl;dr|tldr|aka|a\.k\.a\.|jk|irl|ily|dont|cant|wont|didnt|doesnt|isnt|wasnt|couldnt|wouldnt|shouldnt|youre|theyre|thats|whats|ive|im)(?![\w@/-]|\.\w)"#,
+        var s = text
+        if s.contains("<3") {
+            // "I <3 you" is a heart; "x <3" and "scores <3 points" are maths. A heart after the words is like an emoji: not said.
+            s = replace(s, #"(?<=\b(?:I|we|We|you|You|they|They) )<3+(?= (?!(?:points?|percent|times|of)\b)[A-Za-z])"#) { _ in "love" }
+            s = replace(s, #"(?:^|(?<=[.,!?)\n])|(?<=\b(?:you|u|ya|it|this|love|thanks|thx|thank|all|guys|much|everyone|him|her|them|us|night|day|morning)))[ ]?<3+(?=\s*(?:$|[\n.,!?)]))"#, options: [.caseInsensitive]) { _ in "" }
+        }
+        s = replace(s, #"(?<![\w./@#-])(idk|btw|imho|imo|tbh|omg|brb|ttyl|ikr|nvm|rn|smh|thx|pls|plz|ppl|bc|b/c|w/out|w/o|w/(?=\s|\w)|tl;dr|tldr|aka|a\.k\.a\.|jk|irl|ily|dont|cant|wont|didnt|doesnt|isnt|wasnt|couldnt|wouldnt|shouldnt|youre|theyre|thats|whats|ive|im)(?![\w@/-]|\.\w)"#,
                         options: [.caseInsensitive]) { m in
             let word = m[0]!
             // "IM" and "RN" in capitals are initials; "BTW" and "TL;DR" are still shorthand.

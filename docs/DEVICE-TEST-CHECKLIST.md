@@ -39,7 +39,9 @@ Use a Sandbox account for purchases (App Store Connect > Users and Access > Sand
 - [ ] Restore Purchases on a second device (or after reinstalling) brings Pro back.
 - [ ] Text over 5,000 characters, Kokoro, not Pro: Play, "Watch an ad to read it all". After closing the ad the reading starts by
       itself and covers the whole text. Change a word and Play: it offers an ad again.
+      Stop a reading after its first part, then Play again: it also offers an ad, whichever voice is chosen.
 - [ ] The same, but close the app during the reading, reopen, Play: it reads without another ad.
+- [ ] Apple's copy before AdMob has approved the app: "Watch an ad to read it all" says Google has no ad to show, and the text is still in the box.
 - [ ] The same in airplane mode, and closing the ad early: a message says why, and the text is still in the box.
 - [ ] Watch an ad (not Pro): one try of a Pro voice, up to 500 characters.
 - [ ] Add 3 texts to the queue; they're made one after another into the Library. Remove one; stop the current one.
@@ -63,3 +65,12 @@ Use a Sandbox account for purchases (App Store Connect > Users and Access > Sand
 - [ ] Export as MP3, M4A, WAV and Apple Lossless; open each in Files.
 - [ ] Voice settings: change the file type and sample rate, close the app, reopen: still set, and an export uses them.
 - [ ] Share to Messages/AirDrop. Delete a recording.
+
+## After the second bug hunt (2027-01-01), not tried on a device yet
+
+- [ ] VoxCPM2 (8 GB device): press Play and go to the Home Screen within the first seconds, then come back. The app is still open
+      and the reading goes on. The same while it says "Loading VoxCPM2". Loading may take longer than before.
+- [ ] Switch VoxCPM2 between FP16 and FP8 (12 GB device, both downloaded) and press Play: no "not enough free memory".
+- [ ] Queue three texts with Kokoro, press Play and leave the app. All three are in the Library later.
+- [ ] Close the app from the app switcher in the middle of a long reading. The Library has the part that was made, "Stopped early".
+- [ ] iPhone with 4 or 6 GB: the Pro page says above the prices that Caramel 2 and VoxCPM2 don't run on it.

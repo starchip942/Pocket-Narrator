@@ -39,8 +39,8 @@ final class LibraryStore {
         loaded = true
     }
 
-    /// Audio files that aren't in the list. One that was still being made when the app closed is removed (its marker
-    /// is there, see `begin`). Any other is a finished recording whose entry was lost, so it goes back in the Library.
+    /// Audio files that aren't in the list. One that was still being made when the app closed (its marker
+    /// is there, see `begin`) is kept up to where it got, marked as stopped early. Any other is a finished recording whose entry was lost, so it goes back in the Library.
     private func tidyUp() {
         let fm = FileManager.default
         let known = Set(index.records.map(\.fileName))
@@ -49,7 +49,12 @@ final class LibraryStore {
         for name in names where name.hasSuffix(".caf") && !known.contains(name) {
             let url = AppPaths.generations.appendingPathComponent(name)
             if fm.fileExists(atPath: marker(name).path) {
-                try? fm.removeItem(at: url)
+                if let record = unfinished(name) {
+                    index.upsert(record)
+                    recovered = true
+                } else {
+                    try? fm.removeItem(at: url)
+                }
             } else if let audio = try? AVAudioFile(forReading: url), audio.length > 0 {
                 let made = (try? fm.attributesOfItem(atPath: url.path))?[.creationDate] as? Date
                 index.upsert(GenerationRecord(createdAt: made ?? Date(), model: .kokoro, voice: "Unknown voice", precision: .fp32,
@@ -59,16 +64,25 @@ final class LibraryStore {
                 recovered = true
             }
         }
-        for name in names where name.hasSuffix(Self.markerSuffix) { try? fm.removeItem(at: AppPaths.generations.appendingPathComponent(name)) }
         if recovered { persist() }
+        for name in names where name.hasSuffix(Self.markerSuffix) { try? fm.removeItem(at: AppPaths.generations.appendingPathComponent(name)) }
+    }
+
+    /// What was made of a reading before iOS closed the app. Nil if it's too short to keep.
+    private func unfinished(_ name: String) -> GenerationRecord? {
+        guard let data = try? Data(contentsOf: marker(name)), var record = try? JSONDecoder().decode(GenerationRecord.self, from: data),
+              let seconds = CAFRepair.close(AppPaths.generations.appendingPathComponent(name)), seconds >= 1 else { return nil }
+        record.durationSeconds = seconds
+        record.isComplete = false
+        return record
     }
 
     private static let markerSuffix = ".making"
     private func marker(_ fileName: String) -> URL { AppPaths.generations.appendingPathComponent(fileName + Self.markerSuffix) }
 
-    /// Call before writing a new recording: marks the file as unfinished until `save` or `discard`.
-    func begin(_ fileName: String) {
-        FileManager.default.createFile(atPath: marker(fileName).path, contents: nil)
+    /// Call before writing a new recording: marks the file as unfinished until `save` or `discard`, and notes what it is.
+    func begin(_ record: GenerationRecord) {
+        FileManager.default.createFile(atPath: marker(record.fileName).path, contents: try? JSONEncoder().encode(record))
     }
 
     /// Nothing was made.

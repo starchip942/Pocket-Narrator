@@ -64,7 +64,7 @@ Pocket Narrator is not directed at children under 13. We do not knowingly collec
 
 ## Keeping and deleting your data
 
-Your text, audio and settings stay on your device. A bug report, suggestion or crash report you sent is deleted as described above. Deleting the app deletes your text, audio, voices and downloaded models. Three small entries stay in your device's Keychain, so that they survive a reinstall: how many ad tries you have left, a code that marks the one long text you last watched an ad for (the text can't be read from it, and it's removed once that text has been read aloud), and the date of your last subscription check. They never leave your device. You can also delete Library items and downloaded models inside the app.
+Your text, audio and settings stay on your device. A bug report, suggestion or crash report you sent is deleted as described above. Deleting the app deletes your text, audio, voices and downloaded models. Three small entries stay in your device's Keychain, so that they survive a reinstall: how many ad tries you have left, a code that marks the one long text you last watched an ad for (the text can't be read from it, and it's removed once that text has been read aloud or you stop the reading), and the date of your last subscription check. They never leave your device. You can also delete Library items and downloaded models inside the app.
 
 ## Changes to this policy
 

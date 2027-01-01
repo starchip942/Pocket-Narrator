@@ -56,6 +56,8 @@ final class GenerationController {
     @ObservationIgnored private var passWasInterrupted = false
     /// The reading was stopped, not the queued text removed: the text stays in the queue.
     private var keepStoppedItem = false
+    /// The reading being made is over the free limit, opened by an ad.
+    @ObservationIgnored private var usesLongTextPass = false
 
     /// How a job ended, for the queue.
     private enum Ended { case done, stopped, notRun }
@@ -192,6 +194,8 @@ final class GenerationController {
             engine?.unload()
             engine = nil
         }
+        // Another quality of the same model: let go of the old one before looking at how much memory is free.
+        if let engine, engine.isLoaded, engine.loadedVariant != variant { engine.unload() }
         guard let next = engine ?? make() else {
             if showProgress { phase = .failed(message: "\(name) isn't included in this build yet.") }
             return false
@@ -203,7 +207,7 @@ final class GenerationController {
             if next.usesGPU { await waitForForeground() }
             // Without room for the weights iOS would close the app halfway. The old model's memory may take a moment to free.
             if variant.model.tier == .pro, !DeviceInfo.current().hasMemoryToLoadNow(variant) {
-                try await Task.sleep(for: .seconds(1))
+                for _ in 0..<6 where !DeviceInfo.current().hasMemoryToLoadNow(variant) { try await Task.sleep(for: .milliseconds(500)) }
                 if !DeviceInfo.current().hasMemoryToLoadNow(variant) { throw EngineError.notEnoughMemory }
             }
             engineUses += 1
@@ -246,7 +250,11 @@ final class GenerationController {
 
     /// A GPU voice waits here while the app is in the background, unless the system granted it the GPU.
     private func waitForForeground() async {
-        while inBackground, !backgroundJob.hasGPU, !Task.isCancelled {
+        // Also while the app is on its way out (not active any more): GPU work begun then would still be running when iOS
+        // puts the app away, and iOS closes an app for that.
+        while inBackground || UIApplication.shared.applicationState != .active, !backgroundJob.hasGPU, !Task.isCancelled {
+            // Kept from the text before this one. It would only stand still, and iOS would then stop the queue.
+            if inBackground, backgroundJob.isWithoutGPU { backgroundJob.finish(success: true) }
             try? await Task.sleep(for: .milliseconds(300))
         }
     }
@@ -267,10 +275,11 @@ final class GenerationController {
                 }
             }
             if engine.usesGPU {
-                // The engine checks for a cancel at every step, so this takes a fraction of a second.
+                // The engine checks for a cancel at every step, so this takes a fraction of a second. Only VoxCPM2's first
+                // step, which listens to the voice's recording, takes longer. iOS gives an app about five seconds here.
                 stopGPUPass = {
                     work.cancel()
-                    _ = finished.wait(timeout: .now() + 3)
+                    _ = finished.wait(timeout: .now() + 4.5)
                 }
             }
             engineUses += 1
@@ -373,7 +382,17 @@ final class GenerationController {
         } else {
             queue.finishRunning()
         }
+        startNextQueuedOrRest()
+    }
+
+    /// Another queued text is made after this one. Its turn may come in the background, where iOS doesn't let a new
+    /// background job start, so the one that's running is kept for it.
+    private var anotherFollows: Bool { !queue.isPaused && pro.ownsPro && !queue.waiting.isEmpty }
+
+    /// The next queued text, or the end of the background job that was kept for it.
+    private func startNextQueuedOrRest() {
         startNextQueuedIfIdle()
+        if !isBusy { endBackgroundTask() }
     }
 
     /// A voice's display name: built-in voices from the catalog, your own voices by the name you gave them.
@@ -485,7 +504,7 @@ final class GenerationController {
             guard let self else { return }
             if !Task.isCancelled { _ = await work(self) }
             self.settle()
-            self.startNextQueuedIfIdle()
+            self.startNextQueuedOrRest()
         }
     }
 
@@ -570,6 +589,13 @@ final class GenerationController {
         }
     }
 
+    /// The stop button. One ad is one reading: stopping one that already has audio uses up the ad it was made with, or
+    /// the same text could be made again and again with other voices. iOS stopping it, a failure or the app closing doesn't.
+    func stopByPerson() {
+        if usesLongTextPass, case .generating(let done, _) = phase, done > 0 { settings.longTextPass = nil }
+        stop(keepQueued: true) // a queued text isn't in the box any more, so it mustn't get lost
+    }
+
     /// `keepQueued`: a queued text stays in the queue for later.
     func stop(keepQueued: Bool = false) {
         keepStoppedItem = keepQueued
@@ -635,7 +661,9 @@ final class GenerationController {
         // (Piper voices may learn new words first, which takes a moment).
         phase = .loadingModel(progress: 1, status: Self.gettingReady)
         // Off the main thread: a whole book takes seconds, and the screen would freeze meanwhile.
-        let normalized = await Task.detached(priority: .userInitiated) { TextNormalizer.normalize(text) }.value
+        // Stop ends it between two blocks of text.
+        let normalizing = Task.detached(priority: .userInitiated) { TextNormalizer.normalize(text) }
+        let normalized = await withTaskCancellationHandler { await normalizing.value } onCancel: { normalizing.cancel() }
         guard !Task.isCancelled else { return .stopped }
         engineUses += 1
         let prepared = await engine.prepareText(normalized)
@@ -655,10 +683,10 @@ final class GenerationController {
                                       title: GenerationRecord.makeTitle(from: text), isComplete: false,
                                       importedName: importedName, recipe: recipe)
 
-        let writer: GenerationFileWriter
-        library.begin(fileName)
+        let writer: CAFWriter
+        library.begin(record)
         do {
-            writer = try GenerationFileWriter(url: fileURL, sampleRate: sampleRate)
+            writer = try CAFWriter(url: fileURL, sampleRate: sampleRate)
         } catch {
             library.discard(fileName)
             phase = .failed(message: "Couldn't save audio: \(error.localizedDescription)")
@@ -671,6 +699,7 @@ final class GenerationController {
             needsAppOpen = true
             beginBackgroundTask()
         }
+        usesLongTextPass = !pro.ownsPro && hasLongTextPass(for: text)
         phase = .generating(done: 0, total: chunks.count)
 
         var generatedCharacters = 0
@@ -679,6 +708,7 @@ final class GenerationController {
         func saveRecord(complete: Bool) {
             record.durationSeconds = AudioMath.durationSeconds(sampleCount: writer.framesWritten, sampleRate: sampleRate)
             record.isComplete = complete
+            try? writer.close()
             if writer.framesWritten > 0 { library.save(record) } else { library.discard(fileName) }
         }
 
@@ -725,8 +755,8 @@ final class GenerationController {
             endBackgroundTask()
             return .notRun
         }
-        // One ad, one whole reading. A stopped or failed one doesn't use it up.
-        if !pro.ownsPro, hasLongTextPass(for: text) { settings.longTextPass = nil }
+        // One ad, one reading (see also stopByPerson).
+        if usesLongTextPass { settings.longTextPass = nil }
         phase = .finished(record)
         // Not over a voice recording being made: the microphone would pick it up.
         if playWhenDone, !Task.isCancelled, !VoiceRecorder.isActive {
@@ -734,8 +764,10 @@ final class GenerationController {
         }
         settings.completedReadings += 1
         if settings.completedReadings == 3 { wantsReview = true }
-        backgroundJob.finish(success: true)
-        endBackgroundTask()
+        if !anotherFollows {
+            backgroundJob.finish(success: true)
+            endBackgroundTask()
+        }
         return .done
     }
 
