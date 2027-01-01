@@ -17,15 +17,15 @@ from PIL import Image
 from playwright.sync_api import sync_playwright
 
 STARLIGHT = "#F2CC85"  # Theme.accent
-# file stem -> (headline, line under it). No prices and no "free" (App Review 2.3.7), no hype, no exclamation marks.
-# Anything that needs the subscription says so (2.3.2). {device} is iPhone or iPad.
+# photo -> (capture, headline, line under it). No prices and no "free" (App Review 2.3.7), no hype, no exclamation
+# marks. Anything that needs the subscription has to say so (2.3.2). {device} is iPhone or iPad.
+# The owner wants the main features here, "local, unlimited and private" among them, not the character voices.
 CAPTIONS = {
-    "1-create": ("Hear any text<br>read aloud", "Paste it, type it or open a PDF"),
-    "2-voices": ("54 voices,<br>built in", "American, British and more"),
-    "3-characters": ("A pirate, an ogre<br>and a dragon", "Character voices, with Pro"),
-    "4-library": ("Every reading<br>is saved", "Play it again whenever you like"),
-    "5-export": ("Take the audio<br>with you", "MP3, AAC, Apple Lossless or WAV"),
-    "6-private": ("Your words stay<br>on your {device}", "No account, no sign-up"),
+    "1-create": ("1-create", "Hear any text<br>read aloud", "Natural voices for stories, notes and videos"),
+    "2-private": ("4-library", "Local, unlimited<br>and private", "Everything is made on your {device}"),
+    "3-voices": ("2-voices", "54 voices,<br>built in", "American, British and more"),
+    "4-type": ("6-private", "Type it, paste it<br>or open a file", "Reads TXT, PDF and RTF"),
+    "5-export": ("5-export", "Take the audio<br>with you", "MP3, AAC, Apple Lossless or WAV"),
 }
 SIZES = {"iphone": (1320, 2868), "ipad": (2064, 2752)}
 #         headline size, left margin, top, frame width, frame top, screen corner radius (in the capture's pixels), bezel
@@ -73,13 +73,13 @@ def main():
             (out / device).mkdir(parents=True, exist_ok=True)
             pg = browser.new_page(viewport={"width": w, "height": h})
             name = {"iphone": "iPhone", "ipad": "iPad"}[device]
-            for stem, (headline, sub) in CAPTIONS.items():
-                shot = raw / device / f"{stem}.png"
+            for stem, (capture, headline, sub) in CAPTIONS.items():
+                shot = raw / device / f"{capture}.png"
                 if not shot.exists():
                     print("missing", shot)
                     continue
                 data = base64.b64encode(shot.read_bytes()).decode()
-                pg.set_content(page(device, headline.format(device=name), sub, data))
+                pg.set_content(page(device, headline, sub.format(device=name), data))
                 pg.evaluate("document.fonts.ready")
                 image = Image.open(io.BytesIO(pg.screenshot())).convert("RGB")
                 assert image.size == (w, h)

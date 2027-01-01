@@ -98,8 +98,6 @@ PY
   shoot 1-create -ScreenshotTab speak -ReadAtLaunch "$TEXT"
   shoot 2-voices -ScreenshotTab voices -BrowseVoices kokoro \
     -favoriteVoices '("kokoro:bm_george", "kokoro:af_heart", "kokoro:bf_emma", "kokoro:am_michael")'
-  shoot 3-characters -ScreenshotTab voices -BrowseVoices phonon -selectedModel phonon -voice.phonon captain-silas-blackwater \
-    -favoriteVoices '("phonon:captain-silas-blackwater", "phonon:vyrmathrax-the-ancient", "phonon:the-snow-queen", "phonon:grub-the-ogre", "phonon:fairy-godmother", "phonon:sir-bramwell", "phonon:old-mortlake", "phonon:master-aldric", "phonon:fennick-the-young-elf")'
   shoot 4-library -ScreenshotTab library -ReadAtLaunch "$TEXT"
   shoot 5-export -ScreenshotTab library -ExportFirst YES
   shoot review-pro -ScreenshotTab speak -ShowPro YES
