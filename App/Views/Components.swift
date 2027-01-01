@@ -238,11 +238,10 @@ struct BlockerSheet: View {
     }
 
     private func adButton(_ title: String, onEarned: @escaping @MainActor () -> Void,
-                          onClosed: @escaping @MainActor () -> Void, onNoAd: (@MainActor () -> Void)? = nil) -> some View {
+                          onClosed: @escaping @MainActor () -> Void) -> some View {
         Button {
             Task {
-                await ads.watch(isWanted: { controller.blocker == blocker }, onEarned: onEarned, onClosed: onClosed,
-                                onNoAd: onNoAd)
+                await ads.watch(isWanted: { controller.blocker == blocker }, onEarned: onEarned, onClosed: onClosed)
             }
         } label: {
             HStack(spacing: 8) {
@@ -315,11 +314,6 @@ struct BlockerSheet: View {
                     .buttonStyle(.primary)
                 if canReadAfterAd {
                     adButton("Watch an ad to read it all", onEarned: { controller.addLongTextPass(for: text) }, onClosed: {
-                        dismiss()
-                        controller.speak(text)
-                    }, onNoAd: {
-                        // Google's lack of ads isn't the person's fault: read it anyway.
-                        controller.addLongTextPass(for: text)
                         dismiss()
                         controller.speak(text)
                     })

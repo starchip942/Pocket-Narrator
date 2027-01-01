@@ -31,8 +31,8 @@ voice, get a reading saved to the Library and exportable.
   cheated by changing the device clock). Pro = Caramel 2, Phonon and VoxCPM2 voices, no length limit, your own voice (record 10 to 30
   seconds), import voice models (Hugging Face link or files), the reading queue.
 - **Rewarded ads:** one ad = one Pro try, up to 500 characters, or one Kokoro reading over the free limit, which starts by
-  itself after the ad. That pass belongs to the one text and is used up when it has been read to the end or the person stops it. When Google has no
-  ad (not when offline), the long text is read without one. Both are in 1.0.
+  itself after the ad. That pass belongs to the one text and is used up when it has been read to the end or the person stops it. When there's no
+  ad, a message says so: no ad, no long reading and no Pro try (the owner's choice, Jan 1, 2027). Both are in 1.0.
 - Product IDs: `com.metesahin.pocketnarrator.pro.monthly`, `com.metesahin.pocketnarrator.pro.yearly`.
 - Limits live in `Packages/TTSCore/Sources/TTSCore/Access.swift` (`freeCharacterLimit = 5_000`,
   `trialCharacterLimit = 500`).

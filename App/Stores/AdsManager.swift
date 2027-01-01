@@ -42,11 +42,9 @@ final class AdsManager {
 
     /// Shows an ad. `onEarned` runs the moment it has been watched far enough, `onClosed` after that, once the ad is off
     /// the screen. Neither runs if there was no ad or it was closed early; `message` then says so.
-    /// `onNoAd` runs instead of a message when Google answered but had no ad, as for an app it hasn't reviewed yet. Not
-    /// without a connection: then there's always a message, or going offline would be a way around the ad.
     /// `isWanted` is asked just before the ad appears: loading can take a while, and the person may have moved on.
     func watch(isWanted: @escaping @MainActor () -> Bool = { true }, onEarned: @escaping @MainActor () -> Void,
-               onClosed: @escaping @MainActor () -> Void = {}, onNoAd: (@MainActor () -> Void)? = nil) async {
+               onClosed: @escaping @MainActor () -> Void = {}) async {
         #if canImport(GoogleMobileAds)
         guard !isPreparing else { return }
         isPreparing = true
@@ -62,13 +60,9 @@ final class AdsManager {
         await load()
         guard isWanted() else { return }
         guard let ad else {
-            if !googleHadNoAd {
-                message = "The ad couldn't load. Check your connection and try again."
-            } else if let onNoAd {
-                onNoAd()
-            } else {
-                message = "Google has no ad to show right now. Try again later."
-            }
+            // No ad, no reward: the owner's choice, also while Google hasn't approved the app for ads yet.
+            message = googleHadNoAd ? "Google has no ad to show right now. Try again later."
+                : "The ad couldn't load. Check your connection and try again."
             return
         }
         self.ad = nil
