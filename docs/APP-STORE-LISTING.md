@@ -11,11 +11,11 @@ The texts below are copies of `scripts/listing.json`, which `update_text.py` upl
 
 ## Subtitle (30 characters max)
 
-Private, Unlimited Narration
+Private, Unlimited AI TTS
 
 ## Promotional text (170 characters max)
 
-Paste any text and hear it in a natural voice. It works offline, needs no account, and never uploads what you paste.
+Paste any text and hear it in a natural voice. It works offline with no account, and your generations stay on your device.
 
 ## Description (4,000 characters max)
 
