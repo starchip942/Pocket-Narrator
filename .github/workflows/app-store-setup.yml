@@ -12,6 +12,7 @@ on:
           - setup_subscriptions.py
           - setup_listing.py
           - update_live.py
+          - update_text.py
           - upload_screenshots.py
           - check_release.py
           - ads_privacy.py

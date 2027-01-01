@@ -176,7 +176,7 @@ Runner" means dispatch again.
 | testflight.yml | Builds and uploads the app to TestFlight (fastlane, match `force: true`). Apple processing can take up to about 2 hours. |
 | ios.yml | Core tests + simulator build + screenshots (scripts/ci_simulator.sh). |
 | asset-packs.yml | Builds the asset packs for Kokoro's FP32 and 8-bit versions with `xcrun ba-package` and uploads them (make_asset_packs.py, upload_asset_packs.py). |
-| app-store-setup.yml | Ubuntu, API only. Input `script`: setup_subscriptions.py, setup_listing.py, upload_screenshots.py, or check_release.py (changes nothing; shows what is still missing). |
+| app-store-setup.yml | Ubuntu, API only. Input `script`: setup_subscriptions.py, setup_listing.py, update_text.py (store text only), upload_screenshots.py, or check_release.py (changes nothing; shows what is still missing). |
 | store-shots.yml | Real App Store screenshots on iPhone 17 Pro Max + iPad Pro 13" simulators (scripts/ci_store_shots.sh, launch args `-StoreDemo YES -ScreenshotTab … -ShowPro YES`). Then `scripts/frame_store_shots.py` adds captions locally (Playwright). |
 | crashes.yml | Collects TestFlight crash reports and feedback, App Store reviews and hang reports, and lists builds (scripts/fetch_crashes.py). What people wrote is encrypted, because the repository is public. |
 
@@ -201,7 +201,7 @@ fix billing at github.com/settings/billing, or make the repo public again. The U
 Done via the API:
 - Subscriptions: group, both plans, prices in 175 territories, availability, 1-week free trial, localizations,
   **review screenshot (Pro page) on both: READY_TO_SUBMIT**.
-- Listing for version 1.0.0: subtitle "Offline & Unlimited TTS" (the owner's own, without "Free": guideline 2.3.7), promotional text, keywords, description, support +
+- Listing for version 1.0.0: subtitle "Private, Unlimited Narration" (no "Free": guideline 2.3.7), promotional text, keywords, description, support +
   marketing URL, copyright "2026 ETHEM SAHIN", release after approval, categories Productivity / Utilities,
   privacy URL, content rights (uses third-party content), price free, age rating (26 answers, advertising yes),
   available in all territories except mainland China (owner's choice, Dec 22, 2026: Apple wants an AI filing there).
