@@ -12,6 +12,7 @@ struct HomeView: View {
     @Environment(CustomVoiceStore.self) private var customVoices
     @Environment(\.requestReview) private var requestReview
     @Environment(ClipPlayer.self) private var clips
+    @Environment(LibraryStore.self) private var library
     @Environment(ProStore.self) private var pro
     @State private var text = ""
     @State private var importing = false
@@ -261,7 +262,7 @@ struct HomeView: View {
         Button {
             editorFocused = false
             if controller.isBusy {
-                controller.stop()
+                controller.stop(keepQueued: true) // a queued text isn't in the box any more, so it mustn't get lost
             } else if clips.playingURL != nil {
                 clips.stop()
             } else {
@@ -377,14 +378,17 @@ struct HomeView: View {
             }
         case .finished(let record):
             let length = GenerationRecord.formatDuration(record.durationSeconds)
+            // Something else may be playing (a sample, another recording), and this one may be deleted since.
+            let playing = clips.playingURL == library.fileURL(for: record)
+            if library.index.records.contains(where: { $0.id == record.id }) {
             HStack {
-                if clips.playingURL != nil {
+                if playing {
                     Text("Playing. Saved to Library, \(length)")
                 } else {
                     Text("Saved to Library, \(length)")
                 }
                 Spacer()
-                if clips.playingURL != nil {
+                if playing {
                     Button { clips.togglePause() } label: {
                         Image(systemName: clips.isPaused ? "play.fill" : "pause.fill")
                             .contentTransition(.symbolEffect(.replace))
@@ -395,6 +399,7 @@ struct HomeView: View {
                 }
             }
             .statusStyle()
+            }
         case .failed(let message):
             Label(message, systemImage: "exclamationmark.triangle.fill")
                 .font(.footnote)
@@ -413,7 +418,11 @@ struct HomeView: View {
 
     /// Off the main thread, so the app doesn't freeze meanwhile. The text box changes only if there's text to show.
     private func importFile(_ result: Result<URL, Error>) {
-        guard case .success(let url) = result else { return }
+        let url: URL
+        switch result {
+        case .success(let picked): url = picked
+        case .failure(let error): importError = error.localizedDescription; return
+        }
         opening = true
         Task {
             defer { opening = false }

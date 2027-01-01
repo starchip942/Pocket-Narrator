@@ -3,6 +3,12 @@ name: Store screenshots
 # Manual only. Real App Store screenshots from the iPhone 6.9" and iPad 13" simulators (scripts/ci_store_shots.sh).
 on:
   workflow_dispatch:
+    inputs:
+      device:
+        description: Which screenshots to take
+        type: choice
+        options: [both, iphone, ipad]
+        default: both
 
 # These jobs only read the code.
 permissions:
@@ -15,7 +21,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [iphone, ipad] # side by side, each on its own Mac
+        # Side by side, each on its own Mac.
+        device: ${{ fromJSON(inputs.device == 'both' && '["iphone","ipad"]' || format('["{0}"]', inputs.device)) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

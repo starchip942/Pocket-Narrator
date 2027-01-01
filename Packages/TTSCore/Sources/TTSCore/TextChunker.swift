@@ -41,11 +41,19 @@ public struct TextChunker: Sendable {
                 }
             }
             if !current.isEmpty { pieces.append(current) }
+            // Marks on their own ("* * *" between scenes) have nothing to read, and some voices make noise from them.
+            pieces.removeAll { !$0.contains { $0.isLetter || $0.isNumber } }
             for (i, piece) in pieces.enumerated() {
                 result.append(Chunk(index: result.count, text: piece, endsParagraph: i == pieces.count - 1))
             }
         }
         return result
+    }
+
+    /// True if there's a letter from the Latin alphabet. The voices read English, so a part without any (a quote in
+    /// Japanese or Arabic) may come out as nothing.
+    public static func hasLatinLetters(_ text: String) -> Bool {
+        text.unicodeScalars.contains { $0.properties.isAlphabetic && ($0.value < 0x250 || (0x1E00...0x1EFF).contains($0.value)) }
     }
 
     // MARK: - Paragraphs

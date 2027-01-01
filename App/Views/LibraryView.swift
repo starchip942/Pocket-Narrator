@@ -9,6 +9,8 @@ struct LibraryView: View {
     @State private var exporting: GenerationRecord?
     @State private var exportedFile: ExportedFile?
     @State private var exportError: String?
+    /// An hour of audio takes a while to convert.
+    @State private var converting: Task<Void, Never>?
 
     struct ExportedFile: Identifiable {
         let url: URL
@@ -58,6 +60,21 @@ struct LibraryView: View {
                     let size = AudioExporter.estimatedSize(durationSeconds: record.durationSeconds,
                                                            sampleRate: settings.exportSampleRate.rawValue, format: format)
                     Button("\(format.label), about \(SizeFormatter.string(fromBytes: size))") { export(record, as: format) }
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if converting != nil {
+                    HStack(spacing: 12) {
+                        ProgressView()
+                        Text("Preparing the file")
+                        Button("Cancel") { converting?.cancel(); converting = nil }
+                    }
+                    .font(.subheadline)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .background(Theme.surface, in: Capsule())
+                    .overlay { Capsule().strokeBorder(Theme.separator, lineWidth: 1) }
+                    .padding(.bottom, 16)
                 }
             }
             .sheet(item: $exportedFile) { file in
@@ -110,14 +127,18 @@ struct LibraryView: View {
     }
 
     private func export(_ record: GenerationRecord, as format: ExportFormat) {
-        Task {
+        guard converting == nil else { return } // two at once could write the same file
+        converting = Task {
             do {
                 let url = try await AudioExporter.export(library.fileURL(for: record), as: format,
                                                          sampleRate: settings.exportSampleRate, named: record.title)
+                guard !Task.isCancelled else { return }
                 exportedFile = ExportedFile(url: url)
             } catch {
+                guard !Task.isCancelled else { return }
                 exportError = error.localizedDescription
             }
+            converting = nil
         }
     }
 }
