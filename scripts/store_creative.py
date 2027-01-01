@@ -21,7 +21,7 @@ from frame_store_shots import STARLIGHT
 #        canvas, safe area (x, y, width, height), headline, line under it, headline size, phone width
 ART = {
     "header": ((3840, 1646), (1097, 493, 1646, 661), "Hear any text<br>read aloud", "Local, unlimited and private", 146, 606),
-    "search": ((3840, 2560), (836, 765, 2168, 1030), "Unlimited<br>Local TTS", "Hear any text read aloud", 226, 910),
+    "search": ((3840, 2560), (836, 765, 2168, 1030), "Unlimited<br>Local TTS", "Hear any text read aloud", 226, 940),
 }
 
 
