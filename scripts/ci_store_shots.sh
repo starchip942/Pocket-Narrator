@@ -89,7 +89,7 @@ PY
   # Make the reading once. The same text, voice and speed again plays it back right away, so the shots after this one
   # show a real recording being played.
   start -ReadAtLaunch "$TEXT"
-  for _ in $(seq 100); do
+  for _ in $(seq 250); do # a cloud Mac without a GPU is slow
     sleep 3
     if grep -q '"recipe"' "$DATA/Library/Generations/index.json"; then break; fi
   done
