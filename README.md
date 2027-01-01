@@ -197,7 +197,7 @@ fix billing at github.com/settings/billing, or make the repo public again. The U
 Done via the API:
 - Subscriptions: group, both plans, prices in 175 territories, availability, 1-week free trial, localizations,
   **review screenshot (Pro page) on both: READY_TO_SUBMIT**.
-- Listing for version 1.0.0: subtitle "Read any text aloud", promotional text, keywords, description, support +
+- Listing for version 1.0.0: subtitle "Free, Offline & Unlimited TTS" (the owner's own), promotional text, keywords, description, support +
   marketing URL, copyright "2026 ETHEM SAHIN", release after approval, categories Productivity / Utilities,
   privacy URL, content rights (uses third-party content), price free, age rating (26 answers, advertising yes),
   available in all territories except mainland China (owner's choice, Dec 22, 2026: Apple wants an AI filing there).
@@ -209,7 +209,7 @@ Done via the API:
 ## 8. What's left before Submit
 
 Owner's part (instructions already given):
-1. **Paid Apps Agreement**, tax form (likely W-8BEN) and bank account in App Store Connect → Business.
+1. Tax form (likely W-8BEN) and bank account in App Store Connect → Business (the Paid Apps Agreement was accepted Dec 18, 2026; check that the other two are in).
 2. **AdMob:** create an account, an iOS app "Pocket Narrator" (not listed yet), a Rewarded unit "Pro try". Send the
    App ID (contains ~) and the ad unit ID (contains /).
 3. **Review contact phone:** they type it in iOS App 1.0.0 → App Review Information → Phone Number → Save.

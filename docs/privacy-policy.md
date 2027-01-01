@@ -1,6 +1,6 @@
 # Privacy Policy for Pocket Narrator
 
-Last updated: December 22, 2026
+Last updated: January 1, 2027
 
 Pocket Narrator is an English text-to-speech app for iPhone and iPad. This policy explains what information is involved when you use it. ETHEM SAHIN ("we", "us") develops the app.
 
@@ -36,7 +36,7 @@ The app may show optional rewarded ads from Google AdMob. Ads appear only if you
 
 Before any ad is shown, the app presents Google's consent form where it is required, for example under the GDPR, through Google's User Messaging Platform. It also shows Apple's App Tracking Transparency prompt. You can change your tracking choice at any time in your iPhone or iPad settings.
 
-AdMob may collect device identifiers (the IDFA only if you allow tracking), your IP address, coarse location, and ad interaction data. It uses this information for ad delivery, measurement and fraud prevention. Google's policies on this are available at https://policies.google.com/technologies/partner-sites.
+AdMob may collect device identifiers (the IDFA only if you allow tracking), your IP address, coarse location, ad interaction data, and crash and performance data about the ads. It uses this information for ad delivery, measurement and fraud prevention. Google's policies on this are available at https://policies.google.com/technologies/partner-sites.
 
 ## Analytics and crash reports
 

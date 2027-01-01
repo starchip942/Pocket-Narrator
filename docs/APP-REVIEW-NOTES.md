@@ -26,11 +26,19 @@ Pocket Narrator is an English text-to-speech app. All speech is generated on the
 
 For the owner of the App Store Connect "App Privacy" questions. These answers reflect the ad SDK (Google AdMob). The app's own text and audio are NOT collected.
 
-- [ ] **Identifiers > Device ID**: Declare. Purpose: Third-Party Advertising and Analytics (by Google). Mark as **"Used to track you"**: App Store Connect asks whether the data *may* be used for tracking, not whether a given user allowed it, and AdMob uses the IDFA when ATT permission is given.
-- [ ] **Usage Data > Advertising Data**: Declare. Purpose: Third-Party Advertising (by Google).
-- [ ] **Usage Data > Product Interaction**: Declare. Purpose: Third-Party Advertising and Analytics (by Google). This covers ad interaction data.
-- [ ] **Location > Coarse Location**: Declare. Purpose: Third-Party Advertising (by Google).
-- [ ] **Diagnostics**: Declare only where applicable to the ad SDK's data.
+What Google's ad SDK 12.14.0 and consent SDK 3.1.0 declare in their own privacy manifests (read Jan 1, 2027 with `scripts/ads_privacy.py`).
+Purposes for every row except Crash Data: Third-Party Advertising, Developer's Advertising or Marketing, Analytics. Where the consent SDK also declares the type, add App Functionality.
+
+| Data type | Linked to the user | Used to track | Purposes |
+|---|---|---|---|
+| Identifiers > Device ID | Yes | **Yes** | the three above |
+| Usage Data > Advertising Data | Yes | No | the three above |
+| Usage Data > Product Interaction | Yes | No | the three above + App Functionality |
+| Location > Coarse Location | Yes | No | the three above + App Functionality |
+| Diagnostics > Performance Data | No | No | the three above + App Functionality |
+| Diagnostics > Crash Data | No | No | Analytics only |
+| Diagnostics > Other Diagnostic Data | No | No | the three above |
+
 - [ ] **Text and audio you create**: Do NOT declare. The text and generated audio stay on the device and are not collected.
 - [ ] **Analytics and crash SDKs of our own**: None. Do not declare any first-party analytics or crash data.
 
