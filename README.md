@@ -224,10 +224,8 @@ Owner's part (instructions already given):
    Mac" → untick "Make this app available" → Save. If a macOS platform was added to the app record, never submit it.
 
 Agent's part:
-1. When the AdMob IDs arrive: replace the Google test IDs in `App/Support/AppConfig.swift`
-   (`rewardedAdUnitID`, now ca-app-pub-3940256099942544/1712485313) and `project.yml` (`GADApplicationIdentifier`,
-   now ca-app-pub-3940256099942544~1458002511); `set_identity.py` can do it. Add `app-ads.txt` to the root of the
-   HF Space: `google.com, pub-XXXXXXXX, DIRECT, f08c47fec0942fa0`. Consider adding Google's recommended
+1. AdMob: done Jan 1, 2027. The app ID is in `project.yml`, the rewarded unit in `App/Support/AppConfig.swift`, and `app-ads.txt` is
+   on the HF Space. Debug builds and builds with the Pro test switch show Google's test ads. Consider adding Google's recommended
    SKAdNetwork IDs to project.yml (only cstr6suwn9 is there now).
 2. After the phone is entered: re-run `setup_listing.py` so it fills review contact name, email and notes
    (it failed before because the phone is required).

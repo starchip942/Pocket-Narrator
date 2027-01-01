@@ -8,9 +8,13 @@ enum AppConfig {
     /// The yearly plan, in the same subscription group.
     static let proYearlyProductID = "com.metesahin.pocketnarrator.pro.yearly"
 
-    /// AdMob rewarded ad unit. This is Google's public TEST unit: it always shows test ads.
-    /// Replace with your own unit ID before release (also replace GADApplicationIdentifier in project.yml).
+    /// AdMob rewarded ad unit ("Pro try"). Builds for testing show Google's public test ads instead: watching or
+    /// tapping your own real ads can get an AdMob account closed. Only the build made with the Pro test switch off is real.
+    #if DEBUG || TEST_UNLOCK
     static let rewardedAdUnitID = "ca-app-pub-3940256099942544/1712485313"
+    #else
+    static let rewardedAdUnitID = "ca-app-pub-1761251180542884/2728134756"
+    #endif
 
     /// Hosted privacy policy (docs/privacy-policy.md, published on the Hugging Face Space HydroLabs/pocket-narrator).
     static let privacyPolicyURL = URL(string: "https://hydrolabs-pocket-narrator.static.hf.space/privacy.html")!
