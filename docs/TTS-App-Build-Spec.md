@@ -133,6 +133,7 @@ The model never sees the whole text. Text length must never cause a crash.
 - **Renewal and cancellation.** To cancel, the user turns off auto-renew in Settings at least 24 hours before the current period ends. When the subscription lapses, downloaded models stay on the device but lock again. The Pro page shows the price, trial, renewal terms, Terms of Use link (Apple standard EULA), Privacy Policy link, Restore Purchases and Manage Subscription.
 - **Text length:** without Pro, Kokoro reads up to **5,000 characters** at a time. Pro removes the limit for every
   model, via the chunking engine in §5. Ad trials on Pro models are capped at 500 characters.
+  Without Pro, one rewarded ad also lets Kokoro read one text over the limit.
 - The Pro screen shows **which Pro models this device can run** (e.g. "On this iPhone: ZONOS3-Mini. VoxCPM2 needs a
   newer device."). If the device can run neither, the Subscribe to Pro button is disabled with the reason.
 - **Restore Purchases** button (required by Apple).

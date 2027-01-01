@@ -123,8 +123,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        # AdMob: Google's public TEST app ID. TODO(owner): replace with your AdMob app ID before release.
-        GADApplicationIdentifier: ca-app-pub-3940256099942544~1458002511
+        # AdMob app ID (Pocket Narrator, iOS).
+        GADApplicationIdentifier: ca-app-pub-1761251180542884~6148505014
         NSMicrophoneUsageDescription: "To make a voice from your recording. The recording stays on this device."
         NSSpeechRecognitionUsageDescription: "To write down the words in your voice recording, on this device, so the copied voice sounds closer to you."
         NSUserTrackingUsageDescription: "Ads you watch for free tries can be more relevant to you. Your text is never shared either way."

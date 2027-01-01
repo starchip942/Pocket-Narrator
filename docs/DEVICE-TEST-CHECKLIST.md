@@ -5,7 +5,7 @@ Use a Sandbox account for purchases (App Store Connect > Users and Access > Sand
 
 ## Create and play
 - [ ] Type a short text, Play. It says "Making the audio", then plays the whole reading, and it's in the Library.
-- [ ] Paste 6,000+ characters with Kokoro, not Pro: the counter turns orange past 5,000 and Play explains the limit.
+- [ ] Paste 6,000+ characters with Kokoro, not Pro: the counter turns orange past 5,000 and Play offers Pro or an ad.
 - [ ] Numbers and money read as words: "It's 3:45 pm and costs $12.50."
 - [ ] Stop in the middle: it stops at once; Library shows it "Stopped early".
 - [ ] Lock the phone while a reading plays: lock screen shows the title; pause/play there works.
@@ -37,6 +37,10 @@ Use a Sandbox account for purchases (App Store Connect > Users and Access > Sand
 ## Pro
 - [ ] Pro page shows the price and the 7-day trial; Start Free Trial with a Sandbox account unlocks Pro.
 - [ ] Restore Purchases on a second device (or after reinstalling) brings Pro back.
+- [ ] Text over 5,000 characters, Kokoro, not Pro: Play, "Watch an ad to read it all". After closing the ad the reading starts by
+      itself and covers the whole text. Change a word and Play: it offers an ad again.
+- [ ] The same, but close the app during the reading, reopen, Play: it reads without another ad.
+- [ ] The same in airplane mode, and closing the ad early: a message says why, and the text is still in the box.
 - [ ] Watch an ad (not Pro): one try of a Pro voice, up to 500 characters.
 - [ ] Add 3 texts to the queue; they're made one after another into the Library. Remove one; stop the current one.
 - [ ] Close the app while the queue runs, reopen: the unfinished one is still in the queue.
