@@ -11,6 +11,19 @@ final class AccessTests: XCTestCase {
         XCTAssertEqual(policy.characterLimit(for: .kokoro), 5_000)
     }
 
+    func testAnAdOpensOnlyTheTextItWasWatchedFor() {
+        let policy = AccessPolicy(ownsPro: false, longTextPass: "chapter 1")
+        XCTAssertEqual(policy.decision(for: .kokoro, characterCount: 20_000, fingerprint: "chapter 1"), .allowed)
+        XCTAssertEqual(policy.decision(for: .kokoro, characterCount: 20_000, fingerprint: "chapter 2"),
+                       .freeTextTooLong(characterLimit: 5_000))
+        XCTAssertEqual(policy.decision(for: .kokoro, characterCount: 20_000), .freeTextTooLong(characterLimit: 5_000))
+        // No pass and no fingerprint must not count as a match.
+        XCTAssertEqual(AccessPolicy(ownsPro: false).decision(for: .kokoro, characterCount: 20_000),
+                       .freeTextTooLong(characterLimit: 5_000))
+        // It never opens a Pro model.
+        XCTAssertEqual(policy.decision(for: .caramel2, characterCount: 10, fingerprint: "chapter 1"), .locked)
+    }
+
     func testProRemovesTheKokoroLimit() {
         let policy = AccessPolicy(ownsPro: true)
         XCTAssertEqual(policy.decision(for: .kokoro, characterCount: 1_000_000), .allowed)

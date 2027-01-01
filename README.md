@@ -25,11 +25,13 @@ voice, get a reading saved to the Library and exportable.
 
 ### Free vs Pro
 
-- **Free:** Kokoro, all 54 voices, up to **5,000 characters per reading, no ads**.
+- **Free:** Kokoro, all 54 voices, up to **5,000 characters per reading, no ads**. A longer text is read whole after one
+  rewarded ad (the owner's wish, Jan 1, 2027).
 - **Pro:** $4.99/month or $29.99/year, with **Apple's own 1-week free trial** (introductory offer, so it can't be
   cheated by changing the device clock). Pro = Caramel 2, Phonon and VoxCPM2 voices, no length limit, your own voice (record 10 to 30
   seconds), import voice models (Hugging Face link or files), the reading queue.
-- **Rewarded ad:** watch one ad = one Pro try, up to 500 characters. The owner chose to keep this in 1.0.
+- **Rewarded ads:** one ad = one Pro try, up to 500 characters, or one Kokoro reading over the free limit, which starts by
+  itself after the ad. That pass belongs to the one text and is used up when it has been read to the end. Both are in 1.0.
 - Product IDs: `com.metesahin.pocketnarrator.pro.monthly`, `com.metesahin.pocketnarrator.pro.yearly`.
 - Limits live in `Packages/TTSCore/Sources/TTSCore/Access.swift` (`freeCharacterLimit = 5_000`,
   `trialCharacterLimit = 500`).

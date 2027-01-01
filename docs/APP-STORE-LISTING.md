@@ -23,7 +23,7 @@ Pocket Narrator reads your text aloud in natural voices. Paste it, type it, or o
 
 Private, Offline and Unlimited Text to Speech
 
-Kokoro's 54 voices are free, and you can make as many readings as you like, up to 5,000 characters each. Once the voice is on your device, it works without an internet connection.
+Kokoro's 54 voices are free, and you can make as many readings as you like, up to 5,000 characters each. For a longer text, you can watch an optional ad and have it read whole. Once the voice is on your device, it works without an internet connection.
 
 Made for creators. Make voiceovers for videos, listen to articles and notes, or turn a long document into audio. Save it as MP3, AAC, Apple Lossless or WAV and share it anywhere.
 

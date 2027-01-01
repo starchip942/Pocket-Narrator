@@ -95,6 +95,12 @@ READING=$(wait_for_reading kokoro)
 xcrun simctl io "$UDID" screenshot build/screenshots/first-reading.png
 echo "First reading without a download: ${READING:-NONE}" | tee -a build/screenshots/app-status.txt
 
+# A text over the free limit has to bring up the offer: Pro, or one ad.
+xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+xcrun simctl launch "$UDID" "$BUNDLE_ID" -hasSeenOnboarding YES -ReadAtLaunch "$(python3 -c 'print("The fog lifted slowly. " * 250)')"
+sleep 15
+xcrun simctl io "$UDID" screenshot build/screenshots/long-text-offer.png
+
 # Phonon (Pro) has to read too, after the app downloads it (117 MB) from Hugging Face like it does for everyone.
 xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
 xcrun simctl launch "$UDID" "$BUNDLE_ID" -hasSeenOnboarding YES -UnlockPro YES -selectedModel phonon -DownloadAtLaunch YES \
