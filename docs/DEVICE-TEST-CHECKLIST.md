@@ -39,7 +39,9 @@ Use a Sandbox account for purchases (App Store Connect > Users and Access > Sand
 - [ ] Restore Purchases on a second device (or after reinstalling) brings Pro back.
 - [ ] Text over 5,000 characters, Kokoro, not Pro: Play, "Watch an ad to read it all". After closing the ad the reading starts by
       itself and covers the whole text. Change a word and Play: it offers an ad again.
+      Stop a reading after its first part, then Play again: it also offers an ad, whichever voice is chosen.
 - [ ] The same, but close the app during the reading, reopen, Play: it reads without another ad.
+- [ ] Apple's copy before AdMob has approved the app: "Watch an ad to read it all" says Google has no ad to show, and the text is still in the box.
 - [ ] The same in airplane mode, and closing the ad early: a message says why, and the text is still in the box.
 - [ ] Watch an ad (not Pro): one try of a Pro voice, up to 500 characters.
 - [ ] Add 3 texts to the queue; they're made one after another into the Library. Remove one; stop the current one.
