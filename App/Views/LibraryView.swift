@@ -49,6 +49,7 @@ struct LibraryView: View {
                     .readableWidth()
                 }
             }
+            .onAppear { if StoreDemo.exportsFirst { exporting = library.records.first } }
             .confirmationDialog("Export as", isPresented: Binding(get: { exporting != nil }, set: { if !$0 { exporting = nil } }),
                                 titleVisibility: .visible, presenting: exporting) { record in
                 // The format chosen in Settings comes first.
