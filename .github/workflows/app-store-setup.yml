@@ -14,6 +14,7 @@ on:
           - update_live.py
           - update_text.py
           - upload_screenshots.py
+          - upload_creative.py
           - prepare_submission.py
           - empty_submission.py
           - check_release.py
