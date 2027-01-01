@@ -115,7 +115,7 @@ struct ProView: View {
             Benefit(icon: "person.wave.2", title: "More natural voices",
                     detail: "\(Self.proVoices) more voices that sound closer to a real person.")
             Benefit(icon: "text.alignleft", title: "No length limit",
-                    detail: "Read a whole chapter in one go. Without Pro, a reading can be up to 5,000 characters.")
+                    detail: "Read a whole chapter in one go. Without Pro, a reading over 5,000 characters needs an ad.")
             Benefit(icon: "text.badge.plus", title: "Queue",
                     detail: "Line up texts and they're read one after another into your Library.")
             Benefit(icon: "waveform.badge.mic", title: "Your own voice",
@@ -123,7 +123,7 @@ struct ProView: View {
             Benefit(icon: "square.and.arrow.down", title: "Import voice models",
                     detail: "Add voices from Hugging Face or from a file on your device.")
             Benefit(icon: "play.slash", title: "No ads",
-                    detail: "You never need to watch an ad to use a voice.")
+                    detail: "You never need to watch an ad.")
         }
         .skyRow()
     }

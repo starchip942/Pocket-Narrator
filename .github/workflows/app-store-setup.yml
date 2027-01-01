@@ -13,6 +13,8 @@ on:
           - setup_listing.py
           - update_live.py
           - upload_screenshots.py
+          - check_release.py
+          - ads_privacy.py
 
 # These jobs only read the code.
 permissions:

@@ -159,12 +159,9 @@ struct ModelSection: View {
                 if installed && AdsManager.isAvailable {
                     let credits = settings.trialCredits[model] ?? 0
                     Button(credits > 0 ? "Watch another ad (\(credits) \(credits == 1 ? "try" : "tries") left)" : "Watch an ad to try once") {
-                        Task {
-                            await ads.startIfNeeded()
-                            ads.show { settings.addTry(for: model) }
-                        }
+                        Task { await ads.watch(onEarned: { settings.addTry(for: model) }) }
                     }
-                    .disabled(settings.hasAllTries(for: model)) // another ad would give nothing
+                    .disabled(settings.hasAllTries(for: model) || ads.isPreparing) // another ad would give nothing
                     if settings.hasAllTries(for: model) {
                         Text("Use a try before watching another ad.").font(.footnote).foregroundStyle(Theme.secondaryText)
                     }

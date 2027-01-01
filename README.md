@@ -25,11 +25,13 @@ voice, get a reading saved to the Library and exportable.
 
 ### Free vs Pro
 
-- **Free:** Kokoro, all 54 voices, up to **5,000 characters per reading, no ads**.
+- **Free:** Kokoro, all 54 voices, up to **5,000 characters per reading, no ads**. A longer text is read whole after one
+  rewarded ad (the owner's wish, Jan 1, 2027).
 - **Pro:** $4.99/month or $29.99/year, with **Apple's own 1-week free trial** (introductory offer, so it can't be
   cheated by changing the device clock). Pro = Caramel 2, Phonon and VoxCPM2 voices, no length limit, your own voice (record 10 to 30
   seconds), import voice models (Hugging Face link or files), the reading queue.
-- **Rewarded ad:** watch one ad = one Pro try, up to 500 characters. The owner chose to keep this in 1.0.
+- **Rewarded ads:** one ad = one Pro try, up to 500 characters, or one Kokoro reading over the free limit, which starts by
+  itself after the ad. That pass belongs to the one text and is used up when it has been read to the end. Both are in 1.0.
 - Product IDs: `com.metesahin.pocketnarrator.pro.monthly`, `com.metesahin.pocketnarrator.pro.yearly`.
 - Limits live in `Packages/TTSCore/Sources/TTSCore/Access.swift` (`freeCharacterLimit = 5_000`,
   `trialCharacterLimit = 500`).
@@ -172,7 +174,7 @@ Runner" means dispatch again.
 | testflight.yml | Builds and uploads the app to TestFlight (fastlane, match `force: true`). Apple processing can take up to about 2 hours. |
 | ios.yml | Core tests + simulator build + screenshots (scripts/ci_simulator.sh). |
 | asset-packs.yml | Builds the asset packs for Kokoro's FP32 and 8-bit versions with `xcrun ba-package` and uploads them (make_asset_packs.py, upload_asset_packs.py). |
-| app-store-setup.yml | Ubuntu, API only. Input `script`: setup_subscriptions.py, setup_listing.py, upload_screenshots.py. |
+| app-store-setup.yml | Ubuntu, API only. Input `script`: setup_subscriptions.py, setup_listing.py, upload_screenshots.py, or check_release.py (changes nothing; shows what is still missing). |
 | store-shots.yml | Real App Store screenshots on iPhone 17 Pro Max + iPad Pro 13" simulators (scripts/ci_store_shots.sh, launch args `-StoreDemo YES -ScreenshotTab … -ShowPro YES`). Then `scripts/frame_store_shots.py` adds captions locally (Playwright). |
 | crashes.yml | Fetches TestFlight crash reports and lists builds (scripts/fetch_crashes.py). The 422 "Cannot add internal group" it prints is harmless. |
 
@@ -197,7 +199,7 @@ fix billing at github.com/settings/billing, or make the repo public again. The U
 Done via the API:
 - Subscriptions: group, both plans, prices in 175 territories, availability, 1-week free trial, localizations,
   **review screenshot (Pro page) on both: READY_TO_SUBMIT**.
-- Listing for version 1.0.0: subtitle "Read any text aloud", promotional text, keywords, description, support +
+- Listing for version 1.0.0: subtitle "Offline & Unlimited TTS" (the owner's own, without "Free": guideline 2.3.7), promotional text, keywords, description, support +
   marketing URL, copyright "2026 ETHEM SAHIN", release after approval, categories Productivity / Utilities,
   privacy URL, content rights (uses third-party content), price free, age rating (26 answers, advertising yes),
   available in all territories except mainland China (owner's choice, Dec 22, 2026: Apple wants an AI filing there).
@@ -209,7 +211,7 @@ Done via the API:
 ## 8. What's left before Submit
 
 Owner's part (instructions already given):
-1. **Paid Apps Agreement**, tax form (likely W-8BEN) and bank account in App Store Connect → Business.
+1. Tax form (likely W-8BEN) and bank account in App Store Connect → Business (the Paid Apps Agreement was accepted Dec 18, 2026; check that the other two are in).
 2. **AdMob:** create an account, an iOS app "Pocket Narrator" (not listed yet), a Rewarded unit "Pro try". Send the
    App ID (contains ~) and the ad unit ID (contains /).
 3. **Review contact phone:** they type it in iOS App 1.0.0 → App Review Information → Phone Number → Save.

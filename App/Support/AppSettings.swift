@@ -40,6 +40,7 @@ final class AppSettings {
         self.voices = voices
         self.measuredSpeeds = speeds
         trialCredits = Self.loadCredits()
+        longTextPass = SecureStore.data(for: Keys.longTextPass).flatMap { String(data: $0, encoding: .utf8) }
         defaults.removeObject(forKey: Keys.credits) // older builds kept them in UserDefaults, which is easy to edit
     }
 
@@ -173,6 +174,12 @@ final class AppSettings {
         }
     }
 
+    /// Fingerprint of the one text over the free limit that an ad opened (AccessPolicy.longTextPass). Kept until that
+    /// text has been read to the end, also if the app closes in between.
+    var longTextPass: String? {
+        didSet { SecureStore.set(longTextPass.map { Data($0.utf8) }, for: Keys.longTextPass) }
+    }
+
     private var precisions: [ModelID: Precision]
     private var voices: [ModelID: String]
     private var measuredSpeeds: [ModelID: Double]
@@ -229,6 +236,7 @@ final class AppSettings {
         static let recents = "recentVoices"
         static let completed = "completedReadings"
         static let credits = "trialCredits"
+        static let longTextPass = "longTextPass"
         static let importID = "selectedImportID"
         static let importVoices = "importVoices"
         static func precision(_ m: ModelID) -> String { "precision.\(m.rawValue)" }
