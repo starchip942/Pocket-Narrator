@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Get iOS 1.0.0 ready for Submit: attach the newest build, then gather everything Apple reviews in one draft.
 
-It never submits: the owner presses Submit for Review. The draft is only made once the App Store photos are in.
+It never submits: the owner presses Submit for Review. Run it only once the final, approved photos are uploaded: it can
+only see that there are photos, not that they're the right ones. empty_submission.py takes the draft apart again.
 Safe to run again. Before running it, the newest build must be one made with the Pro test switch off.
 Runs in GitHub Actions (.github/workflows/app-store-setup.yml).
 """
