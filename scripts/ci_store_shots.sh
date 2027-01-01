@@ -1,7 +1,7 @@
 #!/bin/bash
 # App Store screenshots from the real app: iPhone 6.9" and iPad 13" simulators, Debug build with -StoreDemo YES
 # (StoreDemo.swift), a real reading and a few Library items. Raw captures go to build/store-shots/<device>/.
-# scripts/frame_store_shots.py then adds the captions.
+# Pass iphone or ipad to do only that one. scripts/frame_store_shots.py then adds the captions.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=build/store-shots
@@ -34,6 +34,7 @@ TOAST="Good evening, everyone. For those who don't know me, I'm Anna's older bro
 
 for spec in "iphone|iPhone 17 Pro Max" "ipad|iPad Pro 13-inch"; do
   key=${spec%%|*}; want=${spec#*|}
+  [ -z "${1:-}" ] || [ "$1" = "$key" ] || continue
   found=$(pick "$want"); UDID=${found%%|*}; echo "$key: ${found#*|} ($UDID)"
   mkdir -p "$OUT/$key"
   xcrun simctl boot "$UDID" || true

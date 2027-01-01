@@ -12,6 +12,10 @@ jobs:
   shots:
     runs-on: macos-26
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iphone, ipad] # side by side, each on its own Mac
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -35,12 +39,12 @@ jobs:
       - name: List simulators
         run: xcrun simctl list devices available | grep -E "iPhone|iPad" | head -40
       - name: Take the screenshots
-        run: scripts/ci_store_shots.sh
+        run: scripts/ci_store_shots.sh ${{ matrix.device }}
       - name: Upload
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: store-shots
+          name: store-shots-${{ matrix.device }}
           path: |
             build/store-shots
             build/store-xcodebuild.log

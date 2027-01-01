@@ -29,7 +29,7 @@ CAPTIONS = {
 }
 SIZES = {"iphone": (1320, 2868), "ipad": (2064, 2752)}
 #         headline size, left margin, top, frame width, frame top, screen corner radius (in the capture's pixels), bezel
-LAYOUT = {"iphone": (158, 96, 150, 1150, 640, 186, 26), "ipad": (168, 152, 150, 1780, 660, 60, 44)}
+LAYOUT = {"iphone": (158, 96, 150, 1150, 640, 186, 26), "ipad": (168, 262, 130, 1540, 640, 60, 38)}
 
 
 def page(device, headline, sub, shot_b64):
