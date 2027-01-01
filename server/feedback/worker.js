@@ -8,7 +8,11 @@
 // A daily cron trigger runs the clean-up. It runs as "pocket-narrator-feedback" on the owner's Cloudflare account; when
 // uploading a new version, keep the secrets (keep_bindings: ["secret_text"]) or the inbox link stops working. Tests: node --experimental-sqlite --test server/feedback/worker.test.mjs
 
-export const LIMITS = { perSender: 5, everyone: 300, characters: 2000, crashCharacters: 12_000, bodyBytes: 16_000, keepDays: 365 };
+// Messages a day. Each step is wider than the one before, so whoever fills one shuts out only their own surroundings:
+// a sender, the block of addresses around it (one server can own all of a block), its internet provider, and everyone.
+// Crash reports and test messages have their own totals, so they can't use up the one for bugs and suggestions.
+export const DAILY = { sender: 5, block: 30, provider: 300, everyone: { message: 2000, crash: 500, test: 100 } };
+export const LIMITS = { characters: 2000, crashCharacters: 12_000, bodyBytes: 16_000, keepDays: 365 };
 const DAY = 86_400_000;
 const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 
@@ -30,8 +34,9 @@ export default {
 async function receive(request, env) {
   if (!(request.headers.get("content-type") || "").startsWith("application/json")) return json(415, { error: "type" });
   if (Number(request.headers.get("content-length") || 0) > LIMITS.bodyBytes) return json(413, { error: "too_long" });
-  const who = await senderCode(request.headers.get("cf-connecting-ip") || "", env.HASH_KEY);
-  if (env.BURST && !(await env.BURST.limit({ key: who })).success) return json(429, { error: "limit" });
+  const ip = request.headers.get("cf-connecting-ip") || "";
+  const sender = await code(`sender ${network(ip)}`, env.HASH_KEY);
+  if (env.BURST && !(await env.BURST.limit({ key: sender })).success) return json(429, { error: "limit" });
 
   const raw = await request.text();
   if (raw.length > LIMITS.bodyBytes) return json(413, { error: "too_long" });
@@ -42,9 +47,14 @@ async function receive(request, env) {
   if (!["bug", "idea", "crash", "test"].includes(body?.kind) || !message) return json(400, { error: "invalid" });
   if ([...message].length > (body.kind === "crash" ? LIMITS.crashCharacters : LIMITS.characters)) return json(413, { error: "too_long" });
 
-  const day = dayOf(Date.now());
-  if (!(await count(env.DB, day, who, LIMITS.perSender))) return json(429, { error: "limit" });
-  if (!(await count(env.DB, day, "everyone", LIMITS.everyone))) return json(429, { error: "limit" });
+  const group = body.kind === "crash" || body.kind === "test" ? body.kind : "message";
+  const counters = [
+    [sender, DAILY.sender],
+    [await code(`block ${block(ip)}`, env.HASH_KEY), DAILY.block],
+    [await code(`provider ${group} ${request.cf?.asn ?? ""}`, env.HASH_KEY), DAILY.provider],
+    [`everyone ${group}`, DAILY.everyone[group]],
+  ];
+  if (!(await allowed(env.DB, counters))) return json(429, { error: "limit" });
   if (body.kind !== "test") {
     await env.DB.prepare("INSERT INTO messages (at, kind, message, app, os, device) VALUES (?, ?, ?, ?, ?, ?)")
       .bind(Date.now(), body.kind, message, short(body.app), short(body.os), short(body.device)).run();
@@ -54,6 +64,18 @@ async function receive(request, env) {
 
 const short = (value) => (typeof value === "string" ? value.slice(0, 60) : "");
 
+/// Counts one message on every counter, narrowest first, so a refused one never uses up what others share.
+async function allowed(db, counters) {
+  const day = dayOf(Date.now());
+  // Reading first: refusing a flood then writes nothing, and the database's daily writes can't be used up with it.
+  const { results } = await db.prepare("SELECT who, n FROM hits WHERE day = ? AND who IN (?, ?, ?, ?)")
+    .bind(day, ...counters.map(([who]) => who)).all();
+  const today = new Map(results.map((row) => [row.who, row.n]));
+  if (counters.some(([who, limit]) => (today.get(who) ?? 0) >= limit)) return false;
+  for (const [who, limit] of counters) if (!(await count(db, day, who, limit))) return false;
+  return true;
+}
+
 /// Adds one to today's count, unless it's at the limit already. One statement, so parallel requests can't slip past.
 async function count(db, day, who, limit) {
   const row = await db.prepare(
@@ -62,21 +84,24 @@ async function count(db, day, who, limit) {
   return row !== null && row !== undefined;
 }
 
-/// A code for the sender's IP address that changes every day and can't be turned back without HASH_KEY.
-async function senderCode(ip, secret) {
+/// A code for where a message comes from. It changes every day and can't be turned back without HASH_KEY.
+async function code(source, secret) {
   const key = await crypto.subtle.importKey("raw", utf8(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const mac = await crypto.subtle.sign("HMAC", key, utf8(`${dayOf(Date.now())} ${network(ip)}`));
+  const mac = await crypto.subtle.sign("HMAC", key, utf8(`${dayOf(Date.now())} ${source}`));
   return hex(mac).slice(0, 32);
 }
 
 /// One home or phone gets a whole /64 of IPv6 addresses, so those count as one sender.
-export function network(ip) {
-  if (!ip.includes(":")) return ip;
+export const network = (ip) => (ip.includes(":") ? groups(ip).slice(0, 4).join(":") : ip);
+/// What one customer of a hosting company can easily own: an IPv6 /48 (65,536 senders), or 256 IPv4 neighbours.
+export const block = (ip) => (ip.includes(":") ? groups(ip).slice(0, 3).join(":") : ip.split(".").slice(0, 3).join("."));
+
+function groups(ip) {
   const [head, tail] = ip.split("::");
   const start = head ? head.split(":") : [];
   const end = tail ? tail.split(":") : [];
   const gap = tail === undefined ? [] : Array(Math.max(0, 8 - start.length - end.length)).fill("0");
-  return [...start, ...gap, ...end].slice(0, 4).map((part) => parseInt(part || "0", 16).toString(16)).join(":");
+  return [...start, ...gap, ...end].map((part) => parseInt(part || "0", 16).toString(16));
 }
 
 export async function cleanUp(db) {
@@ -89,7 +114,7 @@ async function inbox(request, env, pathname) {
   if (!env.INBOX_KEY || !(await same(given, env.INBOX_KEY))) return json(401, { error: "key" });
   const id = Number(pathname.split("/")[3] || 0);
   if (request.method === "GET" && !id) {
-    const { results } = await env.DB.prepare("SELECT * FROM messages ORDER BY done, id DESC LIMIT 500").all();
+    const { results } = await env.DB.prepare("SELECT * FROM messages ORDER BY done, id DESC LIMIT 2000").all();
     return json(200, { messages: results });
   }
   if (request.method === "POST" && id) {
