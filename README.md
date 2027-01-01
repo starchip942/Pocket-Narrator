@@ -170,7 +170,7 @@ Runner" means dispatch again.
 | testflight.yml | Builds and uploads the app to TestFlight (fastlane, match `force: true`). Apple processing can take up to about 2 hours. |
 | ios.yml | Core tests + simulator build + screenshots (scripts/ci_simulator.sh). |
 | asset-packs.yml | Builds the asset packs for Kokoro's FP32 and 8-bit versions with `xcrun ba-package` and uploads them (make_asset_packs.py, upload_asset_packs.py). |
-| app-store-setup.yml | Ubuntu, API only. Input `script`: setup_subscriptions.py, setup_listing.py, upload_screenshots.py. |
+| app-store-setup.yml | Ubuntu, API only. Input `script`: setup_subscriptions.py, setup_listing.py, upload_screenshots.py, or check_release.py (changes nothing; shows what is still missing). |
 | store-shots.yml | Real App Store screenshots on iPhone 17 Pro Max + iPad Pro 13" simulators (scripts/ci_store_shots.sh, launch args `-StoreDemo YES -ScreenshotTab … -ShowPro YES`). Then `scripts/frame_store_shots.py` adds captions locally (Playwright). |
 | crashes.yml | Fetches TestFlight crash reports and lists builds (scripts/fetch_crashes.py). The 422 "Cannot add internal group" it prints is harmless. |
 
