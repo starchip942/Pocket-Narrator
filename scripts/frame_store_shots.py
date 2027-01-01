@@ -1,71 +1,89 @@
 #!/usr/bin/env python3
-"""Put captions around the real simulator screenshots (scripts/ci_store_shots.sh) for the App Store.
+"""Put captions and a plain device frame around the real simulator screenshots (scripts/ci_store_shots.sh).
 
-    python3 scripts/frame_store_shots.py RAW_DIR OUT_DIR FONT_DIR
+    python3 scripts/frame_store_shots.py RAW_DIR OUT_DIR
 
-RAW_DIR has iphone/*.png (1320 x 2868) and ipad/*.png (2064 x 2752). Output keeps those sizes (iPhone 6.9",
-iPad 13"). Starry black background, serif headline, the screenshot in a rounded frame. Needs Playwright.
+RAW_DIR has iphone/*.png (1320 x 2868) and ipad/*.png (2064 x 2752). Output keeps those sizes (iPhone 6.9", iPad 13"),
+without transparency, as App Store Connect asks. The app's starlight color, flat, with black type. The screenshots
+themselves are not retouched. Set CHROMIUM to use a browser of your own. Needs Playwright, Pillow and the Inter Display font (Debian: fonts-inter).
 """
 import base64
+import io
+import os
 import pathlib
 import sys
 
+from PIL import Image
 from playwright.sync_api import sync_playwright
 
-GOLD = "#F2CC85"
-# file stem -> (headline, line under it). No Pro, no hype, no exclamation marks.
+STARLIGHT = "#F2CC85"  # Theme.accent
+# file stem -> (headline, line under it). No prices and no "free" (App Review 2.3.7), no hype, no exclamation marks.
+# Anything that needs the subscription says so (2.3.2). {device} is iPhone or iPad.
 CAPTIONS = {
-    "1-create": ("Paste text.<br>Hear it read.", "Natural voices for videos, notes and long reads."),
-    "2-voices": ("54 voices,<br>free.", "Pick the one that fits your video."),
-    "3-library": ("Every reading<br>is saved.", "Play it again, or share it as MP3, AAC or WAV."),
-    "4-settings": ("Private.<br>No account.", "Your text is never uploaded. Fully offline."),
+    "1-create": ("Hear any text<br>read aloud", "Paste it, type it or open a PDF"),
+    "2-voices": ("54 voices,<br>built in", "American, British and more"),
+    "3-characters": ("A pirate, an ogre<br>and a dragon", "Character voices, with Pro"),
+    "4-library": ("Every reading<br>is saved", "Play it again whenever you like"),
+    "5-export": ("Take the audio<br>with you", "MP3, AAC, Apple Lossless or WAV"),
+    "6-private": ("Your words stay<br>on your {device}", "No account, no sign-up"),
 }
 SIZES = {"iphone": (1320, 2868), "ipad": (2064, 2752)}
+#         headline size, left margin, top, frame width, frame top, screen corner radius (in the capture's pixels), bezel
+LAYOUT = {"iphone": (158, 96, 150, 1150, 640, 186, 26), "ipad": (168, 152, 150, 1780, 660, 60, 44)}
 
 
-def page(w, h, font_dir, headline, sub, shot_b64, device):
-    phone = device == "iphone"
-    head = 150 if phone else 140
-    title = 150 if phone else 132
-    frame_w = int(w * (0.80 if phone else 0.86))
-    frame_top = int(h * (0.285 if phone else 0.25))
-    radius = int(frame_w * (0.125 if phone else 0.045))
-    return f"""<!DOCTYPE html><html><head><style>
-@font-face{{font-family:News;src:url('file://{font_dir}/newsreader-latin-500-normal.woff2');font-weight:500}}
+def page(device, headline, sub, shot_b64):
+    w, h = SIZES[device]
+    size, left, top, frame_w, frame_top, corner, bezel = LAYOUT[device]
+    screen_w = frame_w - 2 * bezel
+    scale = screen_w / w
+    radius = corner * scale
+    buttons = ""
+    if device == "iphone":  # volume and action on the left, side button on the right
+        x = (w - frame_w) / 2
+        for side, y, tall in (("l", 300, 84), ("l", 446, 160), ("l", 638, 160), ("r", 500, 256)):
+            px = x - 7 if side == "l" else x + frame_w - 3
+            buttons += f"<i style='left:{px}px;top:{frame_top + y}px;height:{tall}px'></i>"
+        # The simulator leaves the camera cut-out of the screen out of its captures.
+        island = (f"<b style='left:50%;top:{42 * scale}px;width:{378 * scale}px;height:{111 * scale}px;"
+                  f"margin-left:{-189 * scale}px'></b>")
+    else:
+        island = ""
+    return f"""<!DOCTYPE html><html><head><meta charset=utf-8><style>
 *{{box-sizing:border-box;margin:0;padding:0}}
-body{{width:{w}px;height:{h}px;overflow:hidden;background:#000;color:#fff;font-family:-apple-system,'Inter',sans-serif;position:relative}}
-canvas{{position:absolute;inset:0}}
-.head{{position:absolute;left:{int(w*0.08)}px;right:{int(w*0.08)}px;top:{head}px}}
-h1{{font-family:News,serif;font-size:{title}px;line-height:1.02;font-weight:500;letter-spacing:-3px;color:#f6f1e8}}
-.sub{{margin-top:28px;font-size:{int(title*0.30)}px;line-height:1.3;color:#8f8f94}}
-.frame{{position:absolute;left:{(w-frame_w)//2}px;top:{frame_top}px;width:{frame_w}px;border-radius:{radius}px;
-  padding:{int(frame_w*0.018)}px;background:linear-gradient(135deg,#5b5b60,#232326 20%,#3c3c40 50%,#1d1d20 80%,#56565b);
-  box-shadow:0 60px 120px rgba(0,0,0,.9)}}
-.frame img{{display:block;width:100%;border-radius:{radius - int(frame_w*0.018)}px}}
-</style></head><body><canvas id=c width={w} height={h}></canvas>
-<div class=head><h1>{headline}</h1><div class=sub>{sub}</div></div>
-<div class=frame><img src="data:image/png;base64,{shot_b64}"></div>
-<script>
-const c=document.getElementById('c'),x=c.getContext('2d');let s=7;function r(){{s=(s*16807)%2147483647;return s/2147483647}}
-for(let i=0;i<{int(w*h/9000)};i++){{x.fillStyle='rgba(255,255,255,'+(r()*0.5)+')';const z=r()*1.6+0.3;x.fillRect(r()*{w},r()*{h},z,z)}}
-</script></body></html>"""
+body{{width:{w}px;height:{h}px;overflow:hidden;background:{STARLIGHT};color:#000;font-family:'Inter Display';position:relative}}
+.head{{position:absolute;left:{left}px;top:{top}px}}
+h1{{font-size:{size}px;line-height:1.0;font-weight:700;letter-spacing:-.032em;white-space:nowrap}}
+p{{margin-top:{size * .2}px;font-size:{size * .36}px;line-height:1.2;font-weight:500;letter-spacing:-.01em;color:rgba(0,0,0,.68)}}
+i{{position:absolute;width:10px;border-radius:4px;background:#2a2a2c}}
+.frame{{position:absolute;left:{(w - frame_w) / 2}px;top:{frame_top}px;width:{frame_w}px;padding:{bezel}px;
+  border-radius:{radius + bezel}px;background:#050505;box-shadow:inset 0 0 0 5px #3a3a3d}}
+.screen{{position:relative;overflow:hidden;border-radius:{radius}px}}
+.screen img{{display:block;width:100%}}
+b{{position:absolute;background:#000;border-radius:99px}}
+</style></head><body><div class=head><h1>{headline}</h1><p>{sub}</p></div>
+{buttons}<div class=frame><div class=screen><img src="data:image/png;base64,{shot_b64}">{island}</div></div></body></html>"""
 
 
 def main():
-    raw, out, fonts = (pathlib.Path(a).resolve() for a in sys.argv[1:4])
+    raw, out = (pathlib.Path(a).resolve() for a in sys.argv[1:3])
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
         for device, (w, h) in SIZES.items():
             (out / device).mkdir(parents=True, exist_ok=True)
             pg = browser.new_page(viewport={"width": w, "height": h})
+            name = {"iphone": "iPhone", "ipad": "iPad"}[device]
             for stem, (headline, sub) in CAPTIONS.items():
                 shot = raw / device / f"{stem}.png"
                 if not shot.exists():
                     print("missing", shot)
                     continue
-                pg.set_content(page(w, h, fonts, headline, sub, base64.b64encode(shot.read_bytes()).decode(), device))
-                pg.wait_for_timeout(300)
-                pg.screenshot(path=str(out / device / f"{stem}.png"))
+                data = base64.b64encode(shot.read_bytes()).decode()
+                pg.set_content(page(device, headline.format(device=name), sub, data))
+                pg.evaluate("document.fonts.ready")
+                image = Image.open(io.BytesIO(pg.screenshot())).convert("RGB")
+                assert image.size == (w, h)
+                image.save(out / device / f"{stem}.png", optimize=True)
                 print("made", device, stem)
         browser.close()
 
