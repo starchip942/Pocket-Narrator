@@ -10,7 +10,7 @@ mkdir -p "$OUT"
 xcodebuild -project OfflineVoices.xcodeproj -scheme OfflineVoices -configuration Debug \
   -destination "generic/platform=iOS Simulator" -derivedDataPath build \
   -clonedSourcePackagesDirPath build/SourcePackages \
-  CODE_SIGNING_ALLOWED=NO -skipPackagePluginValidation -skipMacroValidation \
+  ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -skipPackagePluginValidation -skipMacroValidation \
   build > build/store-xcodebuild.log 2>&1 || { tail -50 build/store-xcodebuild.log; exit 1; }
 APP=$(find build/Build/Products -name "OfflineVoices.app" -path "*iphonesimulator*" | head -1)
 BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
