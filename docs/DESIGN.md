@@ -59,7 +59,7 @@ Based on Apple's HIG "Writing" guidance and its WWDC writing sessions.
 | Voice (sheet) | A switch at the top: Voices or Voice settings. Voices: the models stacked, each with its name, PRO mark and, for the one in use, the chosen voice; tapping one opens its voices below it, one model at a time. Voice settings: Speed, the exported files' type and sample rate, and Voice quality. |
 | Voices | One folded section per model (tap the name to open): voices with samples, size row, Download / Get Pro / Watch an ad. |
 | Library | Rows with a round play button, title, "4:12 · Heart · 2 minutes ago". Swipe for Export / Delete. Empty state uses `ContentUnavailableView`. |
-| Settings | Pro, precision per model (drill-in with size + memory per option), audio, storage, about. |
+| Settings | Pro, precision per model (drill-in with size + memory per option), audio, storage, about. "Report a bug or suggestion" is a plain row above Acknowledgements; it opens a short form that states what is sent. |
 | Welcome | One sheet in the style of Apple's "What's New": app name, one line, three facts with icons, Continue. |
 
 On iPad, lists are as wide as Create's text box and centred under an inline title (`readableWidth()`), not stretched across the screen.

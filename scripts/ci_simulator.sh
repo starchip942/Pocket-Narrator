@@ -84,6 +84,16 @@ PY
   echo "$reading"
 }
 
+# The bug report form, empty and after sending a test message to the real server (which doesn't keep it).
+xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+xcrun simctl launch "$UDID" "$BUNDLE_ID" -hasSeenOnboarding YES -ScreenshotTab settings -ShowFeedback YES
+sleep 10
+xcrun simctl io "$UDID" screenshot build/screenshots/feedback-form.png
+xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+xcrun simctl launch "$UDID" "$BUNDLE_ID" -hasSeenOnboarding YES -ScreenshotTab settings -ShowFeedback YES -SendFeedback "Simulator check"
+sleep 15
+xcrun simctl io "$UDID" screenshot build/screenshots/feedback-sent.png
+
 # Kokoro has to read right after installing, with nothing downloaded: Apple's reviewers get no asset packs, and neither
 # does the simulator. A finished reading shows up in the Library's index.
 xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
