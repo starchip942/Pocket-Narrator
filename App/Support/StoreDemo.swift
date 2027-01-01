@@ -28,4 +28,10 @@ enum StoreDemo {
     static let exportsFirst = false
     static let startsTyping = false
     #endif
+
+    /// Waits until the screen has finished appearing: a sheet asked for before that is sometimes dropped.
+    static func settled() async -> Bool {
+        do { try await Task.sleep(for: .seconds(3)) } catch { return false }
+        return true
+    }
 }

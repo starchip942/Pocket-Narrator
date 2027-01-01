@@ -48,10 +48,8 @@ struct ModelSection: View {
     var body: some View {
         Section {
             headerRow
-                .onAppear {
-                    if StoreDemo.isOn && model == .kokoro { expanded = true }
-                    if StoreDemo.browsedModel == model { browsingVoices = true }
-                }
+                .onAppear { if StoreDemo.isOn && model == .kokoro { expanded = true } }
+                .task { if StoreDemo.browsedModel == model, await StoreDemo.settled() { browsingVoices = true } }
             if expanded {
                 voicesRow
                 statusRow

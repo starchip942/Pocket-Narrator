@@ -28,8 +28,8 @@ for runtime, items in sorted(json.load(sys.stdin)["devices"].items(), reverse=Tr
 sys.exit("no simulator named " + want)' "$1"
 }
 
-# The reading on Create: the start of Moby-Dick (public domain), really read by Kokoro before the screenshots.
-TEXT="Call me Ishmael. Some years ago, never mind how long precisely, having little or no money in my purse, and nothing particular to interest me on shore, I thought I would sail about a little and see the watery part of the world. It is a way I have of driving off the spleen and regulating the circulation. Whenever I find myself growing grim about the mouth; whenever it is a damp, drizzly November in my soul; whenever I find myself involuntarily pausing before coffin warehouses, and bringing up the rear of every funeral I meet, then, I account it high time to get to sea as soon as I can."
+# The reading on Create: the start of The Wind in the Willows (public domain), really read by Kokoro before the screenshots.
+TEXT="The Mole had been working very hard all the morning, spring-cleaning his little home. First with brooms, then with dusters; then on ladders and steps and chairs, with a brush and a pail of whitewash; till he had dust in his throat and eyes, and splashes of whitewash all over his black fur, and an aching back and weary arms. Spring was moving in the air above and in the earth below and around him, penetrating even his dark and lowly little house with its spirit of divine discontent and longing. It was small wonder, then, that he suddenly flung down his brush on the floor, said “Bother!” and “O blow!” and also “Hang spring-cleaning!” and bolted out of the house without even waiting to put on his coat. Something up above was calling him imperiously, and he made for the steep little tunnel. So he scraped and scratched and scrabbled and scrooged, and then he scrooged again and scrabbled and scratched and scraped, working busily with his little paws and muttering to himself, “Up we go! Up we go!” till at last, pop! his snout came out into the sunlight, and he found himself rolling in the warm grass of a great meadow."
 TOAST="Good evening, everyone. For those who don't know me, I'm Anna's older brother, which means I've had thirty-one years to collect stories about her. She asked me to keep it short, and she asked me not to mention the canoe. I can promise her one of those."
 
 for spec in "iphone|iPhone 17 Pro Max" "ipad|iPad Pro 13-inch"; do
@@ -40,10 +40,15 @@ for spec in "iphone|iPhone 17 Pro Max" "ipad|iPad Pro 13-inch"; do
   xcrun simctl bootstatus "$UDID" -b
   xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
     --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100 || true
+  # No "slide to type" introduction over the keyboard.
+  xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
+  xcrun simctl spawn "$UDID" defaults write com.apple.Preferences DidShowContinuousPathIntroduction -bool true || true
+  # The iPad's larger text setting, so the words can be read at the store's size.
+  if [ "$key" = ipad ]; then xcrun simctl ui "$UDID" content_size extra-extra-extra-large; fi
   xcrun simctl install "$UDID" "$APP"
   DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
-  mkdir -p "$DATA/Library/Application Support" "$DATA/Library/Generations"
-  printf '%s' "$TEXT" > "$DATA/Library/Application Support/Draft.txt"
+  mkdir -p "$DATA/Library/Application Support/Private" "$DATA/Library/Generations"
+  printf '%s' "$TEXT" > "$DATA/Library/Application Support/Private/Draft.txt"
   python3 - "$DATA/Library/Generations" <<'PY'
 import datetime, json, pathlib, sys, uuid
 folder = pathlib.Path(sys.argv[1])
@@ -98,7 +103,7 @@ PY
   shoot 5-export -ScreenshotTab library -ExportFirst YES
   shoot review-pro -ScreenshotTab speak -ShowPro YES
   xcrun simctl terminate "$UDID" "$BUNDLE" || true
-  printf '%s' "$TOAST" > "$DATA/Library/Application Support/Draft.txt"
+  printf '%s' "$TOAST" > "$DATA/Library/Application Support/Private/Draft.txt"
   shoot 6-private -ScreenshotTab speak -TypeAtLaunch YES -voice.kokoro am_adam
   xcrun simctl shutdown "$UDID" || true
 done
