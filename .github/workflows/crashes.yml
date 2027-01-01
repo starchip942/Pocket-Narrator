@@ -1,6 +1,7 @@
 name: Crash reports
 
-# Manual only. Downloads the crash reports testers shared through TestFlight, plus the latest builds' status.
+# Manual only. Collects TestFlight crash reports and feedback, App Store reviews and Apple's crash counts, plus the
+# latest builds' status (scripts/fetch_crashes.py).
 on:
   workflow_dispatch:
 
@@ -16,17 +17,25 @@ jobs:
         with:
           persist-credentials: false
       - run: pip install --quiet pyjwt==2.15.1 cryptography==51.0.1
-      - name: Fetch crash reports
+      - name: Fetch reports
         env:
           ASC_KEY_ID: CQ3R5ZPBYV
           ASC_ISSUER_ID: 5dff282a-8669-4a3f-b266-3dc802c2cb09
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           APP_IDENTIFIER: com.metesahin.pocketnarrator
         run: python3 scripts/fetch_crashes.py
+      # Anyone can download a public repository's artifacts, and these are people's own words. Only the owner's private
+      # key, which isn't in this repository, opens the file:
+      #   openssl cms -decrypt -binary -inform DER -in reports.cms -inkey key.pem | tar xz
+      - name: Encrypt them
+        run: |
+          set -o pipefail
+          tar cz reports | openssl cms -encrypt -binary -aes256 -outform DER -out reports.cms scripts/reports-cert.pem
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
         with:
-          name: crashes
-          path: crashes
-          retention-days: 7   # testers' reports: anyone who can see the repo can download them
-          if-no-files-found: warn
+          name: reports
+          path: reports.cms
+          retention-days: 7
+          if-no-files-found: error
+      - name: Fail if a source couldn't be read
+        run: test ! -s reports/FAILED
