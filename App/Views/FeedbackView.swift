@@ -56,7 +56,7 @@ struct FeedbackView: View {
                     Text("\(Feedback.length(of: message).formatted()) / \(Feedback.characterLimit.formatted()) characters")
                         .monospacedDigit().foregroundStyle(Theme.warning)
                 }
-                Text("Your message is sent with the app version (\(Self.appVersion)), \(Self.system) and your device model (\(Self.deviceModel)). Your texts and recordings are never sent.")
+                Text("Your message is sent with the app version, \(Self.appVersion), \(Self.system) and your device model, \(Self.deviceModel). Your texts and recordings are never sent.")
             }
         }
         .skyRow()
