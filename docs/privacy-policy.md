@@ -6,11 +6,21 @@ Pocket Narrator is an English text-to-speech app for iPhone and iPad. This polic
 
 ## What we collect
 
-We collect essentially nothing ourselves. We do not run our own servers, you do not need an account or sign-in, and we do not receive the text you type or import or the audio the app creates.
+The only thing we collect ourselves is a bug report or suggestion, if you choose to send us one (see below). You do not need an account or sign-in, and we do not receive the text you type or import to be read or the audio the app creates.
 
 ## On-device processing
 
 All speech is generated on your device. The text you type or import never leaves your device. Generated audio is saved only on your device, in the app's Library. You can export or share files yourself using the iOS share sheet. App settings are stored only on your device.
+
+## Bug reports and suggestions
+
+In Settings you can send us a bug report or a suggestion. Nothing is sent until you press Send. We then receive what you wrote, whether it is a bug or a suggestion, the time, the app version, your iOS or iPadOS version and your device model (for example iPhone17,1). We do not ask for your name or email address, and your texts, recordings and audio are never attached. Please leave personal information out of your message.
+
+We use these messages only to fix and improve the app. They are stored in the European Union by Cloudflare, which runs the server for us. We delete each message within one year of receiving it.
+
+Like any server, ours sees your IP address when you press Send. To stop spam, it turns the address into a scrambled code that changes every day and counts how many messages came from it. The code is stored apart from the messages, is never connected to them, and is deleted within two days. We do not store the address itself.
+
+Because messages carry no name, we can't tell which ones are yours. To have one deleted sooner, email us at the address below with what you wrote and roughly when you sent it.
 
 ## Your voices (Pro)
 
@@ -48,7 +58,7 @@ Pocket Narrator is not directed at children under 13. We do not knowingly collec
 
 ## Keeping and deleting your data
 
-Your text, audio and settings stay on your device. Deleting the app deletes your text, audio, voices and downloaded models. Three small entries stay in your device's Keychain, so that they survive a reinstall: how many ad tries you have left, a code that marks the one long text you last watched an ad for (the text can't be read from it, and it's removed once that text has been read aloud), and the date of your last subscription check. They never leave your device. You can also delete Library items and downloaded models inside the app.
+Your text, audio and settings stay on your device. A bug report or suggestion you sent is deleted as described above. Deleting the app deletes your text, audio, voices and downloaded models. Three small entries stay in your device's Keychain, so that they survive a reinstall: how many ad tries you have left, a code that marks the one long text you last watched an ad for (the text can't be read from it, and it's removed once that text has been read aloud), and the date of your last subscription check. They never leave your device. You can also delete Library items and downloaded models inside the app.
 
 ## Changes to this policy
 

@@ -117,6 +117,7 @@ Files: `App/Engine/KokoroEngine.swift`, `App/Engine/WordGuesser.swift`, `TTSCore
 | GitHub repo | starchip942/Pocket-Narrator |
 | Website (Hugging Face static Space) | HydroLabs/pocket-narrator → https://hydrolabs-pocket-narrator.static.hf.space/index.html |
 | Privacy policy | https://hydrolabs-pocket-narrator.static.hf.space/privacy.html (source: docs/privacy-policy.md) |
+| Bug reports and suggestions | Cloudflare Worker and D1 database, both `pocket-narrator-feedback` (source: server/feedback). The owner reads them on its private page |
 | Terms of Use | Apple's standard EULA |
 | Subscription group | "Pro" (display name "Pocket Narrator Pro"); yearly ID 6849150220, monthly ID 6849153649 |
 
@@ -152,6 +153,7 @@ docs/               APP-REVIEW-NOTES.md (review notes + App Privacy answers in P
                     privacy-policy.md, DESIGN.md, PRO-MODELS.md, VOICE-CLONING.md, IMPORTING.md, LAUNCH-DAY.md,
                     DEVICE-TEST-CHECKLIST.md, SETUP-GUIDE.md, TTS-App-Build-Spec.md (original spec, partly
                     outdated: this file wins), store/ (final App Store screenshots + subscription review image)
+server/feedback     receives bug reports and suggestions: the Worker, its tests and the database tables
 tools/importlab     command-line tester for Hugging Face imports
 ```
 

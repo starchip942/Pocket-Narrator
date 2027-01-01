@@ -7,6 +7,9 @@ struct SettingsView: View {
     @Environment(ProStore.self) private var pro
     @Environment(AdsManager.self) private var ads
     @Environment(GenerationController.self) private var controller
+    @State private var feedbackMessage = ""
+    @State private var feedbackKind = Feedback.Kind.bug
+    @State private var showsFeedback = StoreDemo.showsFeedback
 
     var body: some View {
         @Bindable var settings = settings
@@ -50,6 +53,7 @@ struct SettingsView: View {
                 .skyRow()
 
                 Section {
+                    NavigationLink("Report a bug or suggestion") { feedback }
                     NavigationLink("Acknowledgements") { AcknowledgementsView() }
                     Link("Privacy Policy", destination: AppConfig.privacyPolicyURL)
                     if ads.privacyOptionsRequired {
@@ -63,8 +67,11 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .readableWidth()
             .onAppear { models.refresh() }
+            .navigationDestination(isPresented: $showsFeedback) { feedback } // only CI's screenshot opens it this way
         }
     }
+
+    private var feedback: some View { FeedbackView(message: $feedbackMessage, kind: $feedbackKind) }
 }
 
 /// The file type and sample rate of exported files. In Settings, and in the voice sheet's Voice settings.

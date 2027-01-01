@@ -19,6 +19,10 @@ enum AppConfig {
     /// Hosted privacy policy (docs/privacy-policy.md, published on the Hugging Face Space HydroLabs/pocket-narrator).
     static let privacyPolicyURL = URL(string: "https://hydrolabs-pocket-narrator.static.hf.space/privacy.html")!
 
+    /// Takes bug reports and suggestions from Settings: the Cloudflare Worker in server/feedback. Has no key in it;
+    /// the server limits how much one sender can send.
+    static let feedbackURL = URL(string: "https://pocket-narrator-feedback.metesahin10.workers.dev/v1/feedback")!
+
     /// Terms of Use shown next to the subscription button (Apple requires a link). Apple's standard licence
     /// agreement, unless you upload your own in App Store Connect.
     static let termsOfUseURL = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
