@@ -277,7 +277,9 @@ final class ImportStore {
             switch urlError.code {
             case .cancelled: return
             case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
-                show(.failed(ImportProblem.offline.message))
+                show(.failed(settings.wifiOnlyDownloads && NetworkWatch.shared.onMobileData
+                    ? "This needs Wi-Fi. To use mobile data, turn off Download on Wi-Fi only in Settings, then try again."
+                    : ImportProblem.offline.message))
             default:
                 show(.failed(ImportProblem.busy.message))
             }

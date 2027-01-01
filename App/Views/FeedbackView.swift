@@ -49,6 +49,7 @@ struct FeedbackView: View {
                       text: $message, axis: .vertical)
                 .lineLimit(5...14)
                 .focused($isTyping)
+                .disabled(isSending) // it's cleared once sent, and words added meanwhile would go with it
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 if Feedback.length(of: message) > Feedback.characterLimit {

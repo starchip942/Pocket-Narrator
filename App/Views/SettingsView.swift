@@ -67,6 +67,7 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .readableWidth()
             .onAppear { models.refresh() }
+            .onChange(of: settings.wifiOnlyDownloads) { models.followWiFiSetting() }
             .navigationDestination(isPresented: $showsFeedback) { feedback } // only CI's screenshot opens it this way
         }
     }

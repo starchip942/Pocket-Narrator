@@ -142,6 +142,7 @@ struct ModelDownload: View {
             VStack(alignment: .leading, spacing: 6) {
                 ProgressView(value: progress.fraction)
                 Text(progress.label).font(.caption).monospacedDigit().foregroundStyle(Theme.secondaryText)
+                WaitingForWiFi(variant: variant)
             }
             Button("Cancel Download", role: .destructive) { models.cancelDownload(variant) }
                 .frame(minHeight: prominent ? 44 : nil)
@@ -165,6 +166,19 @@ struct ModelDownload: View {
         }
         .disabled(!models.verdict(for: variant).isOK)
         if prominent { button.buttonStyle(.primary) } else { button }
+    }
+}
+
+/// Under a download's progress when it's held back until there's Wi-Fi. Apple's own packs don't follow that setting.
+struct WaitingForWiFi: View {
+    let variant: ModelVariant
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        if variant.assetPack == nil, settings.wifiOnlyDownloads, NetworkWatch.shared.onMobileData {
+            Text("Waiting for Wi-Fi. To use mobile data, turn off Download on Wi-Fi only in Settings.")
+                .font(.caption).foregroundStyle(Theme.warning)
+        }
     }
 }
 

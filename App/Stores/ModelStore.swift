@@ -194,6 +194,17 @@ final class ModelStore {
         }
     }
 
+    /// "Download on Wi-Fi only" was switched on mobile data: a download that's waiting for Wi-Fi starts, and one that's
+    /// using mobile data stops. iOS keeps the rule a download began with, so it has to begin again.
+    func followWiFiSetting() {
+        guard NetworkWatch.shared.onMobileData else { return }
+        for variant in ModelCatalog.all where variant.assetPack == nil {
+            guard case .downloading? = downloads[variant.id] else { continue }
+            cancelDownload(variant)
+            download(variant)
+        }
+    }
+
     func cancelDownload(_ variant: ModelVariant) {
         attempts[variant.id] = nil
         packProgress[variant.id]?.cancel()

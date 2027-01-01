@@ -116,6 +116,7 @@ struct ModelSection: View {
                 case .downloading(let progress)?:
                     ProgressView(value: progress.fraction)
                     Text(progress.label).font(.caption).monospacedDigit().foregroundStyle(Theme.secondaryText)
+                    WaitingForWiFi(variant: variant)
                 case .failed(let message)?:
                     Text(message).font(.footnote).foregroundStyle(Theme.warning)
                 case nil:
