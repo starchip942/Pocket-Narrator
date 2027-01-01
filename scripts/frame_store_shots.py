@@ -27,12 +27,14 @@ CAPTIONS = {
     "4-type": ("6-private", "Type it, paste it<br>or open a file", "Reads TXT, PDF and RTF"),
     "5-export": ("5-export", "Take the audio<br>with you", "MP3, AAC, Apple Lossless or WAV"),
 }
+# photo -> (headline, line under it) in a band along the bottom. The app only takes English Piper voices.
+EXTRA = {"3-voices": ("Bring your own model<br>from Hugging Face", "With Pro. English Piper voices.")}
 SIZES = {"iphone": (1320, 2868), "ipad": (2064, 2752)}
 #         headline size, left margin, top, frame width, frame top, screen corner radius (in the capture's pixels), bezel
 LAYOUT = {"iphone": (158, 96, 150, 1150, 640, 186, 26), "ipad": (168, 262, 130, 1540, 640, 60, 38)}
 
 
-def page(device, headline, sub, shot_b64):
+def page(device, headline, sub, shot_b64, extra=None):
     w, h = SIZES[device]
     size, left, top, frame_w, frame_top, corner, bezel = LAYOUT[device]
     screen_w = frame_w - 2 * bezel
@@ -49,6 +51,9 @@ def page(device, headline, sub, shot_b64):
                   f"margin-left:{-189 * scale}px'></b>")
     else:
         island = ""
+    band = ""
+    if extra:
+        band = f"<div class=band><h2>{extra[0]}</h2><p>{extra[1]}</p></div>"
     return f"""<!DOCTYPE html><html><head><meta charset=utf-8><style>
 *{{box-sizing:border-box;margin:0;padding:0}}
 body{{width:{w}px;height:{h}px;overflow:hidden;background:{STARLIGHT};color:#000;font-family:'Inter Display';position:relative}}
@@ -60,9 +65,12 @@ i{{position:absolute;width:10px;border-radius:4px;background:#2a2a2c}}
   border-radius:{radius + bezel}px;background:#050505;box-shadow:inset 0 0 0 5px #3a3a3d}}
 .screen{{position:relative;overflow:hidden;border-radius:{radius}px}}
 .screen img{{display:block;width:100%}}
+.band{{position:absolute;left:0;right:0;bottom:0;padding:{size * .42}px {left}px {size * .5}px;background:{STARLIGHT}}}
+h2{{font-size:{size * .62}px;line-height:1.04;font-weight:700;letter-spacing:-.03em}}
+.band p{{margin-top:{size * .14}px}}
 b{{position:absolute;background:#000;border-radius:99px}}
 </style></head><body><div class=head><h1>{headline}</h1><p>{sub}</p></div>
-{buttons}<div class=frame><div class=screen><img src="data:image/png;base64,{shot_b64}">{island}</div></div></body></html>"""
+{buttons}<div class=frame><div class=screen><img src="data:image/png;base64,{shot_b64}">{island}</div></div>{band}</body></html>"""
 
 
 def main():
@@ -79,7 +87,7 @@ def main():
                     print("missing", shot)
                     continue
                 data = base64.b64encode(shot.read_bytes()).decode()
-                pg.set_content(page(device, headline, sub.format(device=name), data))
+                pg.set_content(page(device, headline, sub.format(device=name), data, EXTRA.get(stem)))
                 pg.evaluate("document.fonts.ready")
                 image = Image.open(io.BytesIO(pg.screenshot())).convert("RGB")
                 assert image.size == (w, h)
