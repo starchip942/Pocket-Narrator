@@ -27,7 +27,7 @@ voice, get a reading saved to the Library and exportable.
 
 - **Free:** Kokoro, all 54 voices, up to **5,000 characters per reading, no ads**.
 - **Pro:** $4.99/month or $29.99/year, with **Apple's own 1-week free trial** (introductory offer, so it can't be
-  cheated by changing the device clock). Pro = Caramel 2 and VoxCPM2 voices, no length limit, your own voice (record 10 to 30
+  cheated by changing the device clock). Pro = Caramel 2, Phonon and VoxCPM2 voices, no length limit, your own voice (record 10 to 30
   seconds), import voice models (Hugging Face link or files), the reading queue.
 - **Rewarded ad:** watch one ad = one Pro try, up to 500 characters. The owner chose to keep this in 1.0.
 - Product IDs: `com.metesahin.pocketnarrator.pro.monthly`, `com.metesahin.pocketnarrator.pro.yearly`.
@@ -54,6 +54,8 @@ voice, get a reading saved to the Library and exportable.
     `scripts/fetch_kokoro.py`, not in git).
 - **Caramel 2** (Pro, the default Pro model, listed first): naklecha/caramel-2 by Cloudy, BF16, 2.4 GB, 48 kHz, run by
   our own Swift port (`Packages/CaramelTTS`). 2 voices, no tones (owner's choice). Keep its NOTICE and the credit to Cloudy.
+- **Phonon** (Pro, light): Gradium's phonon-31m-en, 117 MB, Core ML through their Swift package, 41 voices, runs on every
+  device. Only the 31m version may be used in a paid app. See docs/PRO-MODELS.md.
 - **VoxCPM2** (Pro): MLX (int8 or bf16), 8 preset voices cloned from bundled clips. Default voice **Arthur**.
 - **Imports** (Pro): English Piper voices (sherpa-onnx) from a Hugging Face link or files.
 - **ZONOS3-Mini is removed from 1.0** (its package is macOS-only and conflicts with speech-swift). The code is
@@ -123,7 +125,7 @@ project.yml          XcodeGen. Targets: OfflineVoices (the app) and AssetDownloa
                      (Background Assets extension). .xcodeproj not committed.
 App/
   OfflineVoicesApp.swift   app entry, tab layout (VStack + AppTabBar)
-  Engine/   SpeechEngine protocol; KokoroEngine (sherpa-onnx), Caramel2Engine and VoxCPM2Engine (MLX), PiperEngine (imports),
+  Engine/   SpeechEngine protocol; KokoroEngine (sherpa-onnx), Caramel2Engine and VoxCPM2Engine (MLX), PhononEngine (Core ML), PiperEngine (imports),
             Zonos3Engine (not compiled in 1.0); WordGuesser (misaki + BART), GenerationController (runs one engine
             at a time, chunking, queue), AudioExporter (MP3/AAC/ALAC/WAV),
             BackgroundJob, NowPlaying, VoiceRecording + RecordingTranscriber (your own voice)
@@ -247,6 +249,6 @@ Agent's part:
 - `LibraryStore` never deletes audio without a `.making` marker. Don't bring back "remove everything not in the index".
 - After an MLX error inside `withError`, arrays are empty and reading one (`asArray`) crashes: call `errors.check()` first
   (see CaramelModel).
-- The Pro page counts its voices from VoiceCatalog (10 now). `docs/store/review-pro.png` still says 33: remake it
+- The Pro page counts its voices from VoiceCatalog (51 now). `docs/store/review-pro.png` still says 33: remake it
   (store-shots).
 - The owner's memory note about Pocket Narrator may still say an old free limit; the truth is 5,000 per reading.

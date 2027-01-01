@@ -2,7 +2,7 @@
 
 > ZONOS3-Mini is not in 1.0: its Swift package is macOS-only and needs an mlx-swift version that conflicts with speech-swift. See project.yml.
 
-Caramel 2 and VoxCPM2 are **switched on** (pending real device tests).
+Caramel 2, Phonon and VoxCPM2 are **switched on** (pending real device tests).
 
 ## ZONOS3-Mini (44.1 kHz)
 
@@ -80,6 +80,28 @@ time on an M3 Pro.
 picks the GPU by default even there, so set the default device to the CPU, and turn `compile` off. It's slow: about 7
 minutes for 3 seconds of audio on 2 cores.
 
+## Phonon 31M (24 kHz, 48 kHz after LavaSR): the light Pro model
+
+Added Dec 24, 2026: the owner asked for a light Pro model, smaller than Kokoro (31 against 82 million parameters).
+
+| | |
+|---|---|
+| Model | `gradium/phonon-31m-en` @ `92741c5b…` by Gradium, Apache-2.0, English only. Don't swap in Phonon 4.5m, 6.8m, 13m or 40m: those are CC BY-NC, not for paid apps |
+| Files | Gradium's own Core ML export, `phonon-31m-en-coreml.zip` from the xn-ptts 0.10.1 release, 117 MB, FP16. The app can't unzip, so it downloads the same files one by one from `HydroLabs/phonon-31m-en-coreml` @ `b197f65c…`, an unchanged public copy made with `scripts/publish_phonon.py` |
+| Engine | Swift package `gradium-ai/xn-ptts` 0.10.1, product `ptts`, module `PhononTTS` (MIT or Apache-2.0): a prebuilt Rust core on Core ML, mostly on the Neural Engine, not the GPU |
+| App code | `App/Engine/PhononEngine.swift` |
+| Voices | 41 of the 42 English ones in `gradium/phonon-voices` (Apache-2.0): 15 American, 15 British, 11 characters. Left out: Morwenna of the Deep, a seductive voice. No voice cloning, no speed setting |
+| Memory | Gradium says about 95 MB. The gate is an estimate of 500 MB, so every supported device can run it |
+
+- **Why this one:** in Gradium's own listening test it scored 2098 against Kokoro's 2043, and it misread fewer hard sentences (1.5% against 3.5%).
+  Supertonic 3 has use restrictions the app would have to pass on to its users.
+- **Reading check:** 410 clips (41 voices, 10 takes of the sample sentence, FP32 on a CPU): Whisper small.en heard every word right.
+- **First use** prepares the model on the device (about 10 seconds on an iPhone 16 Pro, says Gradium) and keeps that copy, so it
+  takes about twice the download in storage.
+- **Pauses:** every pass ends with 0.55 to 0.75 seconds of silence. The engine trims it to Kokoro's pauses.
+- **Not tested on a device yet.** In the simulator, CI has the app download it and read a sentence. The simulator has no Neural
+  Engine, and downloads there without the system's background service, so downloading in the background is untested too.
+
 ## VoxCPM2 (48 kHz)
 
 | | |
@@ -123,7 +145,8 @@ mastering (-16 LUFS):
 
 - **Kokoro** (54): the FP32 model with the app's sounds, then LavaSR (`scripts/make_samples.py kokoro`).
 - **VoxCPM2** (8): OpenBMB's official model on an L4, cloned from the app's own reference clips, 12 takes per voice.
+- **Phonon** (41): the FP32 model (`model.safetensors`) with Gradium's `ptts` 0.10.1 for Python, then LavaSR; 10 takes each.
 - **Caramel 2** (2 voices): Cloudy's original code on an L4 with the app's settings, 20 takes each.
 
-Takes with a wrong word (Whisper large-v3-turbo) were dropped. Of the rest, Caramel's own scoring chose; for VoxCPM2 the take
+Takes with a wrong word (Whisper large-v3-turbo) were dropped. Of the rest, Caramel's own scoring chose; for VoxCPM2 and Phonon the take
 Whisper was surest of. The hidden ZONOS3-Mini clips still say the old sentence.

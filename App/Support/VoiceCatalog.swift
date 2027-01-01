@@ -9,6 +9,7 @@ enum VoiceCatalog {
         case .kokoro: return kokoro
         case .zonos3Mini: return zonos
         case .caramel2: return caramel
+        case .phonon: return phonon
         case .voxcpm2: return voxcpm2
         }
     }
@@ -35,6 +36,7 @@ enum VoiceCatalog {
         case .kokoro: return "am_adam"
         case .zonos3Mini: return "savannah"
         case .caramel2: return CaramelVoice.Speaker.female.rawValue
+        case .phonon: return "hadley"
         case .voxcpm2: return "arthur"
         }
     }
@@ -45,6 +47,53 @@ enum VoiceCatalog {
         VoiceOption(id: CaramelVoice.Speaker.female.rawValue, name: "Female", detail: "Natural", group: "English"),
         VoiceOption(id: CaramelVoice.Speaker.male.rawValue, name: "Male", detail: "Natural", group: "English"),
     ]
+
+    // MARK: Phonon: 41 of the 42 English voices in gradium/phonon-voices
+    // PhononEngine finds a voice's file by its name, so the names have to stay as they are.
+
+    static let phonon: [VoiceOption] = [
+        ("zoey", "Zoey", "Female, playful", "English, American"),
+        ("juniper", "Juniper", "Female, cheerful", "English, American"),
+        ("everly", "Everly", "Female, soft and relaxed", "English, American"),
+        ("harper", "Harper", "Female, confident and friendly", "English, American"),
+        ("hadley", "Hadley", "Female, calm and kind", "English, American"),
+        ("delia", "Delia", "Female, low and grounded", "English, American"),
+        ("marlowe", "Marlowe", "Female, bubbly", "English, American"),
+        ("brooklyn", "Brooklyn", "Female, warm and lively", "English, American"),
+        ("easton", "Easton", "Male, punchy", "English, American"),
+        ("micah", "Micah", "Male, playful", "English, American"),
+        ("trevor", "Trevor", "Male, resonant", "English, American"),
+        ("russell", "Russell", "Male, high energy", "English, American"),
+        ("preston", "Preston", "Male, steady and clear", "English, American"),
+        ("miles", "Miles", "Male, resonant", "English, American"),
+        ("sterling", "Sterling", "Male, theatrical", "English, American"),
+        ("maeve", "Maeve", "Female, bright", "English, British"),
+        ("freya", "Freya", "Female, young and quick", "English, British"),
+        ("pippa", "Pippa", "Female, upbeat", "English, British"),
+        ("elodie-rose", "Elodie-Rose", "Female, young and crisp", "English, British"),
+        ("imogen", "Imogen", "Female, friendly", "English, British"),
+        ("lottie", "Lottie", "Female, lively", "English, British"),
+        ("bryony", "Bryony", "Female, rich and relaxed", "English, British"),
+        ("tilly", "Tilly", "Female, welcoming", "English, British"),
+        ("alfie", "Alfie", "Male, punchy", "English, British"),
+        ("hugh", "Hugh", "Male, soft and close", "English, British"),
+        ("edwin", "Edwin", "Male, firm and tidy", "English, British"),
+        ("spencer", "Spencer", "Male, light and patient", "English, British"),
+        ("toby", "Toby", "Male, attentive", "English, British"),
+        ("teddy", "Teddy", "Male, quick", "English, British"),
+        ("reuben", "Reuben", "Male, confident", "English, British"),
+        ("captain-silas-blackwater", "Captain Silas Blackwater", "Male, pirate captain", "English, character"),
+        ("old-mortlake", "Old Mortlake", "Male, gravedigger", "English, character"),
+        ("azgorath", "Azgorath", "Demon, very deep", "English, character"),
+        ("fennick-the-young-elf", "Fennick the Young Elf", "Elf boy, curious", "English, character"),
+        ("the-thing-under-the-stairs", "The Thing Under the Stairs", "Monster, growling", "English, character"),
+        ("vyrmathrax-the-ancient", "Vyrmathrax the Ancient", "Dragon, deep and slow", "English, character"),
+        ("grub-the-ogre", "Grub the Ogre", "Ogre, gruff and friendly", "English, character"),
+        ("master-aldric", "Master Aldric", "Male, old wizard", "English, character"),
+        ("the-snow-queen", "The Snow Queen", "Female, cool and regal", "English, character"),
+        ("sir-bramwell", "Sir Bramwell", "Male, pompous knight", "English, character"),
+        ("fairy-godmother", "Fairy Godmother", "Female, warm and gentle", "English, character"),
+    ].map { VoiceOption(id: $0.0, name: $0.1, detail: $0.2, group: $0.3) }
 
     // MARK: VoxCPM2
 

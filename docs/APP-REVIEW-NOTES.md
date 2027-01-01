@@ -13,7 +13,7 @@ Pocket Narrator is an English text-to-speech app. All speech is generated on the
 
 3. Ad trial: Pro voice models are optional downloads. After a Pro model is downloaded, its card in the Voices tab shows "Watch an ad for 1 free try." One ad gives one generation of up to 500 characters.
 
-4. Why downloads exist: The Pro voice models (Caramel 2 and VoxCPM2) are large, so they are downloaded on request from Hugging Face. The app shows the size first.
+4. Why downloads exist: The Pro voice models (Caramel 2, Phonon and VoxCPM2) are downloaded on request from Hugging Face. The app shows the size first.
 
 5. Device support: Pro models need enough device memory. On devices that cannot run them, the model is greyed out with the reason shown. The app includes the Increased Memory Limit entitlement for the large Pro models.
 
