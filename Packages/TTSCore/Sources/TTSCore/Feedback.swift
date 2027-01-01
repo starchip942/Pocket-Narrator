@@ -1,9 +1,9 @@
 import Foundation
 
-/// A bug report or suggestion from Settings, as server/feedback/worker.js takes it. Only what's here is sent.
+/// A bug report or suggestion from Settings, or a crash report (CrashReport), as server/feedback/worker.js takes it. Only what's here is sent.
 public struct Feedback: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
-        case bug, idea
+        case bug, idea, crash
         /// Checked by the server like the others, but not kept. For the simulator check in CI.
         case test
     }

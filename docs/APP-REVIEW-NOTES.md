@@ -21,12 +21,12 @@ Pocket Narrator is an English text-to-speech app. All speech is generated on the
 
 7. Imported models (Pro): Users can import English Piper voices (.onnx + .onnx.json) from Files or a Hugging Face link. These are model weights and data files only. They are read by code compiled into the app (sherpa-onnx). No code is downloaded or executed (guideline 2.5.2). A sample link to try: https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/amy/medium
 
-8. Bug reports and suggestions: Settings > Report a bug or suggestion. The user writes a message and presses Send. It goes to our own server with the app version, iOS version and device model, which the screen states. No name or email is asked for, and texts, audio and recordings are never attached. The server limits messages per sender per day.
+8. Bug reports and suggestions: Settings > Report a bug or suggestion. The user writes a message and presses Send. It goes to our own server with the app version, iOS version and device model, which the screen states. No name or email is asked for, and texts, audio and recordings are never attached. The server limits messages per sender per day. After a crash, the app asks once, at the next launch, whether to send a crash report to the same server; nothing is sent without the user pressing Send.
 ```
 
 ## Part B: App Privacy questionnaire checklist
 
-For the owner of the App Store Connect "App Privacy" questions. These answers reflect the ad SDK (Google AdMob) and the bug report form in Settings. The app's own text and audio are NOT collected.
+For the owner of the App Store Connect "App Privacy" questions. These answers reflect the ad SDK (Google AdMob), the bug report form in Settings, and the crash report. The app's own text and audio are NOT collected.
 
 What Google's ad SDK 12.14.0 and consent SDK 3.1.0 declare in their own privacy manifests (read Jan 1, 2027 with `scripts/ads_privacy.py`).
 Purposes for every row except Crash Data: Third-Party Advertising, Developer's Advertising or Marketing, Analytics. Where the consent SDK also declares the type, add App Functionality.
@@ -38,13 +38,13 @@ Purposes for every row except Crash Data: Third-Party Advertising, Developer's A
 | Usage Data > Product Interaction | Yes | No | the three above + App Functionality |
 | Location > Coarse Location | Yes | No | the three above + App Functionality |
 | Diagnostics > Performance Data | No | No | the three above + App Functionality |
-| Diagnostics > Crash Data | No | No | Analytics only |
+| Diagnostics > Crash Data | No | No | Analytics + App Functionality (the crash report people agree to send after a crash) |
 | Diagnostics > Other Diagnostic Data | No | No | the three above + App Functionality (the form sends app version, iOS version and device model) |
 | User Content > Customer Support | No | No | App Functionality only (the bug report form, not Google) |
 
 "Not linked" holds because the server (`server/feedback`) stores no name, email, IP address or other identifier with a message.
 
 - [ ] **Text and audio you create**: Do NOT declare. The text and generated audio stay on the device and are not collected.
-- [ ] **Analytics and crash SDKs of our own**: None. Do not declare any first-party analytics or crash data.
+- [ ] **Analytics and crash SDKs of our own**: None. The crash report comes from Apple's MetricKit and is sent only with consent; it is declared in the Crash Data row above. Do not declare any first-party analytics.
 
 Important: Check these answers against Google's current AdMob data disclosure page before you submit. Google may update its SDK data collection details, and the answers must match the app's current build.

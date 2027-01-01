@@ -56,6 +56,13 @@ test("refuses what the app would never send", async () => {
   assert.equal((await send(env, { ...good, message: "😀".repeat(LIMITS.characters), kind: "idea" })).status, 201);
 });
 
+test("a crash report may be longer than a message", async () => {
+  const { env, db } = setup();
+  assert.equal((await send(env, { ...good, kind: "crash", message: "a".repeat(LIMITS.crashCharacters) })).status, 201);
+  assert.equal((await send(env, { ...good, kind: "crash", message: "a".repeat(LIMITS.crashCharacters + 1) })).status, 413);
+  assert.equal(db.prepare("SELECT kind FROM messages").get().kind, "crash");
+});
+
 test("a test message passes through and isn't kept", async () => {
   const { env, db } = setup();
   assert.equal((await send(env, { ...good, kind: "test" })).status, 201);

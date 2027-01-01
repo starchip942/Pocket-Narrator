@@ -5,7 +5,8 @@ import Foundation
 /// `-ReadAtLaunch "text"` reads the text once the app is open (scripts/ci_simulator.sh checks that Kokoro works
 /// without any download). `-UnlockPro YES` opens Pro, so CI can read with a Pro voice too, and
 /// `-DownloadAtLaunch YES` downloads the chosen voice first. `-ShowFeedback YES` opens the bug report form, and
-/// `-SendFeedback "text"` sends from it (as a test message, which the server doesn't keep). Release builds ignore all of them.
+/// `-SendFeedback "text"` sends from it (as a test message, which the server doesn't keep). `-ShowCrashReport YES`
+/// asks about a made-up crash. Release builds ignore all of them.
 enum StoreDemo {
     #if DEBUG
     static let isOn = UserDefaults.standard.bool(forKey: "StoreDemo")
@@ -14,6 +15,7 @@ enum StoreDemo {
     static let downloadsVoice = UserDefaults.standard.bool(forKey: "DownloadAtLaunch")
     static let textToRead = UserDefaults.standard.string(forKey: "ReadAtLaunch")
     static let showsFeedback = UserDefaults.standard.bool(forKey: "ShowFeedback")
+    static let showsCrashReport = UserDefaults.standard.bool(forKey: "ShowCrashReport")
     static let feedbackToSend = UserDefaults.standard.string(forKey: "SendFeedback")
     #else
     static let isOn = false
@@ -22,6 +24,7 @@ enum StoreDemo {
     static let downloadsVoice = false
     static let textToRead: String? = nil
     static let showsFeedback = false
+    static let showsCrashReport = false
     static let feedbackToSend: String? = nil
     #endif
 }

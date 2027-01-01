@@ -1,4 +1,4 @@
-// Cloudflare Worker behind Settings > "Report a bug or suggestion", and the owner's private inbox for it.
+// Cloudflare Worker behind Settings > "Report a bug or suggestion" and the crash reports people agree to send, and the owner's private inbox for it.
 //
 //   POST /v1/feedback    the app sends {kind, message, app, os, device}
 //   GET  /               the inbox page; it asks the routes below with the key from the link's #fragment
@@ -8,7 +8,7 @@
 // A daily cron trigger runs the clean-up. It runs as "pocket-narrator-feedback" on the owner's Cloudflare account; when
 // uploading a new version, keep the secrets (keep_bindings: ["secret_text"]) or the inbox link stops working. Tests: node --experimental-sqlite --test server/feedback/worker.test.mjs
 
-export const LIMITS = { perSender: 5, everyone: 300, characters: 2000, bodyBytes: 16_000, keepDays: 365 };
+export const LIMITS = { perSender: 5, everyone: 300, characters: 2000, crashCharacters: 12_000, bodyBytes: 16_000, keepDays: 365 };
 const DAY = 86_400_000;
 const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 
@@ -39,8 +39,8 @@ async function receive(request, env) {
   try { body = JSON.parse(raw); } catch { return json(400, { error: "json" }); }
   const message = typeof body?.message === "string" ? body.message.trim() : "";
   // "test" goes all the way through but isn't kept: the simulator check in CI sends one.
-  if (!["bug", "idea", "test"].includes(body?.kind) || !message) return json(400, { error: "invalid" });
-  if ([...message].length > LIMITS.characters) return json(413, { error: "too_long" });
+  if (!["bug", "idea", "crash", "test"].includes(body?.kind) || !message) return json(400, { error: "invalid" });
+  if ([...message].length > (body.kind === "crash" ? LIMITS.crashCharacters : LIMITS.characters)) return json(413, { error: "too_long" });
 
   const day = dayOf(Date.now());
   if (!(await count(env.DB, day, who, LIMITS.perSender))) return json(429, { error: "limit" });
@@ -149,7 +149,7 @@ const PAGE = `<!DOCTYPE html>
   footer { display: flex; justify-content: flex-end; }
 </style></head><body><main>
 <h1>Pocket Narrator inbox</h1>
-<nav><button data-show="all" aria-pressed="true">All</button><button data-show="bug" aria-pressed="false">Bugs</button><button data-show="idea" aria-pressed="false">Suggestions</button></nav>
+<nav><button data-show="all" aria-pressed="true">All</button><button data-show="bug" aria-pressed="false">Bugs</button><button data-show="idea" aria-pressed="false">Suggestions</button><button data-show="crash" aria-pressed="false">Crashes</button></nav>
 <div id="note" role="status">Loading</div><div id="list"></div>
 </main><script nonce="NONCE">
   const $ = (s) => document.querySelector(s);
@@ -158,6 +158,8 @@ const PAGE = `<!DOCTYPE html>
   let all = [], show = "all";
   const api = (path, method = "GET", body) => fetch("/api/messages" + path, { method, body: body && JSON.stringify(body), headers: { authorization: "Bearer " + key } });
   const el = (tag, text, onclick) => { const e = document.createElement(tag); if (text) e.textContent = text; if (onclick) e.onclick = onclick; return e; };
+  // A crash report is long and technical, so it starts folded.
+  const text = (m) => { const p = el("p", m.message); if (m.kind !== "crash") return p; const d = el("details"); d.append(el("summary", "Where the app stopped"), p); return d; };
   function draw() {
     const shown = all.filter((m) => show === "all" || m.kind === show);
     $("#note").textContent = shown.length ? "" : "Nothing here yet.";
@@ -170,7 +172,7 @@ const PAGE = `<!DOCTYPE html>
           if (e.target.textContent === "Delete") { e.target.textContent = "Tap again to delete"; return; }
           if ((await api("/" + m.id, "DELETE")).ok) { all = all.filter((x) => x !== m); draw(); }
         }));
-      a.append(el("small", (m.kind === "bug" ? "Bug" : "Suggestion") + " · " + new Date(m.at).toLocaleString()), el("p", m.message),
+      a.append(el("small", ({ bug: "Bug", idea: "Suggestion", crash: "Crash report" })[m.kind] + " · " + new Date(m.at).toLocaleString()), text(m),
         el("small", [m.app, m.os, m.device].filter(Boolean).join(" · ")), f);
       return a;
     }));

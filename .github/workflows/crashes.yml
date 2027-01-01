@@ -1,6 +1,6 @@
 name: Crash reports
 
-# Manual only. Collects TestFlight crash reports and feedback, App Store reviews and Apple's crash counts, plus the
+# Manual only. Collects TestFlight crash reports and feedback, App Store reviews and hang reports, plus the
 # latest builds' status (scripts/fetch_crashes.py).
 on:
   workflow_dispatch:

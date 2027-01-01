@@ -1,17 +1,14 @@
 #!/usr/bin/env python3
 """Collect what users and testers tell Apple about the app, for choosing what the next version should fix.
 
-From App Store Connect: crash reports and written feedback shared through TestFlight, App Store reviews, Apple's daily
-crash counts, and hang / launch / disk-write signatures. Apple's API gives no crash logs from App Store users.
-(Messages from the form in Settings don't pass through here: they are in the feedback server's own database.)
+From App Store Connect: crash reports and written feedback shared through TestFlight, App Store reviews, and hang /
+launch / disk-write signatures. Apple's API gives no crash logs from App Store users, so the app offers to send its own
+(App/Support/CrashReporter.swift). Those, and messages from the form in Settings, are in the feedback server's database.
 
 Runs in GitHub Actions (.github/workflows/crashes.yml) with the same API key as the TestFlight upload. The repository is
 public, so the run's log shows only build status and counts, and everything people wrote goes into reports/, which the
 workflow encrypts for scripts/reports-cert.pem before uploading it.
 """
-import csv
-import gzip
-import io
 import json
 import os
 import pathlib
@@ -109,30 +106,6 @@ def signatures(known):
     return out
 
 
-def crash_counts(app):
-    """Apple's "App Crashes" report. Apple starts making reports once asked, and leaves out fewer than five people."""
-    requests, _ = asc.all_pages(f"/v1/apps/{app}/analyticsReportRequests", **{"filter[accessType]": "ONGOING"})
-    active = [r for r in requests if not r["attributes"].get("stoppedDueToInactivity")]
-    if not active:
-        active = [asc.call("POST", "/v1/analyticsReportRequests", {"data": {
-            "type": "analyticsReportRequests", "attributes": {"accessType": "ONGOING"},
-            "relationships": {"app": asc.rel("apps", app)}}})["data"]]
-        print("Asked Apple to start making daily reports")
-    rows = []
-    reports, _ = asc.all_pages(f"/v1/analyticsReportRequests/{active[0]['id']}/reports", **{"filter[name]": "App Crashes"})
-    for report in reports:
-        days, _ = asc.all_pages(f"/v1/analyticsReports/{report['id']}/instances", **{"filter[granularity]": "DAILY"})
-        days.sort(key=lambda d: d["attributes"]["processingDate"])
-        for day in days[-30:]:
-            segments, _ = asc.all_pages(f"/v1/analyticsReportInstances/{day['id']}/segments")
-            for segment in segments:
-                with urllib.request.urlopen(segment["attributes"]["url"], timeout=120) as r:
-                    text = gzip.decompress(r.read()).decode("utf-8")
-                rows += [{"processed": day["attributes"]["processingDate"], **row}
-                         for row in csv.DictReader(io.StringIO(text), delimiter="\t")]
-    return rows
-
-
 def main():
     OUT.mkdir(exist_ok=True)
     app = asc.app_id()
@@ -152,7 +125,6 @@ def main():
     source("testflight-feedback", lambda: testflight(app, "betaFeedbackScreenshotSubmissions", numbers))
     source("reviews", lambda: reviews(app))
     source("signatures", lambda: signatures(known))
-    source("crash-counts", lambda: crash_counts(app))
     # Read by the workflow's last step: the reports that did arrive are uploaded first.
     (OUT / "FAILED").write_text("\n".join(failed))
 

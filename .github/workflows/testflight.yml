@@ -75,3 +75,13 @@ jobs:
           FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: "180"
           FASTLANE_XCODEBUILD_SETTINGS_RETRIES: "4"
         run: bundle exec fastlane ios beta
+
+      # Crash reports sent by the app hold addresses; these turn them into function names (scripts/symbolicate.py).
+      - name: Keep the symbols
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: symbols
+          path: build/ipa/*.dSYM.zip
+          retention-days: 90
+          if-no-files-found: warn

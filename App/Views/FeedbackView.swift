@@ -97,7 +97,7 @@ struct FeedbackView: View {
         if result == .sent { message = "" }
     }
 
-    private static func post(_ feedback: Feedback) async -> Feedback.Outcome {
+    static func post(_ feedback: Feedback) async -> Feedback.Outcome {
         var request = URLRequest(url: AppConfig.feedbackURL, timeoutInterval: 20)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -109,7 +109,7 @@ struct FeedbackView: View {
 
     // MARK: What goes with the message
 
-    private static func feedback(_ kind: Feedback.Kind, _ message: String) -> Feedback {
+    static func feedback(_ kind: Feedback.Kind, _ message: String) -> Feedback {
         Feedback(kind: kind, message: message, app: appVersion, os: system, device: deviceModel)
     }
 

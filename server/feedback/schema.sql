@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   at INTEGER NOT NULL,            -- ms since 1970
-  kind TEXT NOT NULL,             -- 'bug' or 'idea'
+  kind TEXT NOT NULL,             -- 'bug', 'idea' or 'crash'
   message TEXT NOT NULL,
   app TEXT NOT NULL, os TEXT NOT NULL, device TEXT NOT NULL,
   done INTEGER NOT NULL DEFAULT 0
