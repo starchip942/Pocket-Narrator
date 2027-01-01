@@ -127,7 +127,12 @@ def main():
 
     def submissions():
         found, _ = all_pages(f"/v1/apps/{app}/reviewSubmissions")
-        print("  ", [s["attributes"].get("state") for s in found] or "none")
+        for s in found:
+            items, _ = all_pages(f"/v1/reviewSubmissions/{s['id']}/items")
+            states = [i["attributes"].get("state") for i in items]
+            print(f"  {s['attributes'].get('platform')} {s['attributes'].get('state')}: {len(items)} items {states}")
+        if not found:
+            print("  none")
     show("Submissions", submissions)
 
 
