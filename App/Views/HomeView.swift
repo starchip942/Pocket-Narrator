@@ -86,6 +86,7 @@ struct HomeView: View {
                 guard !draftLoaded else { return }
                 draftLoaded = true
                 if text.isEmpty { text = Draft.load() }
+                if StoreDemo.startsTyping { editorFocused = true }
             }
             .onChange(of: text) { _, new in
                 if !new.isEmpty { settings.offersExample = false }

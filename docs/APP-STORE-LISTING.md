@@ -59,3 +59,4 @@ text to speech,read aloud,voiceover,voice,reader,audiobook,audio,pdf,speak,artic
 ## Screenshots
 
 Screenshots must come from the real app as it runs on a device. Do not use mockups or images that the app does not show. Show the free Kokoro voice, and if you show Pro, be clear that large Pro voices need a newer device.
+The set (docs/store/screenshots, same five on iPhone and iPad): any text read aloud; local, unlimited and private; 54 voices; type, paste or open a file; export. Main features only, real captures on the app's starlight color. No prices and no "free" in the captions (guideline 2.3.7). Made with the store-shots workflow and scripts/frame_store_shots.py, uploaded with upload_screenshots.py.
