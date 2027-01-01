@@ -10,6 +10,7 @@ struct ImportView: View {
     @Environment(CustomVoiceStore.self) private var customVoices
     @Environment(AppSettings.self) private var settings
     @Environment(GenerationController.self) private var controller
+    @Environment(ModelStore.self) private var models
 
     @State private var link = ""
     @State private var pickingFiles = false
@@ -52,7 +53,9 @@ struct ImportView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Label { Text("Part of Pro") } icon: { ProGem(size: 20) }
                     .font(.headline).foregroundStyle(Theme.gold)
-                Text("Make a voice from a short recording and use it for anything you read. You can also add extra voice models.")
+                Text(models.canUseOwnVoice
+                     ? "Make a voice from a short recording and use it for anything you read. You can also add extra voice models."
+                     : "Add extra voice models and read with them.")
                     .foregroundStyle(Theme.secondaryText)
                 Button("See Pro") { showingPro = true }
                     .buttonStyle(.primary)
@@ -76,7 +79,7 @@ struct ImportView: View {
                         selected: selected)
                 }
                 .buttonStyle(.plain)
-                .swipeActions {
+                .swipeActions(allowsFullSwipe: false) {
                     Button("Delete", role: .destructive) { customVoices.delete(voice) }
                 }
             }
@@ -85,11 +88,11 @@ struct ImportView: View {
             } label: {
                 Label("New voice from a recording", systemImage: "waveform.badge.plus")
             }
-            .disabled(!pro.ownsPro || customVoices.isWorking)
+            .disabled(!pro.ownsPro || customVoices.isWorking || !models.canUseOwnVoice)
         } header: {
             Text("Your voices")
         } footer: {
-            Text("Read a short text aloud for 20 to 30 seconds and the app speaks in that voice. Only use voices you have permission to use.")
+            Text(!models.canUseOwnVoice ? "Your own voice is read by VoxCPM2, which needs more memory than this device has." : "Read a short text aloud for 20 to 30 seconds and the app speaks in that voice. Only use voices you have permission to use.")
         }
         .skyRow()
     }
@@ -111,7 +114,7 @@ struct ImportView: View {
                     .disabled(!pro.ownsPro || controller.isBusy)
                     if selected, item.kind == .piper, item.speakers > 1 { speakerStepper(item) }
                 }
-                .swipeActions {
+                .swipeActions(allowsFullSwipe: false) {
                     Button("Delete", role: .destructive) { imports.delete(item) }
                     Button("Rename") { newName = item.name; renaming = item }
                 }

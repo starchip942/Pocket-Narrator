@@ -31,7 +31,7 @@ struct LibraryView: View {
                         Section {
                             ForEach(library.records) { record in
                                 row(record)
-                                    .swipeActions(edge: .trailing) {
+                                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                         Button(role: .destructive) { delete(record) } label: { Label("Delete", systemImage: "trash") }
                                         Button { exporting = record } label: { Label("Export", systemImage: "square.and.arrow.up") }
                                             .tint(.gray)
@@ -76,7 +76,7 @@ struct LibraryView: View {
                     .padding(.bottom, 16)
                 }
             }
-            .sheet(item: $exportedFile) { file in
+            .sheet(item: $exportedFile, onDismiss: AudioExporter.removeOldSoon) { file in
                 ShareSheet(items: [file.url])
             }
             .alert("Couldn't export", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {

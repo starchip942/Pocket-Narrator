@@ -6,7 +6,7 @@ import TTSCore
 enum DeviceInfo {
     static func current() -> DeviceCapability {
         DeviceCapability(
-            physicalMemoryBytes: Int64(ProcessInfo.processInfo.physicalMemory),
+            physicalMemoryBytes: StoreDemo.memoryBytes ?? Int64(ProcessInfo.processInfo.physicalMemory),
             availableMemoryBytes: availableMemoryBytes(),
             freeDiskBytes: freeDiskBytes()
         )

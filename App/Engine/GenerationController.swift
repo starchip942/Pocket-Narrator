@@ -194,6 +194,8 @@ final class GenerationController {
             engine?.unload()
             engine = nil
         }
+        // Another quality of the same model: let go of the old one before looking at how much memory is free.
+        if let engine, engine.isLoaded, engine.loadedVariant != variant { engine.unload() }
         guard let next = engine ?? make() else {
             if showProgress { phase = .failed(message: "\(name) isn't included in this build yet.") }
             return false
@@ -205,7 +207,7 @@ final class GenerationController {
             if next.usesGPU { await waitForForeground() }
             // Without room for the weights iOS would close the app halfway. The old model's memory may take a moment to free.
             if variant.model.tier == .pro, !DeviceInfo.current().hasMemoryToLoadNow(variant) {
-                try await Task.sleep(for: .seconds(1))
+                for _ in 0..<6 where !DeviceInfo.current().hasMemoryToLoadNow(variant) { try await Task.sleep(for: .milliseconds(500)) }
                 if !DeviceInfo.current().hasMemoryToLoadNow(variant) { throw EngineError.notEnoughMemory }
             }
             engineUses += 1
@@ -248,7 +250,11 @@ final class GenerationController {
 
     /// A GPU voice waits here while the app is in the background, unless the system granted it the GPU.
     private func waitForForeground() async {
-        while inBackground, !backgroundJob.hasGPU, !Task.isCancelled {
+        // Also while the app is on its way out (not active any more): GPU work begun then would still be running when iOS
+        // puts the app away, and iOS closes an app for that.
+        while inBackground || UIApplication.shared.applicationState != .active, !backgroundJob.hasGPU, !Task.isCancelled {
+            // Kept from the text before this one. It would only stand still, and iOS would then stop the queue.
+            if inBackground, backgroundJob.isWithoutGPU { backgroundJob.finish(success: true) }
             try? await Task.sleep(for: .milliseconds(300))
         }
     }
@@ -269,10 +275,11 @@ final class GenerationController {
                 }
             }
             if engine.usesGPU {
-                // The engine checks for a cancel at every step, so this takes a fraction of a second.
+                // The engine checks for a cancel at every step, so this takes a fraction of a second. Only VoxCPM2's first
+                // step, which listens to the voice's recording, takes longer. iOS gives an app about five seconds here.
                 stopGPUPass = {
                     work.cancel()
-                    _ = finished.wait(timeout: .now() + 3)
+                    _ = finished.wait(timeout: .now() + 4.5)
                 }
             }
             engineUses += 1
@@ -375,7 +382,17 @@ final class GenerationController {
         } else {
             queue.finishRunning()
         }
+        startNextQueuedOrRest()
+    }
+
+    /// Another queued text is made after this one. Its turn may come in the background, where iOS doesn't let a new
+    /// background job start, so the one that's running is kept for it.
+    private var anotherFollows: Bool { !queue.isPaused && pro.ownsPro && !queue.waiting.isEmpty }
+
+    /// The next queued text, or the end of the background job that was kept for it.
+    private func startNextQueuedOrRest() {
         startNextQueuedIfIdle()
+        if !isBusy { endBackgroundTask() }
     }
 
     /// A voice's display name: built-in voices from the catalog, your own voices by the name you gave them.
@@ -487,7 +504,7 @@ final class GenerationController {
             guard let self else { return }
             if !Task.isCancelled { _ = await work(self) }
             self.settle()
-            self.startNextQueuedIfIdle()
+            self.startNextQueuedOrRest()
         }
     }
 
@@ -644,7 +661,9 @@ final class GenerationController {
         // (Piper voices may learn new words first, which takes a moment).
         phase = .loadingModel(progress: 1, status: Self.gettingReady)
         // Off the main thread: a whole book takes seconds, and the screen would freeze meanwhile.
-        let normalized = await Task.detached(priority: .userInitiated) { TextNormalizer.normalize(text) }.value
+        // Stop ends it between two blocks of text.
+        let normalizing = Task.detached(priority: .userInitiated) { TextNormalizer.normalize(text) }
+        let normalized = await withTaskCancellationHandler { await normalizing.value } onCancel: { normalizing.cancel() }
         guard !Task.isCancelled else { return .stopped }
         engineUses += 1
         let prepared = await engine.prepareText(normalized)
@@ -665,7 +684,7 @@ final class GenerationController {
                                       importedName: importedName, recipe: recipe)
 
         let writer: GenerationFileWriter
-        library.begin(fileName)
+        library.begin(record)
         do {
             writer = try GenerationFileWriter(url: fileURL, sampleRate: sampleRate)
         } catch {
@@ -744,8 +763,10 @@ final class GenerationController {
         }
         settings.completedReadings += 1
         if settings.completedReadings == 3 { wantsReview = true }
-        backgroundJob.finish(success: true)
-        endBackgroundTask()
+        if !anotherFollows {
+            backgroundJob.finish(success: true)
+            endBackgroundTask()
+        }
         return .done
     }
 

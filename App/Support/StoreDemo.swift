@@ -6,7 +6,7 @@ import Foundation
 /// without any download). `-UnlockPro YES` opens Pro, so CI can read with a Pro voice too, and
 /// `-DownloadAtLaunch YES` downloads the chosen voice first. `-ShowFeedback YES` opens the bug report form, and
 /// `-SendFeedback "text"` sends from it (as a test message, which the server doesn't keep). `-ShowCrashReport YES`
-/// asks about a made-up crash. Release builds ignore all of them.
+/// asks about a made-up crash. `-MemoryGB 6` shows the app as on a device with that much memory. Release builds ignore all of them.
 enum StoreDemo {
     #if DEBUG
     static let isOn = UserDefaults.standard.bool(forKey: "StoreDemo")
@@ -17,6 +17,7 @@ enum StoreDemo {
     static let showsFeedback = UserDefaults.standard.bool(forKey: "ShowFeedback")
     static let showsCrashReport = UserDefaults.standard.bool(forKey: "ShowCrashReport")
     static let feedbackToSend = UserDefaults.standard.string(forKey: "SendFeedback")
+    static let memoryBytes: Int64? = { let gb = UserDefaults.standard.integer(forKey: "MemoryGB"); return gb > 0 ? Int64(gb) * 1_000_000_000 : nil }()
     #else
     static let isOn = false
     static let showsPro = false
@@ -26,5 +27,6 @@ enum StoreDemo {
     static let showsFeedback = false
     static let showsCrashReport = false
     static let feedbackToSend: String? = nil
+    static let memoryBytes: Int64? = nil
     #endif
 }

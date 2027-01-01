@@ -17,16 +17,32 @@ final class BackgroundJob {
     private var identifier: String?
     private var wantsGPU = false
     private var title = ""
+    /// Parts of the readings this job has already finished (queued texts share one job).
+    private var partsBefore = 0
+    private var parts = 0
     private var onExpire: (() -> Void)?
 
     /// True while the system lets this job use the GPU in the background.
     var hasGPU: Bool { wantsGPU && task != nil }
 
+    /// A job that can't help a voice that needs the GPU.
+    var isWithoutGPU: Bool { identifier != nil && !wantsGPU }
+
     /// Starts tracking a job. Must be called right after the person tapped Play. Returns false if not available.
+    /// A job that's still running takes the next queued text along: a new one can't start in the background.
     /// `needsGPU`: the voice can't work without the GPU, so without that permission a background job is no use.
     func start(title: String, totalParts: Int, needsGPU: Bool, onExpire: @escaping () -> Void) -> Bool {
         guard #available(iOS 26, *) else { return false }
+        if identifier != nil, wantsGPU || !needsGPU {
+            partsBefore += parts
+            parts = totalParts
+            self.title = "Saving \u{201C}\(title)\u{201D}"
+            self.onExpire = onExpire
+            update(done: 0, total: totalParts)
+            return true
+        }
         finish(success: false)
+        parts = totalParts
         if needsGPU, !BGTaskScheduler.supportedResources.contains(.gpu) { return false }
         // Registering an identifier the Info.plist doesn't allow crashes the app, so check first
         // (test copies such as the Swift Playgrounds one don't have the entry).
@@ -42,7 +58,7 @@ final class BackgroundJob {
                     task.setTaskCompleted(success: true)
                     return
                 }
-                task.progress.totalUnitCount = Int64(max(totalParts, 1))
+                task.progress.totalUnitCount = Int64(max(self.partsBefore + self.parts, 1))
                 task.expirationHandler = { [weak self] in
                     Task { @MainActor in self?.expired(identifier) }
                 }
@@ -67,8 +83,8 @@ final class BackgroundJob {
 
     func update(done: Int, total: Int) {
         guard #available(iOS 26, *), let task = task as? BGContinuedProcessingTask else { return }
-        task.progress.totalUnitCount = Int64(max(total, 1))
-        task.progress.completedUnitCount = Int64(done)
+        task.progress.totalUnitCount = Int64(max(partsBefore + total, 1))
+        task.progress.completedUnitCount = Int64(partsBefore + done)
         task.updateTitle(title, subtitle: "Part \(min(done + 1, total)) of \(total)")
     }
 
@@ -85,6 +101,8 @@ final class BackgroundJob {
         identifier = nil
         wantsGPU = false
         onExpire = nil
+        partsBefore = 0
+        parts = 0
     }
 
     /// The person stopped it from the Live Activity, or the system needed the resources back.

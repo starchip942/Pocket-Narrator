@@ -22,13 +22,29 @@ enum AudioExporter {
         supportedFormats.contains(format) ? format : .aac192
     }
 
+    private static var folder: URL { FileManager.default.temporaryDirectory.appendingPathComponent("Exports", isDirectory: true) }
+
+    /// Removes the copies made for sharing, once the app they were shared with has had time to take them.
+    static func removeOldSoon() {
+        // Listed now, so an export begun meanwhile isn't touched.
+        let old = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        Task.detached(priority: .utility) {
+            try? await Task.sleep(for: .seconds(120))
+            for url in old { try? FileManager.default.removeItem(at: url) }
+        }
+    }
+
+    enum Failure: LocalizedError {
+        case tooLongForWAV
+        var errorDescription: String? { "This recording is too long for a WAV file, which can't be larger than 4 GB. Choose Apple Lossless: it sounds the same and the file is smaller." }
+    }
+
     static func export(_ source: URL, as format: ExportFormat, sampleRate rate: ExportSampleRate, named baseName: String) async throws -> URL {
         let safeName = baseName.components(separatedBy: CharacterSet.alphanumerics.union(.whitespaces).inverted)
             .joined().trimmingCharacters(in: .whitespaces)
         let name = (safeName.isEmpty ? "Speech" : String(safeName.prefix(40))) + "." + usable(format).fileExtension
         // A folder of its own, so an export that was just cancelled can't touch this one's file.
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Exports", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let dir = folder.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let destination = dir.appendingPathComponent(name)
 
@@ -36,6 +52,8 @@ enum AudioExporter {
         let work = Task<Void, Error>.detached(priority: .userInitiated) {
             let input = try ExportReader(source, sampleRate: Double(rate.rawValue))
             let sampleRate = input.format.sampleRate
+            // A WAV file's sizes are 32-bit numbers: a longer one would come out broken.
+            if format == .wav, input.seconds * sampleRate * 2 > 4_200_000_000 { throw Failure.tooLongForWAV }
             #if canImport(LAME)
             if format == .mp3 {
                 try MP3Encoder.encode(input, to: destination)
@@ -114,6 +132,7 @@ private final class ExportReader {
     /// Nil when the recording already has that rate.
     private let converter: AVAudioConverter?
     private let source: AVAudioPCMBuffer
+    var seconds: Double { Double(file.length) / file.processingFormat.sampleRate }
 
     init(_ url: URL, sampleRate: Double) throws {
         file = try AVAudioFile(forReading: url)

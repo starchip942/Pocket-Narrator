@@ -58,12 +58,15 @@ final class ProStore {
         }
     }
 
+    /// The plans that can be bought. One whose price didn't load is left out, so the other can still be bought.
+    var plans: [Plan] { Plan.allCases.filter { products[$0] != nil || StoreDemo.isOn } }
+
     /// The App Store has answered, so the prices and the trial on screen are real.
-    var hasPrices: Bool { products[.monthly] != nil && products[.yearly] != nil || StoreDemo.isOn }
+    var hasPrices: Bool { !plans.isEmpty }
 
     /// Called when the Pro page opens: tries again if the app started offline.
     func loadPricesIfNeeded() async {
-        guard !hasPrices else { return }
+        guard plans.count < Plan.allCases.count else { return }
         await loadProduct()
         await refreshEntitlement()
     }
@@ -137,11 +140,10 @@ final class ProStore {
     func loadProduct() async {
         do {
             let loaded = try await Product.products(for: Plan.allCases.map(\.productID))
-            var byPlan: [Plan: Product] = [:]
             for plan in Plan.allCases {
-                byPlan[plan] = loaded.first { $0.id == plan.productID }
+                if let found = loaded.first(where: { $0.id == plan.productID }) { products[plan] = found }
             }
-            products = byPlan
+            if products[plan] == nil, let other = plans.first { plan = other }
         } catch {
             // Keep what's there: a failed second try doesn't take the prices away.
         }
