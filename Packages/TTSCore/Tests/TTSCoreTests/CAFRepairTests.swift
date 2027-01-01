@@ -2,7 +2,7 @@ import XCTest
 @testable import TTSCore
 
 final class CAFRepairTests: XCTestCase {
-    /// 16-bit mono at 48 kHz, as GenerationFileWriter makes it, with the length of the audio given by `length`.
+    /// 16-bit mono at 48 kHz, as Apple's own file writer makes it, with the length of the audio given by `length`.
     private func file(frames: Int, length: Int64, spare: Int = 0) throws -> URL {
         func big<T: FixedWidthInteger>(_ v: T) -> Data { withUnsafeBytes(of: v.bigEndian) { Data($0) } }
         var d = Data("caff".utf8) + big(UInt16(1)) + big(UInt16(0))

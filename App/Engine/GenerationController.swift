@@ -683,10 +683,10 @@ final class GenerationController {
                                       title: GenerationRecord.makeTitle(from: text), isComplete: false,
                                       importedName: importedName, recipe: recipe)
 
-        let writer: GenerationFileWriter
+        let writer: CAFWriter
         library.begin(record)
         do {
-            writer = try GenerationFileWriter(url: fileURL, sampleRate: sampleRate)
+            writer = try CAFWriter(url: fileURL, sampleRate: sampleRate)
         } catch {
             library.discard(fileName)
             phase = .failed(message: "Couldn't save audio: \(error.localizedDescription)")
@@ -708,6 +708,7 @@ final class GenerationController {
         func saveRecord(complete: Bool) {
             record.durationSeconds = AudioMath.durationSeconds(sampleCount: writer.framesWritten, sampleRate: sampleRate)
             record.isComplete = complete
+            try? writer.close()
             if writer.framesWritten > 0 { library.save(record) } else { library.discard(fileName) }
         }
 
