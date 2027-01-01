@@ -32,7 +32,7 @@ Pro is an auto-renewable subscription at $4.99 per month or $29.99 per year, wit
 
 ## Ads
 
-The app may show optional rewarded ads from Google AdMob. Ads appear only if you choose "Watch an ad to try once" on a Pro voice model. One ad gives one generation of up to 500 characters. There are no banner ads and no pop-up ads.
+The app may show optional rewarded ads from Google AdMob. Ads appear only if you choose to watch one, in two places: "Watch an ad to try once" on a Pro voice model gives one generation of up to 500 characters, and "Watch an ad to read it all" reads one text that is over the free limit of 5,000 characters. There are no banner ads and no pop-up ads.
 
 Before any ad is shown, the app presents Google's consent form where it is required, for example under the GDPR, through Google's User Messaging Platform. It also shows Apple's App Tracking Transparency prompt. You can change your tracking choice at any time in your iPhone or iPad settings.
 
@@ -48,7 +48,7 @@ Pocket Narrator is not directed at children under 13. We do not knowingly collec
 
 ## Keeping and deleting your data
 
-Your text, audio and settings stay on your device. Deleting the app deletes your text, audio, voices and downloaded models. Two small entries stay in your device's Keychain, so that they survive a reinstall: how many ad tries you have left, and the date of your last subscription check. They contain nothing about you and never leave your device. You can also delete Library items and downloaded models inside the app.
+Your text, audio and settings stay on your device. Deleting the app deletes your text, audio, voices and downloaded models. Three small entries stay in your device's Keychain, so that they survive a reinstall: how many ad tries you have left, a code that marks the one long text you last watched an ad for (the text can't be read from it, and it's removed once that text has been read aloud), and the date of your last subscription check. They never leave your device. You can also delete Library items and downloaded models inside the app.
 
 ## Changes to this policy
 

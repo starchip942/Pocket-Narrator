@@ -22,7 +22,7 @@ final class GenerationController {
         case needsPro(ModelID)
         case trialTextTooLong(limit: Int)
         /// Free voice without Pro, text over the free limit.
-        case freeTextTooLong(limit: Int)
+        case freeTextTooLong(text: String, limit: Int)
         case needsDownload(ModelID)
         case notSupportedOnDevice(ModelID)
         case notInThisBuild(ModelID)
@@ -114,7 +114,26 @@ final class GenerationController {
     func accessPolicy() -> AccessPolicy {
         // Capped here too, so the count in memory can never be more than what could be stored.
         AccessPolicy(ownsPro: pro.ownsPro,
-                     trialCredits: settings.trialCredits.mapValues { min(max($0, 0), AppSettings.maxStoredCredits) })
+                     trialCredits: settings.trialCredits.mapValues { min(max($0, 0), AppSettings.maxStoredCredits) },
+                     longTextPass: settings.longTextPass)
+    }
+
+    // MARK: - Ad for a text over the free limit
+
+    /// The person watched an ad to have this text read whole. Saved at once, so it still counts if the app closes.
+    func addLongTextPass(for text: String) { settings.longTextPass = Self.fingerprint(text) }
+
+    /// An ad opened this text and it hasn't been read to the end yet.
+    func hasLongTextPass(for text: String) -> Bool {
+        settings.longTextPass != nil && settings.longTextPass == Self.fingerprint(text)
+    }
+
+    private static func fingerprint(_ text: String) -> String {
+        sha256(text.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private static func sha256(_ string: String) -> String {
+        SHA256.hash(data: Data(string.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
     // MARK: - Engine
@@ -369,10 +388,11 @@ final class GenerationController {
     func blockerFor(text: String, model: ModelID, voice: String? = nil) -> Blocker? {
         guard EngineRegistry.isIncluded(model) else { return .notInThisBuild(model) }
         if let locked = ownVoiceBlocker(voice ?? settings.voice(for: model), model: model) { return locked }
-        switch accessPolicy().decision(for: model, characterCount: text.count) {
+        let fingerprint = settings.longTextPass == nil ? nil : Self.fingerprint(text)
+        switch accessPolicy().decision(for: model, characterCount: text.count, fingerprint: fingerprint) {
         case .locked: return .needsPro(model)
         case .trialTextTooLong(let limit): return .trialTextTooLong(limit: limit)
-        case .freeTextTooLong(let limit): return .freeTextTooLong(limit: limit)
+        case .freeTextTooLong(let limit): return .freeTextTooLong(text: text, limit: limit)
         case .allowed, .trial: break
         }
         return models.variantToRun(model) == nil ? missingModelBlocker(model) : nil
@@ -437,7 +457,7 @@ final class GenerationController {
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
         let speed = hasSpeed ? String(format: "%.2f", settings.speed) : ""
         let parts = [build, source, voice, precision.rawValue, speed, text.trimmingCharacters(in: .whitespacesAndNewlines)]
-        return SHA256.hash(data: Data(parts.joined(separator: "\n").utf8)).map { String(format: "%02x", $0) }.joined()
+        return Self.sha256(parts.joined(separator: "\n"))
     }
 
     /// A saved voice that no longer exists (renamed preset, deleted custom voice) falls back to the default.
@@ -566,7 +586,7 @@ final class GenerationController {
             case .allowed, .trial: break
             case .locked: blocker = .needsPro(model); return .notRun
             case .trialTextTooLong(let limit): blocker = .trialTextTooLong(limit: limit); return .notRun
-            case .freeTextTooLong(let limit): blocker = .freeTextTooLong(limit: limit); return .notRun
+            case .freeTextTooLong(let limit): blocker = .freeTextTooLong(text: text, limit: limit); return .notRun
             }
         }
 
@@ -684,6 +704,8 @@ final class GenerationController {
             settings.recordSpeed(Double(generatedCharacters) / generationSeconds, for: speedKey)
         }
         saveRecord(complete: true)
+        // One ad, one whole reading. A stopped or failed one doesn't use it up.
+        if !pro.ownsPro, hasLongTextPass(for: text) { settings.longTextPass = nil }
         phase = .finished(record)
         // Not over a voice recording being made: the microphone would pick it up.
         if playWhenDone, !Task.isCancelled, !VoiceRecorder.isActive {

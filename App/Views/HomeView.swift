@@ -114,7 +114,8 @@ struct HomeView: View {
 
     private var textBox: some View {
         let count = text.count
-        let limit = characterLimit
+        // No limit for a text an ad was watched for.
+        let limit = characterLimit.flatMap { count > $0 && controller.hasLongTextPass(for: text) ? nil : $0 }
         let over = limit.map { count > $0 } ?? false
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.sheet, style: .continuous)
 

@@ -8,14 +8,17 @@ public struct AccessPolicy: Sendable {
     public var ownsPro: Bool
     /// Unused ad credits per Pro model (1 credit = 1 generation, max 500 characters).
     public var trialCredits: [ModelID: Int]
+    /// The one text over the free limit that an ad opened for the free model, as a fingerprint. Nil: none.
+    public var longTextPass: String?
 
-    public init(ownsPro: Bool, trialCredits: [ModelID: Int] = [:]) {
+    public init(ownsPro: Bool, trialCredits: [ModelID: Int] = [:], longTextPass: String? = nil) {
         self.ownsPro = ownsPro
         self.trialCredits = trialCredits
+        self.longTextPass = longTextPass
     }
 
     public enum Decision: Equatable, Sendable {
-        /// Owned Pro, or the free model within the free limit.
+        /// Owned Pro, or the free model within the free limit or with a text an ad opened.
         case allowed
         /// Pro model on one ad credit. The text must fit the trial limit.
         case trial(characterLimit: Int)
@@ -27,9 +30,11 @@ public struct AccessPolicy: Sendable {
         case locked
     }
 
-    public func decision(for model: ModelID, characterCount: Int) -> Decision {
+    /// `fingerprint` identifies the text, so a pass works only for the text the ad was watched for.
+    public func decision(for model: ModelID, characterCount: Int, fingerprint: String? = nil) -> Decision {
         if ownsPro { return .allowed }
         if model.tier == .free {
+            if let longTextPass, longTextPass == fingerprint { return .allowed }
             return characterCount > Self.freeCharacterLimit
                 ? .freeTextTooLong(characterLimit: Self.freeCharacterLimit) : .allowed
         }

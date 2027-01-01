@@ -7,11 +7,11 @@ Paste the text below into the review notes field in App Store Connect.
 ```
 Pocket Narrator is an English text-to-speech app. All speech is generated on the device. No account or sign-in is needed.
 
-1. Offline test (free voice): Launch the app with Wi-Fi and cellular turned off. The free Kokoro voice is bundled and works from first launch. Enter some text and generate speech. Without Pro, Kokoro takes up to 5,000 characters at a time.
+1. Offline test (free voice): Launch the app with Wi-Fi and cellular turned off. The free Kokoro voice is bundled and works from first launch. Enter some text and generate speech. Without Pro, Kokoro takes up to 5,000 characters at a time, or a longer text after an optional ad.
 
 2. Pro subscription (sandbox): Pro is an auto-renewable subscription, monthly ($4.99) or yearly ($29.99), both in the subscription group "Pro". New subscribers get a 7-day free trial (Apple introductory offer). Use a sandbox tester account to start the trial or subscribe. The Pro screen shows the price, trial and renewal terms, links to the Terms of Use and Privacy Policy, and has Restore Purchases and Manage Subscription buttons. Restore Purchases brings back an existing subscription on another device.
 
-3. Ad trial: Pro voice models are optional downloads. After a Pro model is downloaded, its card in the Voices tab shows "Watch an ad for 1 free try." One ad gives one generation of up to 500 characters.
+3. Ad trial: Pro voice models are optional downloads. After a Pro model is downloaded, its card in the Voices tab shows "Watch an ad for 1 free try." One ad gives one generation of up to 500 characters. On the Create tab, pressing play with more than 5,000 characters and the free voice offers "Watch an ad to read it all", which reads that one text whole. There are no other ads.
 
 4. Why downloads exist: The Pro voice models (Caramel 2, Phonon and VoxCPM2) are downloaded on request from Hugging Face. The app shows the size first.
 

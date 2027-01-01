@@ -176,6 +176,7 @@ struct BlockerSheet: View {
     @Environment(AdsManager.self) private var ads
     @Environment(AppSettings.self) private var settings
     @Environment(ModelStore.self) private var models
+    @Environment(GenerationController.self) private var controller
     /// Subscribing always happens on the Pro page, where the price, renewal terms and links are shown.
     @State private var showingPro = false
 
@@ -196,6 +197,7 @@ struct BlockerSheet: View {
             NavigationStack { ProView(showsDone: true) }
                 .presentationDragIndicator(.visible)
         }
+        .onAppear { ads.message = nil } // from an earlier ad
         .onChange(of: pro.ownsPro) { _, owns in
             if owns { dismiss() }
         }
@@ -216,11 +218,32 @@ struct BlockerSheet: View {
         AdsManager.isAvailable && models.variantToRun(model) != nil && !settings.hasAllTries(for: model)
     }
 
+    /// The free voice has to be ready, so the reading can start right after the ad.
+    private var canReadAfterAd: Bool {
+        AdsManager.isAvailable && models.variantToRun(settings.selectedModel) != nil
+    }
+
+    private func adButton(_ title: String, onEarned: @escaping @MainActor () -> Void,
+                          onClosed: @escaping @MainActor () -> Void) -> some View {
+        Button {
+            Task {
+                await ads.watch(isWanted: { controller.blocker == blocker }, onEarned: onEarned, onClosed: onClosed)
+            }
+        } label: {
+            HStack(spacing: 8) {
+                if ads.isPreparing { ProgressView() }
+                Text(ads.isPreparing ? "Loading the ad" : title)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .disabled(ads.isPreparing)
+    }
+
     private var title: String {
         switch blocker {
         case .needsPro(let m): return "\(m.displayName) is a Pro voice"
         case .trialTextTooLong: return "This text is too long for a free try"
-        case .freeTextTooLong(let limit): return "Free voices read up to \(limit.formatted()) characters"
+        case .freeTextTooLong(_, let limit): return "Free voices read up to \(limit.formatted()) characters"
         case .needsDownload(let m): return "Download \(m.displayName) first"
         case .notSupportedOnDevice(let m): return "\(m.displayName) doesn't run on this device"
         case .notInThisBuild(let m): return "\(m.displayName) isn't available yet"
@@ -239,7 +262,9 @@ struct BlockerSheet: View {
         case .trialTextTooLong(let limit):
             return "A free try covers up to \(limit) characters. Shorten the text, or get Pro for any length."
         case .freeTextTooLong:
-            return "Shorten the text or split it into parts. Pro reads any length. \(pro.offerSummary)."
+            return canReadAfterAd
+                ? "Watch an ad and this whole text is read. Pro reads any length without ads. \(pro.offerSummary)."
+                : "Shorten the text or split it into parts. Pro reads any length. \(pro.offerSummary)."
         case .needsDownload(let m):
             let size = models.variantToShow(m).map { SizeFormatter.string(fromBytes: $0.downloadBytes) } ?? ""
             return "It's a one-time \(size) download. After that it works offline. You can close this and keep using the app meanwhile."
@@ -263,22 +288,27 @@ struct BlockerSheet: View {
                 Button(pro.seeProTitle) { showingPro = true }
                     .buttonStyle(.primary)
                 if canTry(model) {
-                    Button("Watch an ad to try once") {
-                        Task {
-                            await ads.startIfNeeded()
-                            ads.show {
-                                settings.addTry(for: model)
-                                dismiss()
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    adButton("Watch an ad to try once", onEarned: { settings.addTry(for: model) }, onClosed: { dismiss() })
                 }
                 if let message = ads.message {
                     Text(message).font(.footnote).foregroundStyle(Theme.secondaryText)
                 }
             }
-        case .importNeedsPro, .freeTextTooLong, .queueNeedsPro:
+        case .freeTextTooLong(let text, _):
+            VStack(spacing: 12) {
+                Button(pro.seeProTitle) { showingPro = true }
+                    .buttonStyle(.primary)
+                if canReadAfterAd {
+                    adButton("Watch an ad to read it all", onEarned: { controller.addLongTextPass(for: text) }, onClosed: {
+                        dismiss()
+                        controller.speak(text)
+                    })
+                }
+                if let message = ads.message {
+                    Text("\(message) Your text is still in the box.").font(.footnote).foregroundStyle(Theme.secondaryText)
+                }
+            }
+        case .importNeedsPro, .queueNeedsPro:
             VStack(spacing: 12) {
                 Button(pro.seeProTitle) { showingPro = true }
                     .buttonStyle(.primary)
