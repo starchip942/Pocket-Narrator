@@ -15,7 +15,7 @@ Private, Unlimited AI TTS
 
 ## Promotional text (170 characters max)
 
-Paste any text and hear it in a natural voice. It works offline with no account, and your generations stay on your device.
+Write or paste any text and hear it in a natural voice. It works offline with no account, and your generations stay on your device.
 
 ## Description (4,000 characters max)
 
@@ -53,7 +53,7 @@ Privacy Policy: https://hydrolabs-pocket-narrator.static.hf.space/privacy.html
 ## Keywords (100 characters max, comma-separated, no spaces after commas)
 
 ```
-text to speech,read aloud,voiceover,voice,reader,audiobook,audio,pdf,speak,article,script,study
+text to speech,read aloud,voiceover,voice,reader,audiobook,audio,pdf,speak,voice gen,script,ai voice
 ```
 
 ## Screenshots
