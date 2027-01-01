@@ -56,6 +56,8 @@ final class GenerationController {
     @ObservationIgnored private var passWasInterrupted = false
     /// The reading was stopped, not the queued text removed: the text stays in the queue.
     private var keepStoppedItem = false
+    /// The reading being made is over the free limit, opened by an ad.
+    @ObservationIgnored private var usesLongTextPass = false
 
     /// How a job ended, for the queue.
     private enum Ended { case done, stopped, notRun }
@@ -570,6 +572,13 @@ final class GenerationController {
         }
     }
 
+    /// The stop button. One ad is one reading: stopping one that already has audio uses up the ad it was made with, or
+    /// the same text could be made again and again with other voices. iOS stopping it, a failure or the app closing doesn't.
+    func stopByPerson() {
+        if usesLongTextPass, case .generating(let done, _) = phase, done > 0 { settings.longTextPass = nil }
+        stop(keepQueued: true) // a queued text isn't in the box any more, so it mustn't get lost
+    }
+
     /// `keepQueued`: a queued text stays in the queue for later.
     func stop(keepQueued: Bool = false) {
         keepStoppedItem = keepQueued
@@ -671,6 +680,7 @@ final class GenerationController {
             needsAppOpen = true
             beginBackgroundTask()
         }
+        usesLongTextPass = !pro.ownsPro && hasLongTextPass(for: text)
         phase = .generating(done: 0, total: chunks.count)
 
         var generatedCharacters = 0
@@ -725,8 +735,8 @@ final class GenerationController {
             endBackgroundTask()
             return .notRun
         }
-        // One ad, one whole reading. A stopped or failed one doesn't use it up.
-        if !pro.ownsPro, hasLongTextPass(for: text) { settings.longTextPass = nil }
+        // One ad, one reading (see also stopByPerson).
+        if usesLongTextPass { settings.longTextPass = nil }
         phase = .finished(record)
         // Not over a voice recording being made: the microphone would pick it up.
         if playWhenDone, !Task.isCancelled, !VoiceRecorder.isActive {

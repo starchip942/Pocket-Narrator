@@ -34,15 +34,19 @@ final class AdsManager {
     #if canImport(GoogleMobileAds)
     private var ad: RewardedAd?
     private var loadedAt = Date.distantPast
+    /// The last try reached Google, which had no ad. False when it failed for lack of a connection.
+    private var googleHadNoAd = false
     /// The SDK holds its delegate weakly.
     private var events: AdEvents?
     #endif
 
     /// Shows an ad. `onEarned` runs the moment it has been watched far enough, `onClosed` after that, once the ad is off
     /// the screen. Neither runs if there was no ad or it was closed early; `message` then says so.
+    /// `onNoAd` runs instead of a message when Google answered but had no ad, as for an app it hasn't reviewed yet. Not
+    /// without a connection: then there's always a message, or going offline would be a way around the ad.
     /// `isWanted` is asked just before the ad appears: loading can take a while, and the person may have moved on.
     func watch(isWanted: @escaping @MainActor () -> Bool = { true }, onEarned: @escaping @MainActor () -> Void,
-               onClosed: @escaping @MainActor () -> Void = {}) async {
+               onClosed: @escaping @MainActor () -> Void = {}, onNoAd: (@MainActor () -> Void)? = nil) async {
         #if canImport(GoogleMobileAds)
         guard !isPreparing else { return }
         isPreparing = true
@@ -58,7 +62,13 @@ final class AdsManager {
         await load()
         guard isWanted() else { return }
         guard let ad else {
-            message = "No ad is available right now. Try again in a minute."
+            if !googleHadNoAd {
+                message = "The ad couldn't load. Check your connection and try again."
+            } else if let onNoAd {
+                onNoAd()
+            } else {
+                message = "Google has no ad to show right now. Try again later."
+            }
             return
         }
         self.ad = nil
@@ -108,8 +118,15 @@ final class AdsManager {
         guard isStarted, !isLoading, ad == nil else { return }
         isLoading = true
         defer { isLoading = false }
-        ad = try? await RewardedAd.load(with: AppConfig.rewardedAdUnitID, request: Request())
-        loadedAt = Date()
+        do {
+            ad = try await RewardedAd.load(with: AppConfig.rewardedAdUnitID, request: Request())
+            loadedAt = Date()
+        } catch {
+            let error = error as NSError
+            // GADErrorCode: 2 is a network error, 5 a timeout. The rest are Google's own answers, "no fill" above all.
+            googleHadNoAd = error.domain == "com.google.admob" && ![2, 5].contains(error.code)
+            print("Ad not loaded: \(error.domain) \(error.code) \(error.localizedDescription)")
+        }
     }
     #endif
 
