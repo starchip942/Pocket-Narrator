@@ -261,7 +261,7 @@ struct HomeView: View {
         Button {
             editorFocused = false
             if controller.isBusy {
-                controller.stop()
+                controller.stop(keepQueued: true) // a queued text isn't in the box any more, so it mustn't get lost
             } else if clips.playingURL != nil {
                 clips.stop()
             } else {

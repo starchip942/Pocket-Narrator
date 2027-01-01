@@ -211,7 +211,7 @@ struct BlockerSheet: View {
             NavigationStack { ProView(showsDone: true) }
                 .presentationDragIndicator(.visible)
         }
-        .onAppear { ads.message = nil } // from an earlier ad
+        .onAppear { ads.message = nil; ads.askedFor = nil } // from an earlier ad
         .onChange(of: pro.ownsPro) { _, owns in
             if owns { dismiss() }
         }

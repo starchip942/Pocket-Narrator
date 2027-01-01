@@ -141,6 +141,10 @@ final class ClipPlayer: NSObject, AVAudioPlayerDelegate {
             let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
             Task { @MainActor in self?.interruption(began: type == AVAudioSession.InterruptionType.began.rawValue, options: options) }
         }
+        // iOS restarted its audio system: the player is dead, so let go of it instead of showing that it plays.
+        center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.stop() }
+        }
         // Headphones unplugged or switched off: pause, don't carry on through the speaker.
         center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
             let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt

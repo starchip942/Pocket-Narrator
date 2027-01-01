@@ -54,7 +54,7 @@ final class GenerationController {
     /// Stops the GPU pass that's running and waits for it (set while there is one).
     @ObservationIgnored private var stopGPUPass: (() -> Void)?
     @ObservationIgnored private var passWasInterrupted = false
-    /// The system, not the person, stopped the queued text being read: it stays in the queue.
+    /// The reading was stopped, not the queued text removed: the text stays in the queue.
     private var keepStoppedItem = false
 
     /// How a job ended, for the queue.
@@ -350,6 +350,10 @@ final class GenerationController {
                         self.phase = .failed(message: "The voice for \u{201C}\(item.title)\u{201D} was deleted. Remove it from the queue, or add the voice again.")
                         ended = .notRun
                     }
+                } else if let voice = item.voice, voice.hasPrefix(CustomVoice.idPrefix),
+                          !CustomVoiceLibrary.load(from: AppPaths.customVoices).voices.contains(where: { $0.id == voice }) {
+                    self.phase = .failed(message: "The voice for \u{201C}\(item.title)\u{201D} was deleted. Remove it from the queue, or add it again with another voice.")
+                    ended = .notRun
                 } else {
                     ended = await self.run(text: item.text, model: item.model,
                                            voiceOverride: item.voice.map { VoiceCatalog.current($0, for: item.model) }, playWhenDone: false)
@@ -566,7 +570,7 @@ final class GenerationController {
         }
     }
 
-    /// `keepQueued`: the system stopped it, so a queued text stays in the queue for later.
+    /// `keepQueued`: a queued text stays in the queue for later.
     func stop(keepQueued: Bool = false) {
         keepStoppedItem = keepQueued
         if !queue.waiting.isEmpty || runningQueueItem != nil { queue.isPaused = true }

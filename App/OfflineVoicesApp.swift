@@ -123,6 +123,7 @@ struct RootView: View {
         } message: {
             Text("Send a crash report to help fix it? It says where in the app it stopped, with the app version, iOS version and your device model. Your texts and recordings are never sent.")
         }
+        .onChange(of: [settings.wifiOnlyDownloads, NetworkWatch.shared.onMobileData]) { models.followWiFiSetting() }
         .onChange(of: scenePhase) { _, now in
             guard now == .active else { return }
             // Space may have been freed or a subscription may have ended while the app was away.
