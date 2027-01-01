@@ -21,7 +21,7 @@ STARLIGHT = "#F2CC85"  # Theme.accent
 # marks. Anything that needs the subscription has to say so (2.3.2). {device} is iPhone or iPad.
 # The owner wants the main features here, "local, unlimited and private" among them, not the character voices.
 CAPTIONS = {
-    "1-create": ("1-create", "Hear any text<br>read aloud", "Natural voices for stories, notes and videos"),
+    "1-create": ("1-create", "Unlimited<br>Local TTS", "Hear any text read aloud in a natural voice"),
     "2-private": ("4-library", "Local, unlimited<br>and private", "Everything is made on your {device}"),
     "3-voices": ("2-voices", "54 voices,<br>built in", "American, British and more"),
     "4-type": ("6-private", "Type it, paste it<br>or open a file", "Reads TXT, PDF and RTF"),
